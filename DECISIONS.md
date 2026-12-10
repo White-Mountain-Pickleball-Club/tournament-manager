@@ -4631,6 +4631,30 @@ action only on that item's row further down the page. "Scroll to" / anchor links
 for the control. A list long enough to need scrolling with no search or filter at the top when
 a person is expected to look for one entry in it.
 
+### D-0383 — Jony briefs every screen build without ever holding one up, and reviews every page we ship on a dated list
+
+*2026-12-10 · scope: `infrastructure/design-gate/**, infrastructure/builder-dispatch/file-build-card.sh, agents/design-lead/**, web/src/**, src/**` · source: Ron 2026-12-10 — "make sure that Jony has a task to review all pages of our applications and web pages making recommendations and that he is inserted into EVERY design decision we make"; then, same day: "Make sure that his involvement doesn't threaten the progress or speed of development"*
+
+**Decision.** The design lead agent (Jony) moves to rung 2. A build for a repo that ships screens
+(`infrastructure/design-gate/UI-REPOS`) carries his design brief — the Mode A shape, including
+the one primary action — or a `No-screen-change:` line. **His step never holds work up:** a card
+with neither is filed anyway with a "brief owed" section, and the builder gets the brief from a
+fresh Jony agent as the build's first step, in minutes, in the build. No queue, no person, no wait. A session that edits a screen file is told, at its first such edit, to get
+his brief if the card has none. Separately, every app and site we ship is on his review list
+(`agents/design-lead/AUDIT-QUEUE.md`), one tool a week, public-facing first, each line dated.
+D-0065 is unchanged: the fresh-context critic still grades every screen change, and Jony never
+grades his own brief.
+
+**Why.** D-0065 made design a gate that speaks only after the build; 9 of 13 recorded gradings
+were fails. Ron asked for Jony in every design decision, which is the before-the-build half the
+gate never had, and for every page we already ship to be looked at, which the change-only gate
+cannot reach.
+
+**Forbids.** Making his step a wait: no gate, queue or label may hold a build for a brief. Also
+marking a screen-changing card `No-screen-change` to skip him. Not covered, and named: a
+card created by hand on GitHub instead of through the filer — the screen-edit hook is the only
+backstop there.
+
 ## Proposed (not binding yet)
 
 _None._

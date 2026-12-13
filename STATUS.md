@@ -5,6 +5,24 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-13 — Invited doubles partner was waitlisted behind his own team (PROD data fix)
+
+**State:** the one player is unblocked by a hand data fix on PROD; the code defects are filed, not built (#1258).
+
+- ✅ Root cause (Loon Race Team, Competitive Doubles, 7 of 7 teams): the inviter picked an older
+  login-less duplicate player record (pbcom import, different email), so the invite matched the
+  invitee's signed-in account by neither id nor email. Full event → the page's only action was
+  `join_waitlist`, though the inviter's paid `pending` reg already held the team slot.
+- ✅ PROD fix, one txn: invite `825f5587` re-pointed at the signed-in player; waitlisted reg
+  `599bcce1` soft-deleted (same effect as `cancel_registration` on a free waitlist entry).
+- ✅ Re-run as the invitee in a rolled-back txn (role `authenticated`, his JWT sub): banner query
+  returns the invite; insert `pending_payment` + `accept_partner_invite` → both `confirmed` and
+  linked, invite `accepted`, event still exactly full. He owes his own $45 at checkout.
+- 🔜 #1258: invite from a spot-holding inviter must bypass the full→waitlist gate; accept must
+  lift a reused `waitlisted` reg; picker should prefer claimed records; friendly dead-end on a
+  mismatched invite link. Migration work. Issue is NOT on the roadmap board (gh lacks
+  `read:project`). Duplicate player records for the invitee left unmerged (older one holds history).
+
 ## 2026-11-17 — Parent paying for a child got "your cart looks empty"
 
 **State:** fix PR open against `main` (TEST); needs promotion to PROD.

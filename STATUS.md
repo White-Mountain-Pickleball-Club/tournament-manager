@@ -23,8 +23,18 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - ⏳ #1258 fix: DB half on branch `feature/issue-1258-invite-accept-db` (a05416f, unpushed, dry-run
   on TEST passed). Handed to a separate session to add guardian-accepts-for-child, the picker
   mark/order, the accept-page states, and ship both PRs to TEST. Promotion to PROD is Ron's.
-- 🔜 One more child pair in the PROD kids event is stuck the same way (paid, partner pending,
-  invite to a login-less record) — untouched.
+- ✅ On Ron's ask: the second child pair fixed the same way — invitee child (single record, has a
+  guardian with a login) registered `pending_payment` + `admin_invoiced_at`, `registered_by` =
+  guardian, linked `confirmed` with inviter reg `50396bf7`; invite `d4a00d81` accepted. Guardian's
+  `compute_checkout_total` = one $35 line. That invite's email was NEVER sent (`last_sent_at` null)
+  and no email was sent now — the guardian has not been told.
+- ✅ On Ron's ask: re-sent the adult invite email (`825f5587`). First set the invite back to
+  `pending` (registration left in place, held) so the link lands on Accept → "Complete checkout"
+  rather than the "already accepted, see you on the courts" page. Sent via `send-partner-invite`
+  (HTTP 200, `last_sent_at` stamped); it goes to the invite's stored address, which is NOT the
+  invitee's sign-in email. Dry-run as the invitee: accept succeeds, registration stays held.
+- ℹ️ Kids event also has a 'seeking' player whose invite shows `accepted` (partner later swept
+  unpaid) — not touched.
 
 ## 2026-12-13 — Invited doubles partner was waitlisted behind his own team (PROD data fix)
 

@@ -153,6 +153,12 @@ export default function PartnerInvitesPage() {
                 </button>
               )}
             </div>
+            {inv.forChildName && (
+              <p style={{ margin: "12px 0 0", fontSize: 13, color: inkSoft, lineHeight: 1.5 }}>
+                {inv.forChildName} can't play? Review the invite to let{" "}
+                {inv.inviterName} know.
+              </p>
+            )}
           </div>
         ))}
       </div>

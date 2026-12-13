@@ -137,6 +137,7 @@ export default function PartnerAcceptPage() {
   // True when the invite is readable and addressed to me or one of my
   // children — then there is nothing to choose.
   const [addresseeKnown, setAddresseeKnown] = useState(false);
+  const [declineRefused, setDeclineRefused] = useState(false);
 
   // ─── Load invite context (anon-callable RPC) ──────────────────────
   useEffect(() => {
@@ -322,13 +323,9 @@ export default function PartnerAcceptPage() {
   // What the inviter will actually SEE on the right entry in their partner
   // list, so the advice can be followed: the mark, plus the email stored on
   // the player (which is what the list shows — not the sign-in email).
-  const refusedHint = actingChild
-    ? `${actingChild.first_name}'s entry says "No account yet"${
-        actingChild.email ? ` and shows ${actingChild.email}` : ""
-      }. If they see more than one, either will work.`
-    : `Your entry says "Has an account"${
-        me.email || user?.email ? ` and shows ${me.email || user?.email}` : ""
-      }.`;
+  const refusedHint = `Your entry says "Has an account"${
+    me.email || user?.email ? ` and shows ${me.email || user?.email}` : ""
+  }.`;
 
   const onAccept = async () => {
     if (!me) return;
@@ -378,7 +375,11 @@ export default function PartnerAcceptPage() {
     );
     if (rpcErr) {
       if (rpcErr.message.includes("caller is not the invitee")) {
-        setRefusedForId(acceptForId ?? me?.id ?? null);
+        // Decline is stricter than accept on the server (id or email only —
+        // the link doesn't count), so a refused decline says nothing about
+        // whether this player can still ACCEPT. Give it its own message and
+        // leave Accept where it is.
+        setDeclineRefused(true);
       } else {
         setError(rpcErr.message);
       }
@@ -604,41 +605,83 @@ export default function PartnerAcceptPage() {
           <strong style={{ display: "block", marginBottom: 6 }}>
             This invite belongs to someone else's account
           </strong>
-          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>
-            It can't be accepted or declined from yours. If{" "}
-            {context.inviter_first_name} meant to pick{" "}
-            {actingChild ? actingChild.first_name : "you"}, ask them to change
-            their partner and choose again. {refusedHint}
-            {!addresseeKnown &&
-              dependents.length > 0 &&
-              " If the invite is for someone else in your family, choose them above."}
-          </p>
-          {context.inviter_email ? (
-            <a
-              href={`mailto:${context.inviter_email}?subject=${encodeURIComponent(
-                `Partner invite for ${context.event_name}`,
-              )}&body=${encodeURIComponent(
-                `Hi ${context.inviter_first_name},\n\nI couldn't accept your partner invite for ${context.event_name} — it went to someone else's account. Could you change your partner and choose ${
-                  actingChild ? playerName(actingChild) : "me"
-                } again? ${refusedHint}\n\nThanks!`,
-              )}`}
-              style={{ ...primaryBtnLarge, display: "block", marginTop: 14, textAlign: "center", textDecoration: "none" }}
-            >
-              Email {context.inviter_first_name}
-            </a>
-          ) : context.inviter_phone ? (
-            <a
-              href={`tel:${context.inviter_phone}`}
-              style={{ ...primaryBtnLarge, display: "block", marginTop: 14, textAlign: "center", textDecoration: "none" }}
-            >
-              Call {context.inviter_first_name}
-            </a>
-          ) : (
-            <p style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.5 }}>
-              We don't have contact details for {context.inviter_first_name} —
-              reach them however you normally would.
+          {actingChild ? (
+            // A parent is refused for a child only when the invited entry
+            // already belongs to someone — possibly another family's child of
+            // the same name, which the inviter cannot tell apart by eye. So
+            // don't send them back to re-pick: the organizer can pair them.
+            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+              It can't be accepted from yours. The tournament organizer can
+              pair {actingChild.first_name} with {context.inviter_first_name}{" "}
+              for you — go back to the tournament and use{" "}
+              <strong>Need help?</strong>
+              {!addresseeKnown &&
+                " If the invite is for someone else in your family, choose them above."}
             </p>
+          ) : (
+            <>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                It can't be accepted from yours. If {context.inviter_first_name}{" "}
+                meant to pick you, ask them to change their partner and choose
+                again. {refusedHint}
+                {!addresseeKnown &&
+                  dependents.length > 0 &&
+                  " If the invite is for someone else in your family, choose them above."}
+              </p>
+              {context.inviter_email ? (
+                <a
+                  href={`mailto:${context.inviter_email}?subject=${encodeURIComponent(
+                    `Partner invite for ${context.event_name}`,
+                  )}&body=${encodeURIComponent(
+                    `Hi ${context.inviter_first_name},\n\nI couldn't accept your partner invite for ${context.event_name} — it went to someone else's account. Could you change your partner and choose me again? ${refusedHint}\n\nThanks!`,
+                  )}`}
+                  style={{ ...primaryBtnLarge, display: "block", marginTop: 14, textAlign: "center", textDecoration: "none" }}
+                >
+                  Email {context.inviter_first_name}
+                </a>
+              ) : context.inviter_phone ? (
+                <a
+                  href={`tel:${context.inviter_phone}`}
+                  style={{ ...primaryBtnLarge, display: "block", marginTop: 14, textAlign: "center", textDecoration: "none" }}
+                >
+                  Call {context.inviter_first_name}
+                </a>
+              ) : (
+                <p style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.5 }}>
+                  We don't have contact details for {context.inviter_first_name} —
+                  reach them however you normally would.
+                </p>
+              )}
+            </>
           )}
+        </div>
+      )}
+
+      {declineRefused && !isRefused && (
+        <div style={{ ...statusPanelStyle("warn"), marginTop: 16 }}>
+          <strong style={{ display: "block", marginBottom: 6 }}>
+            This invite can't be declined from your account
+          </strong>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+            You can still accept it below. If you can't play,{" "}
+            {context.inviter_email || context.inviter_phone ? (
+              <a
+                href={
+                  context.inviter_email
+                    ? `mailto:${context.inviter_email}?subject=${encodeURIComponent(
+                        `Partner invite for ${context.event_name}`,
+                      )}`
+                    : `tel:${context.inviter_phone}`
+                }
+                style={declineForChildLinkStyle}
+              >
+                let {context.inviter_first_name} know
+              </a>
+            ) : (
+              <>let {context.inviter_first_name} know</>
+            )}{" "}
+            so they can pick another partner.
+          </p>
         </div>
       )}
 
@@ -664,7 +707,7 @@ export default function PartnerAcceptPage() {
         {/* Declining is the invited player's own act; the server does not yet
             let a parent decline for a child, so the way out is offered as a
             line under the buttons instead. */}
-        {!actingChild && (
+        {!actingChild && !declineRefused && (
         <button
           onClick={() => setShowDeclineModal(true)}
           disabled={isBusy}

@@ -180,6 +180,8 @@ type InboundInvite = {
   eventName: string;
   inviterName: string;
   token: string;
+  // Set when the invite is for a child on my account, not for me.
+  forChildName: string | null;
 };
 
 // Row returned by the event_roster SECURITY DEFINER RPC.
@@ -573,10 +575,13 @@ export default function PublicTournamentPage({
       supabase
         .from("partner_invites")
         .select(
-          `event_id, token,
+          `event_id, token, invitee_player_id,
            inviter:players!inviter_player_id (first_name, last_name)`,
         )
-        .eq("invitee_player_id", myPlayer.id)
+        // Mine, plus any addressed to a child on my account (#1258): a child
+        // has no login, so the parent is the only person who can see and
+        // accept it. RLS already lets a guardian read these.
+        .in("invitee_player_id", [myPlayer.id, ...familyIds])
         .eq("status", "pending")
         .in("event_id", eventIds),
     ]);
@@ -599,6 +604,7 @@ export default function PublicTournamentPage({
     type InboundRow = {
       event_id: string;
       token: string;
+      invitee_player_id: string;
       inviter: { first_name: string; last_name: string } | null;
     };
 
@@ -665,14 +671,23 @@ export default function PublicTournamentPage({
         ? `${inv.inviter.first_name} ${inv.inviter.last_name}`
         : "Someone";
       const ev = evs.find((e) => e.id === inv.event_id);
+      const child =
+        inv.invitee_player_id !== myPlayer.id
+          ? family.find((d) => d.player.id === inv.invitee_player_id)?.player ?? null
+          : null;
       if (ev) {
         inbound.push({
           eventId: inv.event_id,
           eventName: ev.name,
           inviterName,
           token: inv.token,
+          forChildName: child ? playerName(child) : null,
         });
       }
+      // A child's invite shows in the banner only. The per-card status below
+      // is the signed-in player's OWN, and must not flip to "invited" because
+      // their child was picked.
+      if (inv.invitee_player_id !== myPlayer.id) continue;
       const cur = map.get(inv.event_id);
       map.set(inv.event_id, {
         state: "invited",
@@ -1319,7 +1334,9 @@ export default function PublicTournamentPage({
               marginBottom: 8,
             }}
           >
-            You've been invited to be someone's partner
+            {inboundInvites.every((i) => i.forChildName)
+              ? "Your child has been invited to be someone's partner"
+              : "You've been invited to be someone's partner"}
             {inboundInvites.length > 1 ? ` (${inboundInvites.length})` : ""}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -1338,7 +1355,8 @@ export default function PublicTournamentPage({
                 }}
               >
                 <div style={{ fontSize: 13, color: ink }}>
-                  <strong>{inv.inviterName}</strong> invited you for{" "}
+                  <strong>{inv.inviterName}</strong> invited{" "}
+                  {inv.forChildName ? <strong>{inv.forChildName}</strong> : "you"} for{" "}
                   <strong>{inv.eventName}</strong>
                 </div>
                 <Link

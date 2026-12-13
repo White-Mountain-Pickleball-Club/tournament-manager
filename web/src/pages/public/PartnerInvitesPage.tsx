@@ -110,7 +110,9 @@ export default function PartnerInvitesPage() {
       >
         {multiple
           ? "These players want you as their doubles partner. Review each to lock in your spot — you can always find them under My Tournaments."
-          : "Someone wants you as their doubles partner. Review it to lock in your spot — you'll also find it under My Tournaments."}
+          : invites[0].forChildName
+            ? `Someone wants ${invites[0].forChildName} as their doubles partner. Review it to lock in their spot — you'll also find it under My Tournaments.`
+            : "Someone wants you as their doubles partner. Review it to lock in your spot — you'll also find it under My Tournaments."}
       </p>
 
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -120,7 +122,8 @@ export default function PartnerInvitesPage() {
               <div style={avatarStyle}>{initialsFor(inv.inviterName)}</div>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontSize: 16, color: ink, lineHeight: 1.3 }}>
-                  <strong>{inv.inviterName}</strong> invited you
+                  <strong>{inv.inviterName}</strong> invited{" "}
+                  {inv.forChildName ?? "you"}
                 </div>
                 <div style={{ fontSize: 13, color: inkMuted, marginTop: 3 }}>
                   {inv.eventName}
@@ -137,13 +140,18 @@ export default function PartnerInvitesPage() {
               >
                 Review invite →
               </Link>
-              <button
-                type="button"
-                onClick={() => setDeclining(inv)}
-                style={declineBtn}
-              >
-                Decline
-              </button>
+              {/* Declining is the invited player's own act; the server does
+                  not yet let a parent decline for a child, so the control is
+                  not offered rather than offered and refused. */}
+              {!inv.forChildName && (
+                <button
+                  type="button"
+                  onClick={() => setDeclining(inv)}
+                  style={declineBtn}
+                >
+                  Decline
+                </button>
+              )}
             </div>
           </div>
         ))}

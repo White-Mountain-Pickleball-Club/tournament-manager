@@ -28,6 +28,7 @@ import {
   ruleSoft,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { fetchDependents, playerName, type Dependent } from "../../lib/guardians";
 import type { Database } from "../../types/supabase";
 
 type PartnerInviteStatus =
@@ -104,14 +105,35 @@ export default function PartnerAcceptPage() {
   const location = useLocation();
 
   const [context, setContext] = useState<InviteContext | null>(null);
-  const [me, setMe] = useState<Player | null>(null);
-  const [meChecked, setMeChecked] = useState(false);
+  // The signed-in player's row, remembered WITH the auth user it was loaded
+  // for. `meChecked` is derived from that pairing rather than kept as a flag:
+  // the old flag was set true while auth was still restoring the session, so
+  // on a cold load of the emailed link a signed-in player was briefly treated
+  // as "signed in, no profile" and bounced to /profile instead of seeing the
+  // invite (#1258).
+  const [meState, setMeState] = useState<{
+    userId: string;
+    player: Player | null;
+  } | null>(null);
+  const me = user && meState?.userId === user.id ? meState.player : null;
+  const meChecked = !authLoading && (!user || meState?.userId === user.id);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [phase, setPhase] = useState<
     "ready" | "accepting" | "declining" | "accepted" | "declined"
   >("ready");
   const [showDeclineModal, setShowDeclineModal] = useState(false);
+  // A parent may accept for a child (#1258): children have no login, so a
+  // child's invite can only ever be completed by their guardian.
+  const [dependents, setDependents] = useState<Dependent[]>([]);
+  // The player being paired — the signed-in player, or one of their children.
+  // null until the player row has loaded; then defaults to whoever the invite
+  // is addressed to when that is readable, else the signed-in player.
+  const [acceptForId, setAcceptForId] = useState<string | null>(null);
+  // Set to the player id the server refused ("not the invitee"). The refusal
+  // panel shows — and Accept/Decline hide — while that player is still the one
+  // selected; picking someone else clears it.
+  const [refusedForId, setRefusedForId] = useState<string | null>(null);
 
   // ─── Load invite context (anon-callable RPC) ──────────────────────
   useEffect(() => {
@@ -148,11 +170,7 @@ export default function PartnerAcceptPage() {
 
   // ─── Resolve the auth user's player row (post-signin only) ────────
   useEffect(() => {
-    if (authLoading || !user) {
-      setMeChecked(true);
-      setMe(null);
-      return;
-    }
+    if (authLoading || !user) return;
     let cancelled = false;
     (async () => {
       const { data } = await supabase
@@ -162,13 +180,37 @@ export default function PartnerAcceptPage() {
         .is("deleted_at", null)
         .maybeSingle();
       if (cancelled) return;
-      setMe(data ?? null);
-      setMeChecked(true);
+      setMeState({ userId: user.id, player: data ?? null });
     })();
     return () => {
       cancelled = true;
     };
   }, [user, authLoading]);
+
+  // ─── Who can this player accept for, and who is the invite for? ───
+  useEffect(() => {
+    if (!me || !context) return;
+    let cancelled = false;
+    (async () => {
+      const { dependents: deps } = await fetchDependents(me.id);
+      // RLS lets the invitee — or the invitee's guardian — read the invite, so
+      // when this comes back we know exactly who it is addressed to. When it
+      // doesn't (the invite went to some other record), fall back to "me".
+      const { data: invite } = await supabase
+        .from("partner_invites")
+        .select("invitee_player_id")
+        .eq("id", context.invite_id)
+        .maybeSingle();
+      if (cancelled) return;
+      setDependents(deps);
+      const addressedTo = invite?.invitee_player_id ?? null;
+      const mine = [me.id, ...deps.map((d) => d.player.id)];
+      setAcceptForId(addressedTo && mine.includes(addressedTo) ? addressedTo : me.id);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [me, context]);
 
   if (loading || authLoading || !meChecked) {
     return (
@@ -263,51 +305,38 @@ export default function PartnerAcceptPage() {
   }
 
   // ─── Accept / decline ─────────────────────────────────────────────
+  // The child being accepted for, when the parent picked one (null = myself).
+  const actingChild =
+    dependents.find((d) => d.player.id === acceptForId)?.player ?? null;
+  const isRefused = refusedForId !== null && refusedForId === (acceptForId ?? me.id);
+
   const onAccept = async () => {
     if (!me) return;
+    const actorId = acceptForId ?? me.id;
     setError(null);
     setPhase("accepting");
 
-    // 1. Ensure the invitee has an event_registration for this event.
-    //    If they already registered themselves independently, reuse
-    //    it; otherwise insert a fresh one with partner_status='solo'
-    //    — accept_partner_invite will bump it to 'confirmed'.
-    //    Land next to the inviter: a still-waitlisted (free) inviter gets a
-    //    free waitlisted partner — promote_from_waitlist carries the pair
-    //    over together. A promoted (pay-to-claim) or paid inviter's partner
-    //    takes the reserved spot as pending_payment and pays at checkout.
-    const joinWaitlist = context.inviter_reg_status === "waitlisted";
-    const { data: existing } = await supabase
-      .from("event_registrations")
-      .select("id")
-      .eq("event_id", context.event_id)
-      .eq("player_id", me.id)
-      .is("deleted_at", null)
-      .maybeSingle();
-    if (!existing) {
-      const { error: insErr } = await supabase
-        .from("event_registrations")
-        .insert({
-          event_id: context.event_id,
-          player_id: me.id,
-          event_fee_cents: joinWaitlist ? 0 : context.event_fee_cents,
-          status: joinWaitlist ? "waitlisted" : "pending_payment",
-          partner_status: "solo",
-        });
-      if (insErr) {
-        setError(insErr.message);
-        setPhase("ready");
-        return;
-      }
-    }
-
-    // 2. Link the two regs + mark the invite accepted, atomically.
-    const { error: rpcErr } = await supabase.rpc(
-      "accept_partner_invite",
-      { p_invite_id: context.invite_id },
-    );
+    // One call. accept_partner_invite authorizes FIRST and then creates the
+    // accepting player's registration itself, in the same transaction — so a
+    // refusal leaves nothing behind (this page used to insert a registration
+    // and then call the function, which stranded a row on every refusal).
+    //   * p_token      — the link the invitee was emailed. Lets the person
+    //                    holding it accept when the inviter picked a record
+    //                    with no login (e.g. an imported duplicate).
+    //   * p_for_player — set when a parent accepts for a child.
+    // Where the new registration lands (free waitlist beside a waitlisted
+    // inviter, otherwise awaiting payment) is decided server-side too.
+    const { error: rpcErr } = await supabase.rpc("accept_partner_invite", {
+      p_invite_id: context.invite_id,
+      p_token: token,
+      ...(actorId !== me.id ? { p_for_player: actorId } : {}),
+    });
     if (rpcErr) {
-      setError(rpcErr.message);
+      if (rpcErr.message?.includes("caller is not the invitee")) {
+        setRefusedForId(actorId);
+      } else {
+        setError(rpcErr.message);
+      }
       setPhase("ready");
       return;
     }
@@ -354,14 +383,14 @@ export default function PartnerAcceptPage() {
             Partner confirmed!
           </h1>
           <p style={{ margin: 0, fontSize: 14 }}>
-            You're paired with{" "}
+            {actingChild ? `${actingChild.first_name} is` : "You're"} paired with{" "}
             <strong>
               {context.inviter_first_name} {context.inviter_last_name}
             </strong>{" "}
             for <strong>{context.event_name}</strong>.{" "}
             {context.inviter_reg_status === "waitlisted"
-              ? "You're on the waitlist together — nothing to pay until a spot opens."
-              : "Complete checkout to lock in your spot."}
+              ? `${actingChild ? "They're" : "You're"} on the waitlist together — nothing to pay until a spot opens.`
+              : `Complete checkout to lock in ${actingChild ? "their" : "your"} spot.`}
           </p>
         </div>
         <div style={whatsNextCard}>
@@ -457,7 +486,8 @@ export default function PartnerAcceptPage() {
               {inviterFull}
             </div>
             <div style={{ fontSize: 12, color: inkSoft }}>
-              invited you to be their partner
+              invited {actingChild ? actingChild.first_name : "you"} to be their
+              partner
             </div>
             {/* Contact info — surfaced so the invitee can verify it's
                 someone they actually know before committing. Hidden
@@ -497,12 +527,95 @@ export default function PartnerAcceptPage() {
         </div>
       </div>
 
+      {/* A parent chooses who is accepting. Children have no login, so their
+          invites are completed here by the parent. Only shown to players who
+          have children on their account. */}
+      {dependents.length > 0 && (
+        <fieldset style={whoFieldsetStyle}>
+          <legend style={whoLegendStyle}>Who is accepting?</legend>
+          {[
+            { id: me.id, label: `Me — ${playerName(me)}` },
+            ...dependents.map((d) => ({
+              id: d.player.id,
+              label: `My child — ${playerName(d.player)}`,
+            })),
+          ].map((opt) => (
+            <label key={opt.id} style={whoOptionStyle}>
+              <input
+                type="radio"
+                name="accept-for"
+                checked={(acceptForId ?? me.id) === opt.id}
+                disabled={isBusy}
+                onChange={() => {
+                  setAcceptForId(opt.id);
+                  setError(null);
+                }}
+                style={{ margin: 0, width: 18, height: 18, flexShrink: 0 }}
+              />
+              <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{opt.label}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+
       {error && (
         <div style={{ ...statusPanelStyle("danger"), marginTop: 16 }}>
           {error}
         </div>
       )}
 
+      {/* Refused: this invite is addressed to a player record the signed-in
+          account can't act for. Say so plainly and give ONE way forward —
+          the inviter is the person who can fix it. Accept and Decline are
+          removed: both would be refused the same way. */}
+      {isRefused && (
+        <div style={{ ...statusPanelStyle("warn"), marginTop: 16 }}>
+          <strong style={{ display: "block", marginBottom: 6 }}>
+            This invite was sent to a different player record
+          </strong>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+            You're signed in as <strong>{user?.email ?? "this account"}</strong>.{" "}
+            {context.inviter_first_name} picked a different record
+            {actingChild ? ` for ${actingChild.first_name}` : " for you"}, so the
+            invite can't be accepted from this account. Ask{" "}
+            {context.inviter_first_name} to change their partner and pick the
+            record{" "}
+            {actingChild
+              ? `for ${playerName(actingChild)}`
+              : `marked "Has an account" with your email`}
+            .
+            {dependents.length > 0 &&
+              " If the invite is for someone else in your family, choose them above."}
+          </p>
+          {context.inviter_email ? (
+            <a
+              href={`mailto:${context.inviter_email}?subject=${encodeURIComponent(
+                `Partner invite for ${context.event_name}`,
+              )}&body=${encodeURIComponent(
+                `Hi ${context.inviter_first_name},\n\nI couldn't accept your partner invite for ${context.event_name} — it was sent to a different player record than the one I use. Could you change your partner and pick ${
+                  actingChild
+                    ? `the record for ${playerName(actingChild)}`
+                    : `the record marked "Has an account" with my email (${user?.email ?? ""})`
+                }?\n\nThanks!`,
+              )}`}
+              style={{ ...primaryBtnLarge, display: "block", marginTop: 14, textAlign: "center", textDecoration: "none" }}
+            >
+              Email {context.inviter_first_name}
+            </a>
+          ) : context.inviter_phone ? (
+            <a
+              href={`tel:${context.inviter_phone}`}
+              style={{ ...primaryBtnLarge, display: "block", marginTop: 14, textAlign: "center", textDecoration: "none" }}
+            >
+              Call {context.inviter_first_name}
+            </a>
+          ) : null}
+        </div>
+      )}
+
+      {isRefused && <BackToTournament context={context} />}
+
+      {!isRefused && (
       <div style={{ display: "flex", gap: 8, marginTop: 20 }}>
         <button
           onClick={() => void onAccept()}
@@ -515,8 +628,13 @@ export default function PartnerAcceptPage() {
         >
           {phase === "accepting"
             ? "Accepting…"
-            : `Accept — I'll be ${context.inviter_first_name}'s partner`}
+            : actingChild
+              ? `Accept — ${actingChild.first_name} will be ${context.inviter_first_name}'s partner`
+              : `Accept — I'll be ${context.inviter_first_name}'s partner`}
         </button>
+        {/* Declining is the invited player's own act; the server does not yet
+            let a parent decline for a child, so it isn't offered there. */}
+        {!actingChild && (
         <button
           onClick={() => setShowDeclineModal(true)}
           disabled={isBusy}
@@ -528,7 +646,9 @@ export default function PartnerAcceptPage() {
         >
           Decline
         </button>
+        )}
       </div>
+      )}
 
       {showDeclineModal && (
         <ConfirmModal
@@ -552,6 +672,33 @@ export default function PartnerAcceptPage() {
 // ─────────────────────────────────────────────────────────────────────
 // Bits
 // ─────────────────────────────────────────────────────────────────────
+
+const whoFieldsetStyle: CSSProperties = {
+  margin: "16px 0 0",
+  padding: "10px 14px 6px",
+  border: `1px solid ${rule}`,
+  borderRadius: 10,
+  background: "#fff",
+  minWidth: 0,
+};
+
+const whoLegendStyle: CSSProperties = {
+  padding: "0 6px",
+  fontSize: 12,
+  fontWeight: 600,
+  color: inkSoft,
+};
+
+// 44px rows so each choice is a comfortable tap target on a phone.
+const whoOptionStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  minHeight: 44,
+  fontSize: 14,
+  color: ink,
+  cursor: "pointer",
+};
 
 function Shell({ children }: { children: ReactNode }) {
   return (

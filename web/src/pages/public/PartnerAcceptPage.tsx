@@ -138,6 +138,7 @@ export default function PartnerAcceptPage() {
   // children — then there is nothing to choose.
   const [addresseeKnown, setAddresseeKnown] = useState(false);
   const [declineRefused, setDeclineRefused] = useState(false);
+  const [canDecline, setCanDecline] = useState(true);
 
   // ─── Load invite context (anon-callable RPC) ──────────────────────
   useEffect(() => {
@@ -200,12 +201,24 @@ export default function PartnerAcceptPage() {
       // RLS lets the invitee — or the invitee's guardian — read the invite, so
       // when this comes back we know exactly who it is addressed to. When it
       // doesn't (the invite went to some other record), fall back to "me".
-      const { data: invite } = await supabase
+      const { data: invite, error: inviteErr } = await supabase
         .from("partner_invites")
         .select("invitee_player_id")
         .eq("id", context.invite_id)
         .maybeSingle();
       if (cancelled) return;
+      // Can this account decline? The server allows it for the invited player
+      // (by id) or when the invite's email is this sign-in email — the link
+      // alone does not count. Decide it now so Decline is never offered only
+      // to be refused after the confirm sheet promised the inviter would be
+      // told. If the lookup itself failed we don't know, so leave Decline on.
+      const emailMatches =
+        !!context.invitee_email &&
+        !!user?.email &&
+        context.invitee_email.toLowerCase() === user.email.toLowerCase();
+      setCanDecline(
+        !!inviteErr || invite?.invitee_player_id === me.id || emailMatches,
+      );
       setDependents(deps);
       const addressedTo = invite?.invitee_player_id ?? null;
       const mine = [me.id, ...deps.map((d) => d.player.id)];
@@ -216,7 +229,7 @@ export default function PartnerAcceptPage() {
     return () => {
       cancelled = true;
     };
-  }, [me, context]);
+  }, [me, context, user]);
 
   // Stay on "Loading…" until we know who the invite is for. Showing the page
   // earlier let a parent tap Accept as themselves on a child's invite, and
@@ -707,7 +720,7 @@ export default function PartnerAcceptPage() {
         {/* Declining is the invited player's own act; the server does not yet
             let a parent decline for a child, so the way out is offered as a
             line under the buttons instead. */}
-        {!actingChild && !declineRefused && (
+        {!actingChild && canDecline && !declineRefused && (
         <button
           onClick={() => setShowDeclineModal(true)}
           disabled={isBusy}
@@ -723,9 +736,9 @@ export default function PartnerAcceptPage() {
       </div>
       )}
 
-      {!isRefused && actingChild && (
+      {!isRefused && !declineRefused && (actingChild || !canDecline) && (
         <p style={{ margin: "14px 0 0", fontSize: 14, color: inkSoft, lineHeight: 1.5 }}>
-          {actingChild.first_name} can't play?{" "}
+          {actingChild ? `${actingChild.first_name} can't play?` : "Can't play?"}{" "}
           {context.inviter_email || context.inviter_phone ? (
             <a
               href={

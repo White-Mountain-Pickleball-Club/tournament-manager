@@ -120,7 +120,10 @@ export function PartnerSearch({
           last={p.last_name ?? ""}
           size={36}
         />
-        <div style={{ flex: 1, minWidth: 0 }}>
+        {/* flex-basis 150 + wrap on the row: at phone width the buttons drop
+            under the text instead of squeezing it to a sliver (the account
+            mark is a no-wrap pill and was running under the button). */}
+        <div style={{ flex: "1 1 150px", minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 500 }}>
             {p.first_name} {p.last_name}
           </div>
@@ -128,12 +131,12 @@ export function PartnerSearch({
             <AccountMark player={p} />
           </div>
           {(p.email || p.phone) && (
-            <div style={{ fontSize: 12, color: "#1e40af", marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: "#1e40af", marginTop: 2, overflowWrap: "anywhere" }}>
               {[p.email, p.phone].filter(Boolean).join(" · ")}
             </div>
           )}
         </div>
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0, marginLeft: "auto" }}>
           <button
             type="button"
             onClick={() => {
@@ -737,6 +740,7 @@ const resultRow: CSSProperties = {
 
 const chipRow: CSSProperties = {
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "center",
   gap: 12,
   padding: "10px 12px",

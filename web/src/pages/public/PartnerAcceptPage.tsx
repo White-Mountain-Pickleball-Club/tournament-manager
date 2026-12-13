@@ -134,6 +134,9 @@ export default function PartnerAcceptPage() {
   // panel shows — and Accept/Decline hide — while that player is still the one
   // selected; picking someone else clears it.
   const [refusedForId, setRefusedForId] = useState<string | null>(null);
+  // True when the invite is readable and addressed to me or one of my
+  // children — then there is nothing to choose.
+  const [addresseeKnown, setAddresseeKnown] = useState(false);
 
   // ─── Load invite context (anon-callable RPC) ──────────────────────
   useEffect(() => {
@@ -205,14 +208,21 @@ export default function PartnerAcceptPage() {
       setDependents(deps);
       const addressedTo = invite?.invitee_player_id ?? null;
       const mine = [me.id, ...deps.map((d) => d.player.id)];
-      setAcceptForId(addressedTo && mine.includes(addressedTo) ? addressedTo : me.id);
+      const known = addressedTo !== null && mine.includes(addressedTo);
+      setAddresseeKnown(known);
+      setAcceptForId(known ? addressedTo : me.id);
     })();
     return () => {
       cancelled = true;
     };
   }, [me, context]);
 
-  if (loading || authLoading || !meChecked) {
+  // Stay on "Loading…" until we know who the invite is for. Showing the page
+  // earlier let a parent tap Accept as themselves on a child's invite, and
+  // made the buttons jump when the answer arrived.
+  const whoPending =
+    !!me && !!context && context.invite_status === "pending" && acceptForId === null;
+  if (loading || authLoading || !meChecked || whoPending) {
     return (
       <Shell>
         <p style={{ color: inkSoft, fontSize: 14, margin: 0 }}>Loading…</p>
@@ -309,6 +319,16 @@ export default function PartnerAcceptPage() {
   const actingChild =
     dependents.find((d) => d.player.id === acceptForId)?.player ?? null;
   const isRefused = refusedForId !== null && refusedForId === (acceptForId ?? me.id);
+  // What the inviter will actually SEE on the right entry in their partner
+  // list, so the advice can be followed: the mark, plus the email stored on
+  // the player (which is what the list shows — not the sign-in email).
+  const refusedHint = actingChild
+    ? `${actingChild.first_name}'s entry says "No account yet"${
+        actingChild.email ? ` and shows ${actingChild.email}` : ""
+      }. If they see more than one, either will work.`
+    : `Your entry says "Has an account"${
+        me.email || user?.email ? ` and shows ${me.email || user?.email}` : ""
+      }.`;
 
   const onAccept = async () => {
     if (!me) return;
@@ -357,7 +377,11 @@ export default function PartnerAcceptPage() {
       { p_invite_id: context.invite_id },
     );
     if (rpcErr) {
-      setError(rpcErr.message);
+      if (rpcErr.message.includes("caller is not the invitee")) {
+        setRefusedForId(acceptForId ?? me?.id ?? null);
+      } else {
+        setError(rpcErr.message);
+      }
       setPhase("ready");
       setShowDeclineModal(false);
       return;
@@ -527,10 +551,17 @@ export default function PartnerAcceptPage() {
         </div>
       </div>
 
-      {/* A parent chooses who is accepting. Children have no login, so their
-          invites are completed here by the parent. Only shown to players who
-          have children on their account. */}
-      {dependents.length > 0 && (
+      {/* When we can read who the invite is addressed to, say so — there is
+          nothing to choose. The chooser is only for the case where the invite
+          went to some other entry (a duplicate) and a parent has to tell us
+          whether it was meant for them or for a child. */}
+      {addresseeKnown && actingChild && (
+        <p style={{ margin: "16px 0 0", fontSize: 14, color: ink, lineHeight: 1.5 }}>
+          You're accepting for <strong>{playerName(actingChild)}</strong>, who
+          is on your account.
+        </p>
+      )}
+      {!addresseeKnown && dependents.length > 0 && (
         <fieldset style={whoFieldsetStyle}>
           <legend style={whoLegendStyle}>Who is accepting?</legend>
           {[
@@ -564,27 +595,22 @@ export default function PartnerAcceptPage() {
         </div>
       )}
 
-      {/* Refused: this invite is addressed to a player record the signed-in
-          account can't act for. Say so plainly and give ONE way forward —
-          the inviter is the person who can fix it. Accept and Decline are
-          removed: both would be refused the same way. */}
+      {/* Refused: this invite belongs to an account the signed-in player
+          can't act for. Say so plainly and give ONE way forward — the inviter
+          is the person who can fix it. Accept and Decline are removed: both
+          would be refused the same way. */}
       {isRefused && (
         <div style={{ ...statusPanelStyle("warn"), marginTop: 16 }}>
           <strong style={{ display: "block", marginBottom: 6 }}>
-            This invite was sent to a different player record
+            This invite belongs to someone else's account
           </strong>
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>
-            You're signed in as <strong>{user?.email ?? "this account"}</strong>.{" "}
-            {context.inviter_first_name} picked a different record
-            {actingChild ? ` for ${actingChild.first_name}` : " for you"}, so the
-            invite can't be accepted from this account. Ask{" "}
-            {context.inviter_first_name} to change their partner and pick the
-            record{" "}
-            {actingChild
-              ? `for ${playerName(actingChild)}`
-              : `marked "Has an account" with your email`}
-            .
-            {dependents.length > 0 &&
+            It can't be accepted or declined from yours. If{" "}
+            {context.inviter_first_name} meant to pick{" "}
+            {actingChild ? actingChild.first_name : "you"}, ask them to change
+            their partner and choose again. {refusedHint}
+            {!addresseeKnown &&
+              dependents.length > 0 &&
               " If the invite is for someone else in your family, choose them above."}
           </p>
           {context.inviter_email ? (
@@ -592,11 +618,9 @@ export default function PartnerAcceptPage() {
               href={`mailto:${context.inviter_email}?subject=${encodeURIComponent(
                 `Partner invite for ${context.event_name}`,
               )}&body=${encodeURIComponent(
-                `Hi ${context.inviter_first_name},\n\nI couldn't accept your partner invite for ${context.event_name} — it was sent to a different player record than the one I use. Could you change your partner and pick ${
-                  actingChild
-                    ? `the record for ${playerName(actingChild)}`
-                    : `the record marked "Has an account" with my email (${user?.email ?? ""})`
-                }?\n\nThanks!`,
+                `Hi ${context.inviter_first_name},\n\nI couldn't accept your partner invite for ${context.event_name} — it went to someone else's account. Could you change your partner and choose ${
+                  actingChild ? playerName(actingChild) : "me"
+                } again? ${refusedHint}\n\nThanks!`,
               )}`}
               style={{ ...primaryBtnLarge, display: "block", marginTop: 14, textAlign: "center", textDecoration: "none" }}
             >
@@ -609,7 +633,12 @@ export default function PartnerAcceptPage() {
             >
               Call {context.inviter_first_name}
             </a>
-          ) : null}
+          ) : (
+            <p style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.5 }}>
+              We don't have contact details for {context.inviter_first_name} —
+              reach them however you normally would.
+            </p>
+          )}
         </div>
       )}
 
@@ -633,7 +662,8 @@ export default function PartnerAcceptPage() {
               : `Accept — I'll be ${context.inviter_first_name}'s partner`}
         </button>
         {/* Declining is the invited player's own act; the server does not yet
-            let a parent decline for a child, so it isn't offered there. */}
+            let a parent decline for a child, so the way out is offered as a
+            line under the buttons instead. */}
         {!actingChild && (
         <button
           onClick={() => setShowDeclineModal(true)}
@@ -648,6 +678,29 @@ export default function PartnerAcceptPage() {
         </button>
         )}
       </div>
+      )}
+
+      {!isRefused && actingChild && (
+        <p style={{ margin: "14px 0 0", fontSize: 14, color: inkSoft, lineHeight: 1.5 }}>
+          {actingChild.first_name} can't play?{" "}
+          {context.inviter_email || context.inviter_phone ? (
+            <a
+              href={
+                context.inviter_email
+                  ? `mailto:${context.inviter_email}?subject=${encodeURIComponent(
+                      `Partner invite for ${context.event_name}`,
+                    )}`
+                  : `tel:${context.inviter_phone}`
+              }
+              style={declineForChildLinkStyle}
+            >
+              Let {context.inviter_first_name} know
+            </a>
+          ) : (
+            <>Let {context.inviter_first_name} know</>
+          )}{" "}
+          so they can pick another partner.
+        </p>
       )}
 
       {showDeclineModal && (
@@ -672,6 +725,16 @@ export default function PartnerAcceptPage() {
 // ─────────────────────────────────────────────────────────────────────
 // Bits
 // ─────────────────────────────────────────────────────────────────────
+
+// Inline link, padded so the tap area reaches 44px without moving the text.
+const declineForChildLinkStyle: CSSProperties = {
+  color: ink,
+  fontWeight: 600,
+  textDecoration: "underline",
+  display: "inline-block",
+  padding: "12px 0",
+  margin: "-12px 0",
+};
 
 const whoFieldsetStyle: CSSProperties = {
   margin: "16px 0 0",

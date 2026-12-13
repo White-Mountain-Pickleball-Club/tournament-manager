@@ -6,7 +6,7 @@ import {
 } from "react";
 import { supabase } from "../supabase";
 import { searchPlayers } from "../lib/playerSearch";
-import { inkMuted, rule, successFg } from "../lib/publicTheme";
+import { inkMuted, inkSoft, rule, successFg } from "../lib/publicTheme";
 import type { Database } from "../types/supabase";
 
 type Player = Database["public"]["Tables"]["players"]["Row"];
@@ -62,9 +62,11 @@ const accountTagStyle: CSSProperties = {
   whiteSpace: "nowrap",
 };
 
+// inkSoft, not inkMuted: at 11px the muted grey falls under 4.5:1 on the
+// tinted selected-partner chip.
 const noAccountTextStyle: CSSProperties = {
   fontSize: 11,
-  color: inkMuted,
+  color: inkSoft,
 };
 
 // Player picker: typeahead search over the global players table.

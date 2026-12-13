@@ -5,6 +5,8 @@ import {
   type CSSProperties,
 } from "react";
 import { supabase } from "../supabase";
+import { searchPlayers } from "../lib/playerSearch";
+import { inkMuted, inkSoft, rule, successFg } from "../lib/publicTheme";
 import type { Database } from "../types/supabase";
 
 type Player = Database["public"]["Tables"]["players"]["Row"];
@@ -33,6 +35,39 @@ export type PlayerSelection =
     };
 
 export const emptySelection: PlayerSelection = { mode: "empty" };
+
+// ─── "Which record is this?" mark (#1258) ───────────────────────────
+//
+// Shared by every picker's result rows and selected chip (this component and
+// PartnerSearch); the matching shared query is lib/playerSearch.ts.
+// The mark shown on its own line under a player's name, in result rows and on
+// the selected chip. The WORDS carry the difference, not the colour.
+export function AccountMark({ player }: { player: Player }) {
+  if (player.auth_user_id) {
+    return <span style={accountTagStyle}>Has an account</span>;
+  }
+  return <span style={noAccountTextStyle}>No account yet</span>;
+}
+
+// Same pill shape as the "linked" badge on the site attendees page.
+const accountTagStyle: CSSProperties = {
+  display: "inline-block",
+  fontSize: 11,
+  fontWeight: 500,
+  padding: "2px 8px",
+  borderRadius: 10,
+  color: successFg,
+  background: "#fff",
+  border: `1px solid ${rule}`,
+  whiteSpace: "nowrap",
+};
+
+// inkSoft, not inkMuted: at 11px the muted grey falls under 4.5:1 on the
+// tinted selected-partner chip.
+const noAccountTextStyle: CSSProperties = {
+  fontSize: 11,
+  color: inkSoft,
+};
 
 // Player picker: typeahead search over the global players table.
 //   - Type a name / email / phone → live results.
@@ -80,28 +115,14 @@ export function PlayerPicker({
     let cancelled = false;
     setSearching(true);
     const handle = setTimeout(async () => {
-      const parts = q.split(/\s+/).filter(Boolean).slice(0, 4);
-      let req = supabase
-        .from("players")
-        .select("*")
-        .is("deleted_at", null);
-      for (const part of parts) {
-        const safe = part.replace(/[%,()]/g, "");
-        if (!safe) continue;
-        req = req.or(
-          `first_name.ilike.%${safe}%,last_name.ilike.%${safe}%,email.ilike.%${safe}%,phone.ilike.%${safe}%`,
-        );
-      }
-      const { data, error } = await req.limit(8);
+      const { players: data, error } = await searchPlayers(q, 8);
       if (cancelled) return;
       setSearching(false);
       if (error) {
         setResults([]);
         return;
       }
-      setResults(
-        (data ?? []).filter((p) => !excludePlayerIds.includes(p.id)),
-      );
+      setResults(data.filter((p) => !excludePlayerIds.includes(p.id)));
     }, 200);
     return () => {
       cancelled = true;
@@ -137,8 +158,11 @@ export function PlayerPicker({
             <div style={{ fontWeight: 500, fontSize: 13 }}>
               {p.first_name} {p.last_name}
             </div>
+            <div style={{ marginTop: 2 }}>
+              <AccountMark player={p} />
+            </div>
             {!alwaysShowContactFields && (p.email || p.phone) && (
-              <div style={{ fontSize: 11, color: "#888", marginTop: 2 }}>
+              <div style={{ fontSize: 11, color: inkMuted, marginTop: 2, overflowWrap: "anywhere" }}>
                 {[p.email, p.phone].filter(Boolean).join(" · ")}
               </div>
             )}
@@ -291,12 +315,16 @@ export function PlayerPicker({
                 <div style={{ fontSize: 13, fontWeight: 500 }}>
                   {p.first_name} {p.last_name}
                 </div>
+                <div style={{ marginTop: 2 }}>
+                  <AccountMark player={p} />
+                </div>
                 {(p.email || p.phone) && (
                   <div
                     style={{
                       fontSize: 11,
-                      color: "#888",
-                      marginTop: 1,
+                      color: inkMuted,
+                      marginTop: 2,
+                      overflowWrap: "anywhere",
                     }}
                   >
                     {[p.email, p.phone].filter(Boolean).join(" · ")}
@@ -484,6 +512,7 @@ const dropdownStyle: CSSProperties = {
 const dropdownItemStyle: CSSProperties = {
   display: "block",
   width: "100%",
+  minHeight: 44,
   padding: "8px 12px",
   textAlign: "left",
   background: "transparent",

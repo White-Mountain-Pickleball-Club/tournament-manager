@@ -8,6 +8,7 @@ import {
 } from "react";
 import { supabase } from "../supabase";
 import { useAuth } from "../auth/AuthProvider";
+import { fetchDependents, playerName } from "../lib/guardians";
 
 export type PendingPartnerInvite = {
   inviteId: string;
@@ -18,6 +19,9 @@ export type PendingPartnerInvite = {
   orgSlug: string;
   inviterName: string;
   token: string;
+  // Set when the invite is addressed to a child on my account, not to me
+  // (#1258). A child has no login, so the parent is who sees and accepts it.
+  forChildName: string | null;
 };
 
 type PartnerInvitesContextValue = {
@@ -34,10 +38,15 @@ export function PartnerInvitesProvider({
 }: {
   children: ReactNode;
 }) {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [invites, setInvites] = useState<PendingPartnerInvite[] | null>(null);
 
   const refresh = useCallback(async () => {
+    // While the session is still restoring, stay "loading" (null). Reporting
+    // an empty list here made a cold load of /invites — the page the invite
+    // email and the banner point at — redirect away before the invites were
+    // ever fetched (#1258).
+    if (authLoading) return;
     if (!user) {
       setInvites([]);
       return;
@@ -54,9 +63,16 @@ export function PartnerInvitesProvider({
       return;
     }
 
+    // Children on my account: their invites are mine to act on.
+    const { dependents: family } = await fetchDependents(me.id);
+    const childNameById = new Map(
+      family.map((d) => [d.player.id, playerName(d.player)]),
+    );
+
     type Row = {
       id: string;
       event_id: string;
+      invitee_player_id: string;
       token: string;
       event: {
         name: string;
@@ -72,7 +88,7 @@ export function PartnerInvitesProvider({
     const { data, error } = await supabase
       .from("partner_invites")
       .select(
-        `id, event_id, token,
+        `id, event_id, invitee_player_id, token,
          event:events!event_id (
            name,
            tournament:tournaments!tournament_id (
@@ -83,7 +99,7 @@ export function PartnerInvitesProvider({
          ),
          inviter:players!inviter_player_id (first_name, last_name)`,
       )
-      .eq("invitee_player_id", me.id)
+      .in("invitee_player_id", [me.id, ...childNameById.keys()])
       .eq("status", "pending");
 
     if (error || !data) {
@@ -109,10 +125,11 @@ export function PartnerInvitesProvider({
           ? `${r.inviter.first_name} ${r.inviter.last_name}`
           : "Someone",
         token: r.token,
+        forChildName: childNameById.get(r.invitee_player_id) ?? null,
       });
     }
     setInvites(out);
-  }, [user]);
+  }, [user, authLoading]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

@@ -1,9 +1,10 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { supabase } from "../supabase";
 import {
+  AccountMark,
   emptySelection,
   type PlayerSelection,
 } from "./PlayerPicker";
+import { searchPlayers } from "../lib/playerSearch";
 import type { Database } from "../types/supabase";
 
 type Player = Database["public"]["Tables"]["players"]["Row"];
@@ -87,24 +88,11 @@ export function PartnerSearch({
     setSearching(true);
     setHasSearched(true);
     setCommittedQuery(q);
-    // Each space-separated token must match SOME field — supports
-    // searching by full name even though first/last are separate
-    // columns.
-    const parts = q.split(/\s+/).filter(Boolean).slice(0, 4);
-    let req = supabase
-      .from("players")
-      .select("*")
-      .is("deleted_at", null);
-    for (const part of parts) {
-      const safe = part.replace(/[%,()]/g, "");
-      if (!safe) continue;
-      req = req.or(
-        `first_name.ilike.%${safe}%,last_name.ilike.%${safe}%,email.ilike.%${safe}%,phone.ilike.%${safe}%`,
-      );
-    }
-    const { data } = await req.limit(20);
+    // Shared query (PlayerPicker.searchPlayers): records with an account
+    // sort first, so the cut at 20 can't hide the one the person signs in with.
+    const { players: data } = await searchPlayers(q, 20);
     setSearching(false);
-    setResults((data ?? []).filter((p) => !excludePlayerIds.includes(p.id)));
+    setResults(data.filter((p) => !excludePlayerIds.includes(p.id)));
   };
 
   const closeSheet = () => {
@@ -132,17 +120,23 @@ export function PartnerSearch({
           last={p.last_name ?? ""}
           size={36}
         />
-        <div style={{ flex: 1, minWidth: 0 }}>
+        {/* flex-basis 150 + wrap on the row: at phone width the buttons drop
+            under the text instead of squeezing it to a sliver (the account
+            mark is a no-wrap pill and was running under the button). */}
+        <div style={{ flex: "1 1 150px", minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 500 }}>
             {p.first_name} {p.last_name}
           </div>
+          <div style={{ marginTop: 2 }}>
+            <AccountMark player={p} />
+          </div>
           {(p.email || p.phone) && (
-            <div style={{ fontSize: 12, color: "#1e40af", marginTop: 2 }}>
+            <div style={{ fontSize: 12, color: "#1e40af", marginTop: 2, overflowWrap: "anywhere" }}>
               {[p.email, p.phone].filter(Boolean).join(" · ")}
             </div>
           )}
         </div>
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0 }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0, marginLeft: "auto" }}>
           <button
             type="button"
             onClick={() => {
@@ -342,11 +336,15 @@ export function PartnerSearch({
                                 <div style={{ fontSize: 15, fontWeight: 500 }}>
                                   {p.first_name} {p.last_name}
                                 </div>
+                                <div style={{ marginTop: 2 }}>
+                                  <AccountMark player={p} />
+                                </div>
                                 <div
                                   style={{
                                     fontSize: 12,
                                     color: "#666",
                                     marginTop: 2,
+                                    overflowWrap: "anywhere",
                                   }}
                                 >
                                   {formatPlayerMeta(p) || "—"}
@@ -462,7 +460,10 @@ export function PartnerSearch({
                     <div style={{ fontSize: 14, fontWeight: 500 }}>
                       {p.first_name} {p.last_name}
                     </div>
-                    <div style={{ fontSize: 12, color: "#666", marginTop: 2 }}>
+                    <div style={{ marginTop: 2 }}>
+                      <AccountMark player={p} />
+                    </div>
+                    <div style={{ fontSize: 12, color: "#666", marginTop: 2, overflowWrap: "anywhere" }}>
                       {formatPlayerMeta(p) || "—"}
                     </div>
                   </div>
@@ -739,6 +740,7 @@ const resultRow: CSSProperties = {
 
 const chipRow: CSSProperties = {
   display: "flex",
+  flexWrap: "wrap",
   alignItems: "center",
   gap: 12,
   padding: "10px 12px",

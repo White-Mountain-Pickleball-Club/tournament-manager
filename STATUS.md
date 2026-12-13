@@ -38,6 +38,12 @@ on 2026-08-27 to keep this lean; nothing was lost.
   `73d722d3`), linked `confirmed` with inviter reg `c20c3acb`, invite `0119a846` set back to
   `pending` and re-sent (HTTP 200; its address IS the invitee's sign-in email). Dry-run as the
   invitee: accept succeeds, registration stays held; his checkout = one $35 line.
+- ✅ On Ron's ask: sign-in link emailed to the guardian of the second child pair's invitee so she can
+  pay the held $35. The branded admin "Send login link" (`admin-onboard-player`) needs a signed-in
+  platform-admin session, which this session did not have (built-in browser not signed in), so the
+  site's standard magic-link request was used instead (`/auth/v1/otp`, `create_user:false`,
+  redirect to the tournament checkout). HTTP 200; `recovery_sent_at` stamped. It is the generic
+  sign-in email — it does not mention the child or the amount.
 - Lesson for #1258: the 30-min sweep of an accepted invitee leaves the invite `accepted` and the
   inviter `seeking`, with nothing prompting either side — the invite should reopen or the pair hold.
 

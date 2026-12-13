@@ -5,6 +5,27 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-13 (later) — Child-to-child partner invites can never be accepted (PROD data fix; fix handed off)
+
+**State:** second pair unblocked by hand on PROD; code fix for #1258 in flight in its own session.
+
+- ✅ Finding: in Kids 18 & Under Doubles, both children are login-less dependents. The invite is
+  child→child; `accept_partner_invite` only pairs the CALLER's own player and no screen shows a
+  parent the invites addressed to their child. A parent opening the emailed link is offered Accept
+  for THEMSELVES (blocked by the age rule). The invited parent then added her child as a new
+  dependent → a second record for the child, with the invite stuck on the first.
+- ✅ PROD fix: `merge_players` (winner = the parent's dependent `61e3fe1d`, loser = picker-created
+  `7f385135`); child registered `pending_payment` + `admin_invoiced_at`, `registered_by` = parent,
+  linked `confirmed` with the inviter's reg `604ec938`; invite `56b36d07` accepted. Read back:
+  parent's `compute_checkout_total` = one $35 line for the child.
+- ℹ️ "Log in as this attendee" is disabled for any player with no `auth_user_id` (a child) — log in
+  as the guardian instead.
+- ⏳ #1258 fix: DB half on branch `feature/issue-1258-invite-accept-db` (a05416f, unpushed, dry-run
+  on TEST passed). Handed to a separate session to add guardian-accepts-for-child, the picker
+  mark/order, the accept-page states, and ship both PRs to TEST. Promotion to PROD is Ron's.
+- 🔜 One more child pair in the PROD kids event is stuck the same way (paid, partner pending,
+  invite to a login-less record) — untouched.
+
 ## 2026-12-13 — Invited doubles partner was waitlisted behind his own team (PROD data fix)
 
 **State:** the one player is unblocked by a hand data fix on PROD; the code defects are filed, not built (#1258).

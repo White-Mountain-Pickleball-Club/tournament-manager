@@ -22,6 +22,9 @@ on 2026-08-27 to keep this lean; nothing was lost.
   lift a reused `waitlisted` reg; picker should prefer claimed records; friendly dead-end on a
   mismatched invite link. Migration work. Issue is NOT on the roadmap board (gh lacks
   `read:project`). Duplicate player records for the invitee left unmerged (older one holds history).
+- ✅ Later same day, on Ron's ask: merged the duplicate with `merge_players` (winner = signed-in
+  record `9d1feb79`, loser = pbcom import `330f8d39`, now soft-deleted). Preview showed no conflicts;
+  one Leaf Peeper registration (paid, still paired) moved across. Invite still pending to the winner.
 
 ## 2026-11-17 — Parent paying for a child got "your cart looks empty"
 

@@ -5,6 +5,32 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-13 (evening) — #1258 partner-invite fix is on TEST (both halves merged); NOT on PROD
+
+**State:** an invited partner can always finish pairing — fixed on TEST, awaiting Ron's promotion.
+
+- ✅ DB (#1259, #1261, migrations `20261213120000`, `20261213130000`):
+  `accept_partner_invite(p_invite_id, p_token, p_for_player)` — accept by link when the invited
+  record has no owner, a guardian accepts for a child, the registration is created server-side
+  after authorization, a waitlisted invitee is lifted when the inviter holds a spot, a child's
+  invite is never accepted as the parent. Scenario run on TEST (rolled back) all pass — results on
+  #1261.
+- ✅ Screens (#1262, merge `c03b7bf`): accept page makes one server call and knows who the invite
+  is for before showing buttons; children's invites show in the banner, `/invites` and the
+  tournament page; shared `lib/playerSearch.ts` + `AccountMark` ("Has an account" / "No account
+  yet", accounts first) in every partner list; cold loads of the invite link and `/invites` no
+  longer bounce (both treated "session restoring" as signed out). Verified against TEST at 390 and
+  1280 with a throwaway parent+child (deleted after). Design critic: 3 FAILs fixed, 4th PASS —
+  verdicts in `.design/verdicts/`.
+- ℹ️ PROD data fixed by hand the same day (other session, entries below): three more pairs and two
+  invite emails re-sent. No code change was needed for those.
+- 🔜 Ron: promote main → PROD (carries both migrations and the screens).
+- 🔜 Follow-ups, not built: guardian DECLINE for a child (server has none; page shows a contact
+  line); use `AccountMark` on SiteAttendeesPage / PlayerDetailPage; chip buttons under 44px
+  (pre-existing); optional "full event + pending invite from a spot-holder → offer accept, not
+  waitlist" on the event card.
+- ℹ️ #1258 is not on the roadmap board — `gh` lacks the `read:project` scope here; not worked around.
+
 ## 2026-12-13 (later) — Child-to-child partner invites can never be accepted (PROD data fix; fix handed off)
 
 **State:** second pair unblocked by hand on PROD; code fix for #1258 in flight in its own session.

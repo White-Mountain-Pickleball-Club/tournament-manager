@@ -25,6 +25,13 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - ✅ Later same day, on Ron's ask: merged the duplicate with `merge_players` (winner = signed-in
   record `9d1feb79`, loser = pbcom import `330f8d39`, now soft-deleted). Preview showed no conflicts;
   one Leaf Peeper registration (paid, still paired) moved across. Invite still pending to the winner.
+- ✅ Ron then reported the player "not in the system": removing the waitlist entry had left him with
+  NO active registration in the tournament (he only existed as a pending invitee), so he dropped off
+  the roster. Placed him directly, mirroring the organizer invoice path + `accept_partner_invite`:
+  new reg `17693513` `pending_payment` + `admin_invoiced_at` (so the 30-min stale sweep leaves it),
+  linked both ways `confirmed`, invite `accepted`. Read back: `event_roster` lists both as confirmed,
+  event exactly full (7/7), `compute_checkout_total` for him = $45 first-event line.
+- Lesson for #1258: never take a player off the waitlist without leaving them an active registration.
 
 ## 2026-11-17 — Parent paying for a child got "your cart looks empty"
 

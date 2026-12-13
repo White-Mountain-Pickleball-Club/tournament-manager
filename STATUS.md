@@ -33,8 +33,13 @@ on 2026-08-27 to keep this lean; nothing was lost.
   rather than the "already accepted, see you on the courts" page. Sent via `send-partner-invite`
   (HTTP 200, `last_sent_at` stamped); it goes to the invite's stored address, which is NOT the
   invitee's sign-in email. Dry-run as the invitee: accept succeeds, registration stays held.
-- ℹ️ Kids event also has a 'seeking' player whose invite shows `accepted` (partner later swept
-  unpaid) — not touched.
+- ✅ On Ron's ask: the kids-event 'seeking' player whose partner accepted (2026-11-20) and was swept
+  unpaid 34 min later — partner re-registered `pending_payment` + `admin_invoiced_at` (new reg
+  `73d722d3`), linked `confirmed` with inviter reg `c20c3acb`, invite `0119a846` set back to
+  `pending` and re-sent (HTTP 200; its address IS the invitee's sign-in email). Dry-run as the
+  invitee: accept succeeds, registration stays held; his checkout = one $35 line.
+- Lesson for #1258: the 30-min sweep of an accepted invitee leaves the invite `accepted` and the
+  inviter `seeking`, with nothing prompting either side — the invite should reopen or the pair hold.
 
 ## 2026-12-13 — Invited doubles partner was waitlisted behind his own team (PROD data fix)
 

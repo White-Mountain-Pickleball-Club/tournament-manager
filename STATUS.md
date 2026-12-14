@@ -4691,3 +4691,6 @@ The SQL data-loss scan no longer reads `supabase/seed.sql` (local-only fixture);
 Docs-only. Wrote `docs/pickleballbrackets-findings.md` from the two #970 traces, the shipped CSV import and the existing `pbcom-driver/`. Finding: the push half is already built (D-0045/D-0050); recommendation is keep it, build nothing new. Next: PB.com terms-of-service read (listed under "still to capture"); after merge the Chief of Staff puts the push-half choice to Ron.
 ## 2026-12-14 — #1270 tournament page loading skeleton (Builder)
 Public tournament page now shows a grey page-shaped skeleton (header band, tab bar, detail cards; pulse, static under reduced motion, screen-reader "Loading tournament…") instead of bare "Loading…". Tab-bar styles extracted to `sectionTabsStyles.ts` so skeleton and real tabs share them. Typecheck/build/lint clean; critic PASS; before/after shots in `.design/screenshots/1270/`. Next: reviewer; confirm no layout jump on the PR preview with real data.
+
+## 2026-12-14 — #1270 rework (PR #1280)
+Reviewer asked for a design verdict matching the current head and a 390px spec. Added `web/e2e/mobile/issue-1270-tournament-skeleton.spec.ts` (stalls Supabase, asserts role=status skeleton, no overflow, replaced by real tabs) and committed the critic PASS `.design/verdicts/d15593c64fa183f2.md`. Spec not run locally (needs seeded e2e DB); CI runs it.

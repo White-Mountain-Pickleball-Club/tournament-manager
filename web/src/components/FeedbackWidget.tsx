@@ -224,7 +224,9 @@ export default function FeedbackWidget() {
                 color: inkMuted,
                 fontSize: 20,
                 lineHeight: 1,
-                padding: "0 2px",
+                minWidth: 44,
+                minHeight: 44,
+                margin: "-12px -10px -12px 0",
               }}
             >
               ×
@@ -246,6 +248,7 @@ export default function FeedbackWidget() {
                   onClick={closePanel}
                   style={{
                     padding: "6px 16px",
+                    minHeight: 44,
                     borderRadius: 6,
                     border: `1px solid ${rule}`,
                     background: "#fff",
@@ -290,6 +293,7 @@ export default function FeedbackWidget() {
                     style={{
                       ...inputStyle,
                       fontSize: 13,
+                      minHeight: 44,
                     }}
                   >
                     {CATEGORIES.map((c) => (
@@ -340,6 +344,7 @@ export default function FeedbackWidget() {
                     ...(message.trim() && state.phase !== "submitting" ? ctaPrimaryStyle : ctaPrimaryDisabledStyle),
                     width: "100%",
                     fontSize: 13,
+                    minHeight: 44,
                   }}
                 >
                   {state.phase === "submitting" ? "Sending…" : "Send feedback"}

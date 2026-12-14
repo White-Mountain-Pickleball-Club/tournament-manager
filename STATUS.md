@@ -4349,3 +4349,6 @@ Ported the promotion gate from club-dashboard: `gate / gate` workflow on PRs to 
 ## 2026-11-27 — Builder: nightly e2e install fix (#1256)
 - Nightly regression failed at `playwright install --with-deps` (Microsoft apt source 403), not on a test. PR #1257 drops that apt source first.
 - Next: after merge, re-run Nightly regression on main; consider the same fix in post-deploy-smoke.yml.
+
+## 2026-12-14 — #1265 price/deadline/refund copy (PR #1275)
+Public tournament page: tier line "$X now, then $Y from <date>", "Closes <date> at <time>", bracket price pill wording, standard refund preset as three sentences matching refund_compute. Typecheck/build pass; design critic PASS (code-graded). Next: check pill wrap at 390px on the PR preview; no screenshots yet.

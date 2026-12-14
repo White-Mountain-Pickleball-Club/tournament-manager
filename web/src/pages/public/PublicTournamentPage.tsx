@@ -11,6 +11,7 @@ import {
 } from "../../components/PlayerPicker";
 import { PartnerSearch } from "../../components/PartnerSearch";
 import { SectionTabs } from "../../components/SectionTabs";
+import { TournamentPageSkeleton } from "../../components/TournamentPageSkeleton";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { usePendingPayments, type PendingTournamentGroup } from "../../components/PendingPaymentsContext";
 import { bracketsWithOwnPrice, formatUsd } from "../../lib/pricing";
@@ -762,7 +763,7 @@ export default function PublicTournamentPage({
   if (loading) {
     return (
       <Shell>
-        <p style={{ color: inkMuted, fontSize: 14 }}>Loading…</p>
+        <TournamentPageSkeleton />
       </Shell>
     );
   }

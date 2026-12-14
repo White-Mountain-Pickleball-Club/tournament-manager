@@ -34,10 +34,10 @@ test.describe("tournament discovery (#252)", () => {
   // its stable id — so a rename shows up here as a single honest failure about
   // copy, instead of 11 confusing timeouts in unrelated registration specs
   // (which is exactly what #725's "Register" → "Events" rename caused).
-  test("tournament page tabs are labelled Details and Events", async ({ page }) => {
+  test("tournament page tabs are labelled Details and Register", async ({ page }) => {
     await page.goto(`/t/${SEED.orgSlug}/${SEED.tournamentSlug}`);
     await expect(page.locator("#tournament-tab-details")).toHaveText(/details/i);
-    await expect(page.locator("#tournament-tab-register")).toHaveText(/events/i);
+    await expect(page.locator("#tournament-tab-register")).toHaveText(/register/i);
   });
 
   // Switching to the events tab reveals its panel — the behaviour every

@@ -91,13 +91,12 @@ type Tournament = Database["public"]["Tables"]["tournaments"]["Row"] & {
     pickleball_type: string | null;
   } | null;
 };
-// Section tabs for the public tournament page. The events tab is the CTA one —
-// it stays court-red until you're on it. Labelled "Events" rather than
-// "Register" because it describes what you're looking at (the brackets you can
-// enter); the per-event Register buttons inside carry the call to action.
+// Section tabs for the public tournament page. The register tab is the CTA one —
+// it stays court-red until you're on it, and is labelled "Register" to match the
+// header's Register button (#1263), which switches to it.
 const SECTION_TABS = [
   { key: "details" as const, label: "Details" },
-  { key: "register" as const, label: "Events" },
+  { key: "register" as const, label: "Register" },
   { key: "brackets" as const, label: "Brackets" },
   { key: "results" as const, label: "Results" },
 ];
@@ -816,6 +815,15 @@ export default function PublicTournamentPage({
   // "Late Registration Open" / "Registration Closed", derived from
   // the registration window + active tier (no separate status flag).
   const regStatus = deriveRegistrationStatus(tournament, tiers);
+  const headerLinkStyle: CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    minHeight: 44,
+    fontSize: 13,
+    color: inkSoft,
+    textDecoration: "none",
+    fontFamily: headingFontStack,
+  };
   return (
   <>
     {tournament && (
@@ -1139,55 +1147,74 @@ export default function PublicTournamentPage({
             flexWrap: "wrap",
           }}
         >
-          {/* Start times — the question every player asks the week of the
-              tournament, so it gets a real button, not a text link. Hidden
-              until at least one bracket has a published time. */}
-          {hasPublishedStartTimes && (
-            <Link
-              to={`/t/${orgSlug}/${tournamentSlug}/start-times`}
+          {/* Register — the one filled button in the header (#1263). Switches
+              to the Register tab, where the per-event buttons live. Full width
+              on its own line on phones. */}
+          {regStatus.tone === "open" && (
+            <button
+              type="button"
+              className="tm-register-cta"
+              onClick={() => {
+                setTab("register");
+                requestAnimationFrame(() =>
+                  document
+                    .getElementById("tournament-tab-register")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                );
+              }}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                gap: 8,
+                justifyContent: "center",
                 minHeight: 44,
                 padding: "10px 18px",
+                border: "none",
+                cursor: "pointer",
                 borderRadius: 999,
-                background: ink,
-                color: courtYellow,
+                background: courtRed,
+                color: "#fff",
                 fontFamily: headingFontStack,
                 fontSize: 13,
                 fontWeight: 700,
                 letterSpacing: "0.06em",
                 textTransform: "uppercase",
-                textDecoration: "none",
               }}
             >
-              🕘 Start times
+              Register
+            </button>
+          )}
+          {regStatus.tone === "soon" && (
+            <span
+              aria-disabled="true"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 44,
+                padding: "10px 18px",
+                borderRadius: 999,
+                border: `2px solid ${ink}`,
+                color: ink,
+                fontFamily: headingFontStack,
+                fontSize: 13,
+                fontWeight: 700,
+                letterSpacing: "0.06em",
+                textTransform: "uppercase",
+              }}
+            >
+              {regStatus.label}
+            </span>
+          )}
+          {/* Start times — hidden until at least one bracket has a published
+              time. A plain link now; Register is the lead action. */}
+          {hasPublishedStartTimes && (
+            <Link to={`/t/${orgSlug}/${tournamentSlug}/start-times`} style={headerLinkStyle}>
+              Start times →
             </Link>
           )}
-          {/* Live results — standings and scores as the brackets run. Hidden
-              until a bracket is actually under way. */}
+          {/* Live results — hidden until a bracket is actually under way. */}
           {hasPlayStarted && (
-            <Link
-              to={`/t/${orgSlug}/${tournamentSlug}/results`}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                minHeight: 44,
-                padding: "10px 18px",
-                borderRadius: 999,
-                background: ink,
-                color: courtYellow,
-                fontFamily: headingFontStack,
-                fontSize: 13,
-                fontWeight: 700,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
-                textDecoration: "none",
-              }}
-            >
-              🏆 Live results
+            <Link to={`/t/${orgSlug}/${tournamentSlug}/results`} style={headerLinkStyle}>
+              Live results →
             </Link>
           )}
           <Link

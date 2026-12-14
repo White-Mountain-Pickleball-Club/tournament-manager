@@ -208,3 +208,8 @@ canvas {
     background: #fff !important;
   }
 }
+
+/* Header Register button: own line on phones (#1263). */
+@media (max-width: 479px) {
+  .tm-register-cta { flex: 1 1 100%; }
+}

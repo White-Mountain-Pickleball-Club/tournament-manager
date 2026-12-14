@@ -4689,3 +4689,5 @@ The SQL data-loss scan no longer reads `supabase/seed.sql` (local-only fixture);
 
 ## 2026-12-22 — Builder: #1166 PickleballBrackets.com findings doc (PR #1362)
 Docs-only. Wrote `docs/pickleballbrackets-findings.md` from the two #970 traces, the shipped CSV import and the existing `pbcom-driver/`. Finding: the push half is already built (D-0045/D-0050); recommendation is keep it, build nothing new. Next: PB.com terms-of-service read (listed under "still to capture"); after merge the Chief of Staff puts the push-half choice to Ron.
+## 2026-12-14 — #1270 tournament page loading skeleton (Builder)
+Public tournament page now shows a grey page-shaped skeleton (header band, tab bar, detail cards; pulse, static under reduced motion, screen-reader "Loading tournament…") instead of bare "Loading…". Tab-bar styles extracted to `sectionTabsStyles.ts` so skeleton and real tabs share them. Typecheck/build/lint clean; critic PASS; before/after shots in `.design/screenshots/1270/`. Next: reviewer; confirm no layout jump on the PR preview with real data.

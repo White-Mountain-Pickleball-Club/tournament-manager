@@ -126,6 +126,11 @@ export default function PartnerAcceptPage() {
   // kids' event could never get back to pick their child.
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  // Set to the player refused as "Not eligible" on an invite addressed to the
+  // parent's OWN entry. Retrying can only fail the same way, so while that
+  // player is the one accepting, Accept is hidden and contacting the inviter
+  // becomes the one primary action.
+  const [ownEntryIneligibleId, setOwnEntryIneligibleId] = useState<string | null>(null);
   const [phase, setPhase] = useState<
     "ready" | "accepting" | "declining" | "accepted" | "declined"
   >("ready");
@@ -258,6 +263,7 @@ export default function PartnerAcceptPage() {
         <p style={{ color: inkSoft, fontSize: 14, margin: 0 }}>
           {error ?? "Unknown error."}
         </p>
+        {context && <BackToTournament context={context} />}
       </Shell>
     );
   }
@@ -340,6 +346,8 @@ export default function PartnerAcceptPage() {
   const actingChild =
     dependents.find((d) => d.player.id === acceptForId)?.player ?? null;
   const isRefused = refusedForId !== null && refusedForId === (acceptForId ?? me.id);
+  const isOwnEntryIneligible =
+    ownEntryIneligibleId !== null && ownEntryIneligibleId === (acceptForId ?? me.id);
   // What the inviter will actually SEE on the right entry in their partner
   // list, so the advice can be followed: the mark, plus the email stored on
   // the player (which is what the list shows — not the sign-in email).
@@ -371,7 +379,13 @@ export default function PartnerAcceptPage() {
     if (rpcErr) {
       if (rpcErr.message?.includes("caller is not the invitee")) {
         setRefusedForId(actorId);
+      } else if (terminalMessage(rpcErr.message)) {
+        // The invite can no longer be accepted by anyone here: end state.
+        setError(terminalMessage(rpcErr.message));
       } else {
+        if (rpcErr.message.startsWith("Not eligible") && addresseeKnown && actorId === me.id) {
+          setOwnEntryIneligibleId(actorId);
+        }
         setActionError(rpcErr.message);
       }
       setPhase("ready");
@@ -400,6 +414,8 @@ export default function PartnerAcceptPage() {
         // whether this player can still ACCEPT. Give it its own message and
         // leave Accept where it is.
         setDeclineRefused(true);
+      } else if (terminalMessage(rpcErr.message)) {
+        setError(terminalMessage(rpcErr.message));
       } else {
         setActionError(rpcErr.message);
       }
@@ -633,31 +649,30 @@ export default function PartnerAcceptPage() {
               server only lets a parent accept for a child on an unowned
               entry), so point at the people who can re-pair them. */}
           {actionError.startsWith("Not eligible") && !actingChild && addresseeKnown && (
-            <p style={{ margin: "6px 0 0", fontSize: 13 }}>
-              This invite was sent to your own entry. If it's meant for your
-              child, ask {context.inviter_first_name} to change their partner
-              to your child
-              {context.inviter_email || context.inviter_phone ? (
-                <>
-                  {" ("}
-                  <a
-                    href={
-                      context.inviter_email
-                        ? `mailto:${context.inviter_email}?subject=${encodeURIComponent(
-                            `Partner invite for ${context.event_name}`,
-                          )}`
-                        : `tel:${context.inviter_phone}`
-                    }
-                    style={declineForChildLinkStyle}
-                  >
-                    {context.inviter_email ? "email" : "call"} {context.inviter_first_name}
-                  </a>
-                  {")"}
-                </>
-              ) : null}
-              , or go back to the tournament and use <strong>Need help?</strong>{" "}
-              so the organizer can pair them.
-            </p>
+            <>
+              <p style={{ margin: "6px 0 0", fontSize: 13 }}>
+                This invite was sent to your own entry. If it's meant for your
+                child, ask {context.inviter_first_name} to change their partner
+                to your child — or go back to the tournament and use{" "}
+                <strong>Need help?</strong> so the organizer can pair them.
+              </p>
+              {(context.inviter_email || context.inviter_phone) && (
+                <a
+                  href={
+                    context.inviter_email
+                      ? `mailto:${context.inviter_email}?subject=${encodeURIComponent(
+                          `Partner invite for ${context.event_name}`,
+                        )}&body=${encodeURIComponent(
+                          `Hi ${context.inviter_first_name},\n\nYour partner invite for ${context.event_name} came to my own entry, but it's meant for my child. Could you change your partner to my child and send it again?\n\nThanks!`,
+                        )}`
+                      : `tel:${context.inviter_phone}`
+                  }
+                  style={{ ...primaryBtnLarge, display: "block", marginTop: 14, textAlign: "center", textDecoration: "none" }}
+                >
+                  {context.inviter_email ? "Email" : "Call"} {context.inviter_first_name}
+                </a>
+              )}
+            </>
           )}
         </div>
       )}
@@ -751,10 +766,11 @@ export default function PartnerAcceptPage() {
         </div>
       )}
 
-      {isRefused && <BackToTournament context={context} />}
+      {(isRefused || isOwnEntryIneligible) && <BackToTournament context={context} />}
 
       {!isRefused && (
       <div style={{ display: "flex", gap: 8, marginTop: 20 }}>
+        {!isOwnEntryIneligible && (
         <button
           onClick={() => void onAccept()}
           disabled={isBusy}
@@ -770,6 +786,7 @@ export default function PartnerAcceptPage() {
               ? `Accept — ${actingChild.first_name} will be ${context.inviter_first_name}'s partner`
               : `Accept — I'll be ${context.inviter_first_name}'s partner`}
         </button>
+        )}
         {/* Declining is the invited player's own act; the server does not yet
             let a parent decline for a child, so the way out is offered as a
             line under the buttons instead. */}
@@ -924,6 +941,20 @@ function InviteContextHeader({
       </div>
     </div>
   );
+}
+
+// Server refusals that mean the invite is over for this page — no button here
+// can succeed — mapped to plain words for the end-state screen. null = not one.
+function terminalMessage(raw: string): string | null {
+  if (raw.includes("invite is not pending"))
+    return "This invite has already been answered or withdrawn, so it can't be accepted or declined any more.";
+  if (raw.includes("invite not found"))
+    return "This invite no longer exists. It may have been withdrawn.";
+  if (raw.includes("inviter has no registration"))
+    return "The person who invited you is no longer registered for this event, so this invite can't be accepted.";
+  if (raw.includes("caller is the inviter"))
+    return "This is your own invite — it's waiting for your partner to answer.";
+  return null;
 }
 
 function BackToTournament({ context }: { context: InviteContext }) {

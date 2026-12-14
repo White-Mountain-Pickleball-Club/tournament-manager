@@ -4439,3 +4439,11 @@ Public tournament page now shows a grey page-shaped skeleton (header band, tab b
 
 ## 2026-12-14 — #1270 rework (PR #1280)
 Reviewer asked for a design verdict matching the current head and a 390px spec. Added `web/e2e/mobile/issue-1270-tournament-skeleton.spec.ts` (stalls Supabase, asserts role=status skeleton, no overflow, replaced by real tabs) and committed the critic PASS `.design/verdicts/d15593c64fa183f2.md`. Spec not run locally (needs seeded e2e DB); CI runs it.
+## 2026-12-14 — #1272 home page players first (Builder)
+- Moved the organiser pitch below the tournaments list on `/`; heading is now the page h1; removed the redundant "Browse tournaments" button. PR open on `feature/issue-1272-home-players-first`.
+- Next: reviewer + merge; optional follow-up: collapse the filter bar on phones.
+
+## 2026-12-14 — #1270 rework (skeleton loader, PR #1280)
+- Merged current `main` into the branch (conflict cleared); critic PASS recommitted at UI hash `1972d506a5967596`, stale verdicts removed.
+- Phone spec now asserts no layout jump (tab top within 24px of the skeleton's). Not run locally (needs seeded e2e DB) — CI must be green on the head.
+- Next: reviewer re-review; cite the green mobile run.

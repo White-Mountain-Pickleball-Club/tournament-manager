@@ -80,6 +80,22 @@ async function assertColumnNotCollapsed(
 }
 
 test.describe("mobile audit — layout assertions", () => {
+  // ── Organizer landing (#1266): signed-out /organizers CTA + the /login Cancel
+  //    must fit 390px, be reachable and ≥44px; no sideways scroll.
+  test("organizers landing + login cancel usable", async ({ page }, ti) => {
+    await page.goto("/organizers");
+    await assertCtaUsable(
+      page,
+      page.getByRole("link", { name: /sign in to run a tournament/i }),
+      "Organizers sign-in CTA",
+    );
+    await assertNoPageOverflow(page, "organizers");
+    await snap(page, ti, "organizers");
+    await page.goto("/login");
+    await assertCtaUsable(page, page.getByRole("button", { name: /^cancel$/i }), "Login Cancel");
+    await assertNoPageOverflow(page, "login");
+  });
+
   // ── Platform fee screen (#1197): the Organizers tab with a row editor open.
   //    "Save fee" sat below the fold at 390 once; it must be reachable, on-screen
   //    and a ≥44px target, and the page must not scroll sideways.

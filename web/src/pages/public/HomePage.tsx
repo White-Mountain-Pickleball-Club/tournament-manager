@@ -246,7 +246,7 @@ export default function HomePage() {
             <a href="#tournaments" style={heroCtaPrimaryStyle}>
               Browse tournaments
             </a>
-            <Link to="/admin" style={heroCtaSecondaryStyle}>
+            <Link to="/organizers" style={heroCtaSecondaryStyle}>
               For organizers
             </Link>
           </div>

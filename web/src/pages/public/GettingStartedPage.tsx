@@ -14,6 +14,7 @@ import {
 } from "../../lib/publicTheme";
 import { useAuth } from "../../auth/AuthProvider";
 import SiteFooter from "../../components/SiteFooter";
+import { bodyStyle, ctaCardStyle } from "../../lib/publicPageParts";
 
 export default function GettingStartedPage() {
   const { user } = useAuth();
@@ -150,16 +151,6 @@ function Divider() {
   return <hr style={dividerStyle} />;
 }
 
-const ctaCardStyle: CSSProperties = {
-  ...panelStyle,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: 20,
-  flexWrap: "wrap",
-  marginBottom: 28,
-};
-
 const ctaActionsStyle: CSSProperties = {
   display: "flex",
   flexDirection: "column",
@@ -175,13 +166,6 @@ const ctaSignInStyle: CSSProperties = {
 
 const sectionStyle: CSSProperties = {
   marginBottom: 8,
-};
-
-const bodyStyle: CSSProperties = {
-  fontSize: 15,
-  lineHeight: 1.65,
-  color: inkSoft,
-  margin: "0 0 16px",
 };
 
 const listStyle: CSSProperties = {

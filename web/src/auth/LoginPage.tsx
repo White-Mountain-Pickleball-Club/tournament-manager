@@ -498,6 +498,7 @@ export default function LoginPage() {
                       cursor: "pointer",
                       fontFamily: "inherit",
                       padding: 0,
+                      minHeight: 44,
                       textDecoration: "underline",
                     }}
                   >
@@ -693,6 +694,7 @@ function primaryBtnStyle(busy: boolean): CSSProperties {
   return {
     marginTop: 4,
     padding: "11px 12px",
+    minHeight: 44,
     background: busy ? "#9ca3af" : ink,
     color: "#ffffff",
     border: "none",
@@ -708,6 +710,7 @@ function primaryBtnStyle(busy: boolean): CSSProperties {
 const googleBtnStyle: CSSProperties = {
   width: "100%",
   padding: "10px 12px",
+  minHeight: 44,
   background: "#ffffff",
   color: ink,
   border: `1px solid ${rule}`,

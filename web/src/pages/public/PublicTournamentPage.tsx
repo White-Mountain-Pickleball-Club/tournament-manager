@@ -3891,6 +3891,7 @@ function RosterToggleBar({
             color: "#2563eb",
             fontFamily: "inherit",
             padding: 0,
+            minHeight: 44,
           }}
         >
           Standings &amp; games →

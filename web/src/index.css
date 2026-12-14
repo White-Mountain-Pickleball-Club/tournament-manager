@@ -213,3 +213,19 @@ canvas {
 @media (max-width: 479px) {
   .tm-register-cta { flex: 1 1 100%; }
 }
+
+/* Form controls (#1269): one darker outline for every text box, select and
+   textarea, so the edge clears 3:1 against white. `!important` is needed
+   because most controls carry a pale inline border. On phones every such
+   control is also at least a fingertip (44px) tall. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]),
+select,
+textarea {
+  border-color: var(--border-strong) !important;
+}
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="hidden"]),
+  select {
+    min-height: 44px;
+  }
+}

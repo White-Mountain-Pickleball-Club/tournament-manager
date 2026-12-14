@@ -974,7 +974,10 @@ export default function PublicTournamentPage({
                     color: courtBlue,
                     textDecoration: "underline",
                     textUnderlineOffset: 2,
-                    display: "block",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "flex-end",
+                    minHeight: 44,
                     width: "100%",
                     textAlign: "right",
                   }}
@@ -1230,6 +1233,9 @@ export default function PublicTournamentPage({
               color: inkSoft,
               textDecoration: "none",
               fontFamily: headingFontStack,
+              display: "inline-flex",
+              alignItems: "center",
+              minHeight: 44,
             }}
           >
             Contact organizers →
@@ -3905,6 +3911,7 @@ function RosterToggleBar({
           alignItems: "center",
           gap: 3,
           padding: 0,
+          minHeight: 44,
         }}
       >
         {rosterOpen ? "Hide roster" : "Show roster"}

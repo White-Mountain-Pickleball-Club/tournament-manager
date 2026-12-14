@@ -650,6 +650,7 @@ function segTabStyle(active: boolean): CSSProperties {
   return {
     flex: 1,
     padding: "7px 4px",
+    minHeight: 44,
     fontSize: 12,
     fontWeight: 600,
     background: active ? "#ffffff" : "transparent",

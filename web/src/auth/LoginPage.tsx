@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "./AuthProvider";
 import { isOfflineMode } from "../lib/env";
 import {
@@ -182,12 +182,18 @@ export default function LoginPage() {
           alignItems: "center",
         }}
       >
-        <img
-          src={brushMark}
-          alt="bert & erne"
-          height="32"
-          style={{ display: "block" }}
-        />
+        <Link
+          to="/"
+          aria-label="bert & erne home"
+          style={{ display: "flex", alignItems: "center", minHeight: 44 }}
+        >
+          <img
+            src={brushMark}
+            alt="bert & erne"
+            height="32"
+            style={{ display: "block" }}
+          />
+        </Link>
       </header>
 
       {/* ── Desktop only: ink brand panel ────────────────────── */}
@@ -203,12 +209,18 @@ export default function LoginPage() {
           padding: "56px 48px",
         }}
       >
-        <img
-          src={brushMark}
-          alt="bert & erne"
-          width="220"
+        <Link
+          to="/"
+          aria-label="bert & erne home"
           style={{ display: "block", marginBottom: 20 }}
-        />
+        >
+          <img
+            src={brushMark}
+            alt="bert & erne"
+            width="220"
+            style={{ display: "block" }}
+          />
+        </Link>
         <p
           style={{
             margin: "0 0 36px",
@@ -339,7 +351,7 @@ export default function LoginPage() {
                 : isPublicFlow
                   ? "Sign in or get started — we just need to know who you are before you register."
                   : mode === "signin"
-                    ? "Sign in to manage tournaments."
+                    ? "Sign in to register or run a tournament."
                     : "Create your free account — register for tournaments and track your results."}
           </p>
 
@@ -585,19 +597,21 @@ export default function LoginPage() {
               "Register" by accident isn't stuck on the sign-in screen
               without a clear way back. Drops them at the homepage where
               they can keep browsing. */}
-          <div style={{ marginTop: 16, textAlign: "center" }}>
+          <div style={{ marginTop: 16 }}>
             <button
               type="button"
               onClick={() => navigate("/")}
               style={{
-                background: "none",
-                border: "none",
-                color: inkMuted,
-                fontSize: 13,
+                width: "100%",
+                minHeight: 44,
+                background: "transparent",
+                border: `1px solid ${ink}`,
+                borderRadius: 8,
+                color: ink,
+                fontSize: 14,
+                fontWeight: 600,
                 cursor: "pointer",
                 fontFamily: "inherit",
-                textDecoration: "underline",
-                padding: 0,
               }}
             >
               Cancel

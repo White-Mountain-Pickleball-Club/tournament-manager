@@ -4358,3 +4358,6 @@ Reviewer asked for a rendered check. Added a network-mocked 390px phone spec (`w
 
 ## 2026-12-14 — PR #1277 rework (tab selected look, #1267)
 Reviewer asked for rendered critic verdict, before/after screenshots, Design Lead brief. Done: rebased on main, rendered PASS verdict (391f2033b51a69ba), screenshots under .design/screenshots/1267, brief in PR body. Card back to In Review. Next: reviewer re-review, then merge.
+## 2026-12-14 — #1268 single help button (Builder)
+- Feedback panel restyled in site tokens, bottom sheet on phones; tournament page gets bottom room so the Need help button never covers text. PR pending critic verdict.
+- Next: review the PR preview at 390 and 1280.

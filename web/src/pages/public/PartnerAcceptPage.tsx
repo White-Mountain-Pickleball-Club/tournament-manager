@@ -615,7 +615,7 @@ export default function PartnerAcceptPage() {
           {actionError}
           {/* Refused as the parent on an event they can't play (age,
               gender, rating): the invite is almost always for a child. */}
-          {actionError.startsWith("Not eligible") && !actingChild && (
+          {actionError.startsWith("Not eligible") && !actingChild && !addresseeKnown && (
             <p style={{ margin: "6px 0 0", fontSize: 13 }}>
               {dependents.length > 0 ? (
                 <>If this invite is for your child, choose them under{" "}
@@ -624,9 +624,39 @@ export default function PartnerAcceptPage() {
                 <>If this invite is for your child, add them to your
                 account on <Link to={`/profile?return=${encodeURIComponent(
                   `${location.pathname}${location.search}`,
-                )}`}>your profile</Link>, then come back to this link and
+                )}`} style={declineForChildLinkStyle}>your profile</Link>, then come back to this link and
                 choose them.</>
               )}
+            </p>
+          )}
+          {/* Sent to the parent's OWN entry: picking a child can't help (the
+              server only lets a parent accept for a child on an unowned
+              entry), so point at the people who can re-pair them. */}
+          {actionError.startsWith("Not eligible") && !actingChild && addresseeKnown && (
+            <p style={{ margin: "6px 0 0", fontSize: 13 }}>
+              This invite was sent to your own entry. If it's meant for your
+              child, ask {context.inviter_first_name} to change their partner
+              to your child
+              {context.inviter_email || context.inviter_phone ? (
+                <>
+                  {" ("}
+                  <a
+                    href={
+                      context.inviter_email
+                        ? `mailto:${context.inviter_email}?subject=${encodeURIComponent(
+                            `Partner invite for ${context.event_name}`,
+                          )}`
+                        : `tel:${context.inviter_phone}`
+                    }
+                    style={declineForChildLinkStyle}
+                  >
+                    {context.inviter_email ? "email" : "call"} {context.inviter_first_name}
+                  </a>
+                  {")"}
+                </>
+              ) : null}
+              , or go back to the tournament and use <strong>Need help?</strong>{" "}
+              so the organizer can pair them.
             </p>
           )}
         </div>

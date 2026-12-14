@@ -4361,3 +4361,6 @@ Reviewer asked for rendered critic verdict, before/after screenshots, Design Lea
 ## 2026-12-14 — #1268 single help button (Builder)
 - Feedback panel restyled in site tokens, bottom sheet on phones; tournament page gets bottom room so the Need help button never covers text. PR pending critic verdict.
 - Next: review the PR preview at 390 and 1280.
+
+## 2026-12-14 — #1268 rework (PR #1278)
+Reviewer asked for: matching design verdict, rendered tournament page, before/after shots, phone spec, single-button proof. Done: rendered `/t/e2e-test/loon-preview` at 390 and 1280 (critic PASS `bc0673a1a7c99f1a`), screenshots in `.design/screenshots/1268`, new phone spec `web/e2e/mobile/issue-1268-help-button.spec.ts` (green on pixel against local render), "Need help?" launcher + close raised to 44px (was 37px). Next: reviewer re-pass; iphone project not run locally (WebKit not installed).

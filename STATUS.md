@@ -4367,3 +4367,6 @@ Reviewer asked for: matching design verdict, rendered tournament page, before/af
 
 ## 2026-12-14 — #1269 rework (PR #1279)
 Reviewer asked for a phone regression test (D-0047). Added web/e2e/mobile/issue-1269-tap-targets.spec.ts (overflow + 44px fields/controls on /login and /); green on Pixel 5 vs branch preview; iPhone runs in CI. Removed stale design verdict. Card moved to In Review. Next: reviewer re-review; optional admin-form check not added.
+
+## 2026-12-14 — #1272 rework (PR #1282)
+Reviewer asked for a phone regression test (D-0047). Added web/e2e/mobile/issue-1272-home-players-first.spec.ts (overflow, h1 + first card in first viewport, organizer CTA ≥44px); green on Pixel 5 vs branch preview; iPhone runs in CI (WebKit not installed locally). Card moved to In Review. Next: reviewer re-review.

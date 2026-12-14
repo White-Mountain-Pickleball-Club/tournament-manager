@@ -1159,7 +1159,7 @@ export default function PublicTournamentPage({
                 requestAnimationFrame(() =>
                   document
                     .getElementById("tournament-tab-register")
-                    ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                    ?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }),
                 );
               }}
               style={{

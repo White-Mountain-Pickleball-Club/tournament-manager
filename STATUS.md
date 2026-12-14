@@ -4376,3 +4376,6 @@ Reviewer asked for a phone regression test (D-0047). Added web/e2e/mobile/issue-
 
 ## 2026-12-14 — #1271 rework (PR #1281)
 Reviewer asked for before/after screenshots and a phone check. Added `web/e2e/mobile/public-start-times-tz.spec.ts` (390px, browser forced to Los Angeles, mocked Supabase: asserts Eastern times, footnote, no overflow) and committed before/after shots at 390 and 1280 under `.design/screenshots/1271/`. Next: re-review.
+## 2026-12-14 — #1272 home page players first (Builder)
+- Moved the organiser pitch below the tournaments list on `/`; heading is now the page h1; removed the redundant "Browse tournaments" button. PR open on `feature/issue-1272-home-players-first`.
+- Next: reviewer + merge; optional follow-up: collapse the filter bar on phones.

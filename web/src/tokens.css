@@ -35,7 +35,7 @@
 
   /* Borders */
   --border: #e2e2e2;
-  --border-strong: #9ca3af;
+  --border-strong: #6b7280; /* >=3:1 on white for control edges */
 
   /* Brand / primary action */
   --primary: #2563eb; /* override: tm blue */

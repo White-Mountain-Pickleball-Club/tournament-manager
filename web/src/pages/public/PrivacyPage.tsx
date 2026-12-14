@@ -15,7 +15,7 @@ export default function PrivacyPage() {
     <div style={pageWrapStyle}>
       <div style={contentColStyle(760)}>
         <h1 style={pageH1Style}>Privacy Policy</h1>
-        <p style={metaStyle}>Last updated: June 9, 2026 — placeholder text pending final legal review.</p>
+        <p style={metaStyle}>Last updated: June 9, 2026.</p>
 
         <Section title="1. Information We Collect">
           <p>We collect information you provide directly, including:</p>

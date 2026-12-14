@@ -2,6 +2,10 @@ import { useState, useRef, useEffect } from "react";
 import { useAuth } from "../auth/AuthProvider";
 import { supabase } from "../supabase";
 import { isHelpPresent, subscribeHelpPresent } from "../lib/helpPresence";
+import {
+  ink, inkSoft, inkMuted, rule, cream, dangerBg, dangerFg, successFg,
+  bodyFontStack, headingFontStack, inputStyle, ctaPrimaryStyle, ctaPrimaryDisabledStyle,
+} from "../lib/publicTheme";
 
 // Categories surfaced in the dropdown.
 const CATEGORIES = [
@@ -143,9 +147,19 @@ export default function FeedbackWidget() {
 
   return (
     <div
-      style={{ position: "fixed", bottom: 80, right: 20, zIndex: 50 }}
+      style={
+        isMobile
+          ? { position: "fixed", left: 12, right: 12, bottom: 12, zIndex: 1450, fontFamily: bodyFontStack }
+          : { position: "fixed", bottom: 80, right: 20, zIndex: 1450, fontFamily: bodyFontStack }
+      }
       ref={panelRef}
     >
+      {isOpen && isMobile && (
+        <div
+          onClick={closePanel}
+          style={{ position: "fixed", inset: 0, background: "rgba(20,24,31,0.35)", zIndex: -1 }}
+        />
+      )}
       {/* Floating launcher button — desktop only. On mobile the entry point is
           a "Feedback" item in the SiteHeader hamburger dropdown, which dispatches
           the `wmpc:open-feedback` event the effect above listens for. */}
@@ -160,9 +174,9 @@ export default function FeedbackWidget() {
             gap: 6,
             padding: "8px 14px",
             borderRadius: 20,
-            border: "1px solid #d1d5db",
+            border: `1px solid ${rule}`,
             background: "#fff",
-            color: "#374151",
+            color: inkSoft,
             fontSize: 13,
             fontWeight: 500,
             cursor: "pointer",
@@ -178,12 +192,13 @@ export default function FeedbackWidget() {
       {isOpen && (
         <div
           style={{
-            width: 310,
-            background: "#fff",
-            border: "1px solid #d1d5db",
-            borderRadius: 10,
-            boxShadow: "0 4px 20px rgba(0,0,0,0.13)",
-            overflow: "hidden",
+            width: isMobile ? "auto" : 310,
+            maxHeight: isMobile ? "80vh" : undefined,
+            overflowY: "auto",
+            background: cream,
+            border: `1px solid ${rule}`,
+            borderRadius: 14,
+            boxShadow: "0 12px 40px rgba(20,24,31,0.24)",
           }}
         >
           {/* Header */}
@@ -193,10 +208,10 @@ export default function FeedbackWidget() {
               alignItems: "center",
               justifyContent: "space-between",
               padding: "12px 14px 10px",
-              borderBottom: "1px solid #e5e7eb",
+              borderBottom: `1px solid ${rule}`,
             }}
           >
-            <span style={{ fontWeight: 600, fontSize: 14, color: "#111827" }}>
+            <span style={{ fontFamily: headingFontStack, fontWeight: 700, fontSize: 15, color: ink }}>
               Send feedback
             </span>
             <button
@@ -206,8 +221,8 @@ export default function FeedbackWidget() {
                 background: "none",
                 border: "none",
                 cursor: "pointer",
-                color: "#6b7280",
-                fontSize: 18,
+                color: inkMuted,
+                fontSize: 20,
                 lineHeight: 1,
                 padding: "0 2px",
               }}
@@ -220,11 +235,11 @@ export default function FeedbackWidget() {
           <div style={{ padding: "12px 14px 14px" }}>
             {state.phase === "success" ? (
               <div style={{ textAlign: "center", padding: "16px 0" }}>
-                <div style={{ fontSize: 24, marginBottom: 8 }}>✓</div>
-                <div style={{ fontSize: 14, color: "#111827", fontWeight: 600, marginBottom: 4 }}>
+                <div style={{ fontSize: 24, marginBottom: 8, color: successFg }}>✓</div>
+                <div style={{ fontSize: 14, color: ink, fontWeight: 600, marginBottom: 4 }}>
                   Thanks for your feedback!
                 </div>
-                <div style={{ fontSize: 13, color: "#6b7280", marginBottom: 16 }}>
+                <div style={{ fontSize: 13, color: inkSoft, marginBottom: 16 }}>
                   We filed it as a GitHub issue.
                 </div>
                 <button
@@ -232,9 +247,9 @@ export default function FeedbackWidget() {
                   style={{
                     padding: "6px 16px",
                     borderRadius: 6,
-                    border: "1px solid #d1d5db",
+                    border: `1px solid ${rule}`,
                     background: "#fff",
-                    color: "#374151",
+                    color: inkSoft,
                     fontSize: 13,
                     cursor: "pointer",
                   }}
@@ -250,8 +265,8 @@ export default function FeedbackWidget() {
                       marginBottom: 10,
                       padding: "8px 10px",
                       borderRadius: 6,
-                      background: "#fdeae6",
-                      color: "#9c2412",
+                      background: dangerBg,
+                      color: dangerFg,
                       fontSize: 13,
                     }}
                   >
@@ -263,7 +278,7 @@ export default function FeedbackWidget() {
                 <div style={{ marginBottom: 10 }}>
                   <label
                     htmlFor="feedback-category"
-                    style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 4 }}
+                    style={{ display: "block", fontSize: 12, fontWeight: 600, color: inkSoft, marginBottom: 4 }}
                   >
                     Category
                   </label>
@@ -273,13 +288,8 @@ export default function FeedbackWidget() {
                     onChange={(e) => setCategory(e.target.value as Category)}
                     disabled={state.phase === "submitting"}
                     style={{
-                      width: "100%",
-                      padding: "6px 8px",
-                      borderRadius: 6,
-                      border: "1px solid #d1d5db",
+                      ...inputStyle,
                       fontSize: 13,
-                      color: "#111827",
-                      background: "#fff",
                     }}
                   >
                     {CATEGORIES.map((c) => (
@@ -294,7 +304,7 @@ export default function FeedbackWidget() {
                 <div style={{ marginBottom: 12 }}>
                   <label
                     htmlFor="feedback-message"
-                    style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#374151", marginBottom: 4 }}
+                    style={{ display: "block", fontSize: 12, fontWeight: 600, color: inkSoft, marginBottom: 4 }}
                   >
                     Message
                   </label>
@@ -311,17 +321,13 @@ export default function FeedbackWidget() {
                     maxLength={3000}
                     placeholder="Describe the issue or idea..."
                     style={{
-                      width: "100%",
-                      padding: "6px 8px",
-                      borderRadius: 6,
-                      border: "1px solid #d1d5db",
+                      ...inputStyle,
                       fontSize: 13,
-                      color: "#111827",
                       resize: "vertical",
-                      boxSizing: "border-box",
+                      fontFamily: bodyFontStack,
                     }}
                   />
-                  <div style={{ fontSize: 11, color: "#9ca3af", textAlign: "right", marginTop: 2 }}>
+                  <div style={{ fontSize: 11, color: inkMuted, textAlign: "right", marginTop: 2 }}>
                     {message.length}/3000
                   </div>
                 </div>
@@ -331,15 +337,9 @@ export default function FeedbackWidget() {
                   onClick={handleSubmit}
                   disabled={state.phase === "submitting" || !message.trim()}
                   style={{
+                    ...(message.trim() && state.phase !== "submitting" ? ctaPrimaryStyle : ctaPrimaryDisabledStyle),
                     width: "100%",
-                    padding: "8px 0",
-                    borderRadius: 6,
-                    border: "none",
-                    background: message.trim() && state.phase !== "submitting" ? "#2563eb" : "#93c5fd",
-                    color: "#fff",
                     fontSize: 13,
-                    fontWeight: 600,
-                    cursor: message.trim() && state.phase !== "submitting" ? "pointer" : "not-allowed",
                   }}
                 >
                   {state.phase === "submitting" ? "Sending…" : "Send feedback"}

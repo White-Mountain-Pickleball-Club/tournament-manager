@@ -14,7 +14,6 @@ import {
   cream,
   creamDeep,
   ctaPrimaryStyle,
-  ctaSecondaryStyle,
   courtGreen,
   courtRed,
   courtYellow,
@@ -231,33 +230,11 @@ export default function HomePage() {
 
   return (
     <main style={{ background: bg, color: ink, fontFamily: bodyFontStack }}>
-      {/* ─── Hero ──────────────────────────────────────────────── */}
-      <section style={heroStyle}>
-        <div style={heroInnerStyle}>
-          <h1 style={heroH1Style}>
-            Run a pickleball tournament.<br />
-            <span style={{ color: courtRed }}>Skip the spreadsheets.</span>
-          </h1>
-          <p style={heroPStyle}>
-            Bracket generation, court dispatch, partner search,
-            pay-with-Stripe checkout. Built by clubs, for clubs.
-          </p>
-          <div style={heroCtaRowStyle}>
-            <a href="#tournaments" style={heroCtaPrimaryStyle}>
-              Browse tournaments
-            </a>
-            <Link to="/organizers" style={heroCtaSecondaryStyle}>
-              For organizers
-            </Link>
-          </div>
-        </div>
-      </section>
-
       {/* ─── Tournaments grid ───────────────────────────────────── */}
       <section id="tournaments" style={tournamentsSectionStyle}>
         {/* Row 1: heading + search */}
         <div style={sectionHeadStyle}>
-          <h2 style={sectionH2Style}>Upcoming Tournaments</h2>
+          <h1 style={sectionH2Style}>Upcoming Tournaments</h1>
           <div style={searchWrapStyle}>
             <input
               type="search"
@@ -371,6 +348,25 @@ export default function HomePage() {
             ))}
           </div>
         )}
+      </section>
+
+      {/* ─── Organiser pitch (below the tournaments — players come first) ──────────────────────────────────────────────── */}
+      <section style={{ ...heroStyle, paddingTop: "clamp(36px, 6vw, 56px)" }}>
+        <div style={heroInnerStyle}>
+          <h2 style={heroH1Style}>
+            Running a tournament?<br />
+            <span style={{ color: courtRed }}>Skip the spreadsheets.</span>
+          </h2>
+          <p style={heroPStyle}>
+            Bracket generation, court dispatch, partner search,
+            pay-with-Stripe checkout. Built by clubs, for clubs.
+          </p>
+          <div style={heroCtaRowStyle}>
+            <Link to="/organizers" style={heroCtaPrimaryStyle}>
+              For organizers
+            </Link>
+          </div>
+        </div>
       </section>
 
       <AboutSection />
@@ -628,12 +624,6 @@ const heroCtaRowStyle: CSSProperties = {
 // propagates here.
 const heroCtaPrimaryStyle: CSSProperties = {
   ...ctaPrimaryStyle,
-  padding: "14px 22px",
-  fontSize: 15,
-};
-
-const heroCtaSecondaryStyle: CSSProperties = {
-  ...ctaSecondaryStyle,
   padding: "14px 22px",
   fontSize: 15,
 };

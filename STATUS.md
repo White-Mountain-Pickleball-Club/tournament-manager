@@ -5,6 +5,20 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-14 — Data: Black Mountain Burger Holiday Party tournament created on PROD (published)
+
+Ron asked for a tournament for the Black Mountain Burger event, Wed 12/16: registration open until
+1 PM that day, max 10 teams, $0. Created directly on PROD (`wducsjqyoksmluwfgjxc`) under the `wmpc`
+org, modelled on the Linwood Invitational row: tournament `black-mountain-burger-holiday-party`
+(id 37423361-c948-441c-8ade-c4e643b88fd6), status `published`, WMPC location, `registration_opens_at`
+now, `registration_closes_at` 2026-12-16 18:00Z (1 PM ET); one `Standard` tier at $0/$0; one event
+"Doubles" — open gender, max_teams 10, round robin, **2 pools** (10 teams in one pool is 45 games, too
+long for the 3–6 PM court block Court Reserve shows), start 3 PM ET, defaults otherwise (11 win by 2,
+top 4 to playoffs). Time taken from Court Reserve's "Black Mountain Burger Holiday Party" booking,
+3–6 PM, all four courts. Read back live: https://bertanderne.com/t/wmpc/black-mountain-burger-holiday-party
+shows Registration open, closes Dec 16 1:00 PM, Doubles 3:00 PM, 0 of 10 teams. Checkout at $0 not
+exercised end to end (same tier shape as Linwood, which ran).
+
 ## 2026-12-13 (evening) — #1258 partner-invite fix is on TEST (both halves merged); NOT on PROD
 
 **State:** an invited partner can always finish pairing — fixed on TEST, awaiting Ron's promotion.

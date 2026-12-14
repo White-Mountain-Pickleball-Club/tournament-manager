@@ -4352,3 +4352,6 @@ Ported the promotion gate from club-dashboard: `gate / gate` workflow on PRs to 
 
 ## 2026-12-14 — #1265 price/deadline/refund copy (PR #1275)
 Public tournament page: tier line "$X now, then $Y from <date>", "Closes <date> at <time>", bracket price pill wording, standard refund preset as three sentences matching refund_compute. Typecheck/build pass; design critic PASS (code-graded). Next: check pill wrap at 390px on the PR preview; no screenshots yet.
+
+## 2026-12-14 — #1265 rework (Builder, PR #1275)
+Reviewer asked for a rendered check. Added a network-mocked 390px phone spec (`web/e2e/mobile/public-price-copy.spec.ts`, run via `playwright.mock.config.ts`; no DB needed), passing: no horizontal overflow, tier line / deadline / bracket pill visible, pill wraps inside its box. Before/after screenshots at 390 and 1280 in `.design/screens/1265/`. Design critic re-run against the render (verdict file on branch). Next: reviewer re-review; merge by the gate.

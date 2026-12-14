@@ -22,8 +22,11 @@ test("tournament page: skeleton shows while loading, fits the phone, then is rep
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, "no horizontal overflow while loading").toBeLessThanOrEqual(1);
 
-  // Tab-track footprint of the skeleton (first child box with 3 segments).
-  const skelTop = await status.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+  // Tab-track footprint of the skeleton: top of its first block child.
+  const skelTop = await status.evaluate((el) => {
+    const t = (el.firstElementChild ?? el).getBoundingClientRect();
+    return t.top + window.scrollY;
+  });
 
   release();
   const tabs = page.getByRole("tablist").first();
@@ -31,7 +34,8 @@ test("tournament page: skeleton shows while loading, fits the phone, then is rep
   await expect(status, "skeleton is gone").toHaveCount(0);
 
   const loadedTop = await tabs.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
-  expect(loadedTop, "tab bar sits below the header band, as the skeleton's does").toBeGreaterThan(skelTop);
+  // No layout jump: the loaded tab bar lands where the skeleton's tab track was (small tolerance).
+  expect(Math.abs(loadedTop - skelTop), "tab bar lands where the skeleton tab track was").toBeLessThanOrEqual(24);
   const overflowAfter = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflowAfter, "no horizontal overflow once loaded").toBeLessThanOrEqual(1);
 });

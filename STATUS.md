@@ -4364,3 +4364,6 @@ Reviewer asked for rendered critic verdict, before/after screenshots, Design Lea
 
 ## 2026-12-14 — #1268 rework (PR #1278)
 Reviewer asked for: matching design verdict, rendered tournament page, before/after shots, phone spec, single-button proof. Done: rendered `/t/e2e-test/loon-preview` at 390 and 1280 (critic PASS `bc0673a1a7c99f1a`), screenshots in `.design/screenshots/1268`, new phone spec `web/e2e/mobile/issue-1268-help-button.spec.ts` (green on pixel against local render), "Need help?" launcher + close raised to 44px (was 37px). Next: reviewer re-pass; iphone project not run locally (WebKit not installed).
+
+## 2026-12-14 — #1269 rework (PR #1279)
+Reviewer asked for a phone regression test (D-0047). Added web/e2e/mobile/issue-1269-tap-targets.spec.ts (overflow + 44px fields/controls on /login and /); green on Pixel 5 vs branch preview; iPhone runs in CI. Removed stale design verdict. Card moved to In Review. Next: reviewer re-review; optional admin-form check not added.

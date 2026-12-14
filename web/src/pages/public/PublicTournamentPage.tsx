@@ -778,6 +778,14 @@ export default function PublicTournamentPage({
   // get the additional-event fee. Mirrors compute_checkout_total.
   const includedEvents = Math.max(1, activeTier?.first_events_included ?? 1);
   const isMultiTier = tiers.length > 1;
+  // One plain price-over-time line: "$45 now, then $55 from Dec 20".
+  const nextTier = activeTier
+    ? sortedTiers.find((t) => t.sort_order > activeTier.sort_order)
+    : undefined;
+  const nextTierLine =
+    activeTier && activeTier.ends_at && nextTier
+      ? `$${(regFeeCents / 100).toFixed(0)} now, then $${(nextTier.first_event_fee_cents / 100).toFixed(0)} from ${fmtShortDate(activeTier.ends_at)}`
+      : activeTier?.label ?? "";
   // Brackets with their own flat price replace the tier for that bracket, so
   // the header and pricing panel have to say so or the tier price misleads.
   const ownPriceBrackets = bracketsWithOwnPrice(events);
@@ -898,7 +906,7 @@ export default function PublicTournamentPage({
               regStatus.tone === "soon" && tournament.registration_opens_at
                 ? `Opens ${fmtDateTime(tournament.registration_opens_at)}`
                 : registrationOpen && tournament.registration_closes_at
-                  ? `Closes ${fmtDateTime(tournament.registration_closes_at)}`
+                  ? `Closes ${fmtShortDate(tournament.registration_closes_at)} at ${fmtTimeOnly(tournament.registration_closes_at)}`
                   : regStatus.tone === "closed"
                     ? "Closed"
                     : "Open"
@@ -950,10 +958,7 @@ export default function PublicTournamentPage({
                     letterSpacing: "0.1em",
                   }}
                 >
-                  {activeTier.label}
-                  {activeTier.ends_at
-                    ? ` · ends ${fmtShortDate(activeTier.ends_at)}`
-                    : " · ongoing"}
+                  {nextTierLine}
                 </div>
               )}
               {showPricingPanel && (
@@ -3073,7 +3078,7 @@ function EventCard({
             </h3>
             {event.event_fee_cents > 0 && (
               <Pill bg={cream} fg={ink}>
-                ${(event.event_fee_cents / 100).toFixed(0)} to enter
+                ${(event.event_fee_cents / 100).toFixed(0)} · priced separately from the registration fee
               </Pill>
             )}
             {myStatus?.state === "paid" && (
@@ -4575,6 +4580,13 @@ function fmtStartTime(iso: string): string {
   return `${day} · ${time}`;
 }
 
+function fmtTimeOnly(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 function fmtDateTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
     month: "short",
@@ -4592,7 +4604,7 @@ function cancellationPresetSummary(p: CancellationPolicyPreset): string {
     case "generous":
       return "Full refund > 7 days before, none within 7 days.";
     case "standard":
-      return "Full refund <7d after reg, half >30d before, none <7d before.";
+      return "Full refund if you cancel within 7 days of registering. After that, half back if the tournament is more than 7 days away. No refund within 7 days of the start.";
     case "strict":
       return "No refunds after registration.";
     case "custom":

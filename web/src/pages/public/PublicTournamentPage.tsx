@@ -91,9 +91,10 @@ type Tournament = Database["public"]["Tables"]["tournaments"]["Row"] & {
     pickleball_type: string | null;
   } | null;
 };
-// Section tabs for the public tournament page. The register tab is the CTA one —
-// it stays court-red until you're on it, and is labelled "Register" to match the
-// header's Register button (#1263), which switches to it.
+// Section tabs for the public tournament page. The register tab is labelled
+// "Register" to match the header's Register button (#1263), which switches to
+// it. Every tab shares one selected look (#1267); the per-event Register buttons
+// carry the call to action.
 const SECTION_TABS = [
   { key: "details" as const, label: "Details" },
   { key: "register" as const, label: "Register" },
@@ -1333,14 +1334,13 @@ export default function PublicTournamentPage({
       )}
 
       {/* Section tabs — a segmented control so Register reads as pressable
-          (the old underlined text tabs looked like inert copy). Register keeps
-          the court-red CTA fill until you're on it. Built to grow: Schedule /
+          (the old underlined text tabs looked like inert copy). Only the
+          selected tab is filled. Built to grow: Schedule /
           Results can slot in here later. */}
       <SectionTabs
         tabs={SECTION_TABS}
         value={tab}
         onChange={setTab}
-        ctaKey="register"
         idPrefix="tournament"
         ariaLabel="Tournament sections"
       />

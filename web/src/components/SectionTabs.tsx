@@ -5,7 +5,6 @@ import {
   bg,
   cream,
   rule,
-  courtRed,
   headingFontStack,
 } from "../lib/publicTheme";
 
@@ -13,9 +12,8 @@ import {
 // old underlined text tabs, which read as inert grey copy — a visitor could
 // scroll straight past "Register", the whole point of the page.
 //
-// `ctaKey` is the trick: that tab stays filled in court red while INACTIVE, so
-// the primary action is unmissable, then drops to the normal ink fill once
-// you're on it (an active tab doesn't need to advertise itself).
+// One look for the selected tab (ink fill); every other tab is transparent. A
+// call to action belongs on a button, not a tab (design audit 2026-12-13).
 //
 // Behaviour follows the shadcn/Radix horizontal-tabs model — roving tabindex,
 // arrows move *and* activate, Home/End jump to the ends — but is styled from
@@ -27,15 +25,12 @@ export function SectionTabs<K extends string>({
   tabs,
   value,
   onChange,
-  ctaKey,
   idPrefix,
   ariaLabel,
 }: {
   tabs: readonly SectionTabDef<K>[];
   value: K;
   onChange: (key: K) => void;
-  /** Tab rendered as the primary CTA while it is not the active one. */
-  ctaKey?: K;
   /** Prefix for the tab/panel ids that wire aria-controls ↔ aria-labelledby. */
   idPrefix: string;
   ariaLabel: string;
@@ -82,7 +77,6 @@ export function SectionTabs<K extends string>({
     >
       {tabs.map(({ key, label }) => {
         const active = value === key;
-        const cta = !active && key === ctaKey;
         return (
           <button
             key={key}
@@ -99,8 +93,8 @@ export function SectionTabs<K extends string>({
             onClick={() => select(key)}
             style={{
               ...segmentStyle,
-              background: active ? ink : cta ? courtRed : "transparent",
-              color: active ? bg : cta ? "#ffffff" : inkSoft,
+              background: active ? ink : "transparent",
+              color: active ? bg : inkSoft,
             }}
           >
             {label}

@@ -118,7 +118,14 @@ export default function PartnerAcceptPage() {
   const me = user && meState?.userId === user.id ? meState.player : null;
   const meChecked = !authLoading && (!user || meState?.userId === user.id);
   const [loading, setLoading] = useState(true);
+  // Two kinds of error, kept apart: a LOAD error (bad link, DB down) is a
+  // dead end and replaces the page; an ACTION error (Accept/Decline refused,
+  // e.g. "Not eligible") shows inline so the "Who is accepting?" choice stays
+  // on screen. One shared state used to turn every refused Accept into
+  // "Invite unavailable" — a parent who tapped Accept as themselves on a
+  // kids' event could never get back to pick their child.
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [phase, setPhase] = useState<
     "ready" | "accepting" | "declining" | "accepted" | "declined"
   >("ready");
@@ -343,7 +350,7 @@ export default function PartnerAcceptPage() {
   const onAccept = async () => {
     if (!me) return;
     const actorId = acceptForId ?? me.id;
-    setError(null);
+    setActionError(null);
     setPhase("accepting");
 
     // One call. accept_partner_invite authorizes FIRST and then creates the
@@ -365,7 +372,7 @@ export default function PartnerAcceptPage() {
       if (rpcErr.message?.includes("caller is not the invitee")) {
         setRefusedForId(actorId);
       } else {
-        setError(rpcErr.message);
+        setActionError(rpcErr.message);
       }
       setPhase("ready");
       return;
@@ -380,7 +387,7 @@ export default function PartnerAcceptPage() {
   };
 
   const onDecline = async () => {
-    setError(null);
+    setActionError(null);
     setPhase("declining");
     const { error: rpcErr } = await supabase.rpc(
       "decline_partner_invite",
@@ -394,7 +401,7 @@ export default function PartnerAcceptPage() {
         // leave Accept where it is.
         setDeclineRefused(true);
       } else {
-        setError(rpcErr.message);
+        setActionError(rpcErr.message);
       }
       setPhase("ready");
       setShowDeclineModal(false);
@@ -593,7 +600,7 @@ export default function PartnerAcceptPage() {
                 disabled={isBusy}
                 onChange={() => {
                   setAcceptForId(opt.id);
-                  setError(null);
+                  setActionError(null);
                 }}
                 style={{ margin: 0, width: 18, height: 18, flexShrink: 0 }}
               />
@@ -603,9 +610,25 @@ export default function PartnerAcceptPage() {
         </fieldset>
       )}
 
-      {error && (
+      {actionError && (
         <div style={{ ...statusPanelStyle("danger"), marginTop: 16 }}>
-          {error}
+          {actionError}
+          {/* Refused as the parent on an event they can't play (age,
+              gender, rating): the invite is almost always for a child. */}
+          {actionError.startsWith("Not eligible") && !actingChild && (
+            <p style={{ margin: "6px 0 0", fontSize: 13 }}>
+              {dependents.length > 0 ? (
+                <>If this invite is for your child, choose them under{" "}
+                <strong>Who is accepting?</strong> and tap Accept again.</>
+              ) : (
+                <>If this invite is for your child, add them to your
+                account on <Link to={`/profile?return=${encodeURIComponent(
+                  `${location.pathname}${location.search}`,
+                )}`}>your profile</Link>, then come back to this link and
+                choose them.</>
+              )}
+            </p>
+          )}
         </div>
       )}
 

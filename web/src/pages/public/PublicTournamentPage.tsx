@@ -4508,7 +4508,7 @@ function ResultsPanel({
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <main style={pageWrapStyle}>
+    <main style={{ ...pageWrapStyle, paddingBottom: 140 }}>
       <div style={contentColStyle(1080)}>
         {children}
       </div>

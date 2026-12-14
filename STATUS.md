@@ -4370,3 +4370,6 @@ Reviewer asked for a phone regression test (D-0047). Added web/e2e/mobile/issue-
 
 ## 2026-12-14 — #1272 rework (PR #1282)
 Reviewer asked for a phone regression test (D-0047). Added web/e2e/mobile/issue-1272-home-players-first.spec.ts (overflow, h1 + first card in first viewport, organizer CTA ≥44px); green on Pixel 5 vs branch preview; iPhone runs in CI (WebKit not installed locally). Card moved to In Review. Next: reviewer re-review.
+## 2026-12-14 — #1271 Start times show venue (Eastern) time
+- Start Times page now formats day/time in America/New_York and the footnote says so; visitors in other zones see the venue time. No schema change (no per-venue zone column; all venues are in NH).
+- Next: reviewer gate; a per-venue time zone column would be needed if a non-Eastern venue is added.

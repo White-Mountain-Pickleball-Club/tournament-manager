@@ -4355,3 +4355,6 @@ Public tournament page: tier line "$X now, then $Y from <date>", "Closes <date> 
 
 ## 2026-12-14 — #1265 rework (Builder, PR #1275)
 Reviewer asked for a rendered check. Added a network-mocked 390px phone spec (`web/e2e/mobile/public-price-copy.spec.ts`, run via `playwright.mock.config.ts`; no DB needed), passing: no horizontal overflow, tier line / deadline / bracket pill visible, pill wraps inside its box. Before/after screenshots at 390 and 1280 in `.design/screens/1265/`. Design critic re-run against the render (verdict file on branch). Next: reviewer re-review; merge by the gate.
+
+## 2026-12-14 — PR #1277 rework (tab selected look, #1267)
+Reviewer asked for rendered critic verdict, before/after screenshots, Design Lead brief. Done: rebased on main, rendered PASS verdict (391f2033b51a69ba), screenshots under .design/screenshots/1267, brief in PR body. Card back to In Review. Next: reviewer re-review, then merge.

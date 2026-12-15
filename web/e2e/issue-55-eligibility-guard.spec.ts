@@ -31,7 +31,7 @@ test.describe("#55 eligibility guard at registration", () => {
     await gotoRegister(page, fixture.orgSlug, fixture.tournamentSlug);
 
     await expect(page.getByText(/not eligible.*needs rating 3\.5–4\.0/i)).toBeVisible();
-    await expect(page.getByRole("button", { name: /^register$/i })).not.toBeVisible();
+    await expect(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i })).not.toBeVisible();
   });
 
   test("gender-restriction miss blocks with the gender gate named (AC 2)", async ({
@@ -43,7 +43,7 @@ test.describe("#55 eligibility guard at registration", () => {
     await gotoRegister(page, fixture.orgSlug, fixture.tournamentSlug);
 
     await expect(page.getByText(/not eligible.*men's event/i)).toBeVisible();
-    await expect(page.getByRole("button", { name: /^register$/i })).not.toBeVisible();
+    await expect(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i })).not.toBeVisible();
   });
 
   test("an eligible player sees no eligibility message and registers normally (AC 3)", async ({
@@ -55,6 +55,6 @@ test.describe("#55 eligibility guard at registration", () => {
     await gotoRegister(page, fixture.orgSlug, fixture.tournamentSlug);
 
     await expect(page.getByText(/not eligible/i)).not.toBeVisible();
-    await expect(page.getByRole("button", { name: /^register$/i })).toBeVisible();
+    await expect(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i })).toBeVisible();
   });
 });

@@ -24,7 +24,7 @@ test.describe("#10 partner-not-notified-until-checkout copy", () => {
     await loginAs(page, SEED.partnerNotice.pickerEmail);
     await gotoRegister(page, SEED.orgSlug, SEED.partnerNotice.tournamentSlug);
 
-    await tapClear(page.getByRole("button", { name: /^register$/i }));
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }));
     await openPartnerPicker(page);
     await page
       .getByPlaceholder(/search by name, email, or phone/i)
@@ -46,7 +46,7 @@ test.describe("#10 partner-not-notified-until-checkout copy", () => {
     await loginAs(page, SEED.partnerNotice.seekerEmail);
     await gotoRegister(page, SEED.orgSlug, SEED.partnerNotice.seekerTournamentSlug);
 
-    await tapClear(page.getByRole("button", { name: /^register$/i }));
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }));
     await page.getByRole("radio", { name: /i need a partner/i }).click();
 
     // AC 3 — no partner picked, so the note must not appear.
@@ -59,7 +59,7 @@ test.describe("#10 partner-not-notified-until-checkout copy", () => {
     await loginAs(page, SEED.partnerNotice.singlesEmail);
     await gotoRegister(page, SEED.orgSlug, SEED.partnerNotice.singlesTournamentSlug);
 
-    await tapClear(page.getByRole("button", { name: /^register$/i }));
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }));
 
     // AC 3 — singles has no partner section at all, so no note either.
     await expect(page.getByText(NOTE)).toHaveCount(0);

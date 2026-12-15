@@ -161,7 +161,7 @@ test.describe("mobile audit — layout assertions", () => {
     await gotoRegister(page);
     await snap(page, ti, "tournament-register-tab");
 
-    const register = page.getByRole("button", { name: /^register$/i }).first();
+    const register = page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }).first();
     await assertCtaUsable(page, register, "event Register CTA");
   });
 
@@ -252,7 +252,7 @@ test.describe("mobile audit — layout assertions", () => {
   test("register tab — Registering-for chooser populated", async ({ page }, ti) => {
     await loginAs(page, SEED.family.guardianEmail);
     await gotoRegister(page, SEED.orgSlug, SEED.family.tournamentSlug);
-    await tapClear(page.getByRole("button", { name: /^register$/i }).first());
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }).first());
     // exact: the open card is also a dialog labelled "Registering for <event>".
     const chooser = page.getByLabel("Registering for", { exact: true });
     await expect(chooser).toBeVisible();
@@ -327,7 +327,7 @@ test.describe("mobile audit — screenshots", () => {
   test.fixme("register form + partner sheet", async ({ page }, ti) => {
     await loginAs(page, SEED.existingPartner.registrantEmail);
     await gotoRegister(page, SEED.orgSlug, SEED.existingPartner.tournamentSlug);
-    await tapClear(page.getByRole("button", { name: /^register$/i }));
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }));
     await snap(page, ti, "register-form");
     const trigger = page.getByRole("button", {
       name: /choose a doubles partner/i,

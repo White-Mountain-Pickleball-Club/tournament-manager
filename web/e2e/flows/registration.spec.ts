@@ -13,7 +13,7 @@ test.describe("registration (#253)", () => {
     await loginAs(page, fixture.registrantEmail);
     await gotoRegister(page, fixture.orgSlug, fixture.tournamentSlug);
 
-    await tapClear(page.getByRole("button", { name: /^register$/i }));
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }));
     // Default mode is "I have a partner". On mobile the picker is a bottom
     // sheet; openPartnerPicker opens it (no-op on desktop's inline search).
     await openPartnerPicker(page);
@@ -35,7 +35,7 @@ test.describe("registration (#253)", () => {
     await loginAs(page, fixture.registrantEmail);
     await gotoRegister(page, fixture.orgSlug, fixture.tournamentSlug);
 
-    await tapClear(page.getByRole("button", { name: /^register$/i }));
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }));
     await openPartnerPicker(page);
     await page.getByRole("button", { name: /add new player/i }).click();
     await page.getByPlaceholder("First name *").fill(fixture.newPartner!.first);
@@ -51,7 +51,7 @@ test.describe("registration (#253)", () => {
     await loginAs(page, fixture.registrantEmail);
     await gotoRegister(page, fixture.orgSlug, fixture.tournamentSlug);
 
-    await tapClear(page.getByRole("button", { name: /^register$/i }));
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }));
     await page.getByRole("radio", { name: /i need a partner/i }).click();
     await tapClear(page.getByRole("button", { name: /^save$/i }));
 
@@ -63,7 +63,7 @@ test.describe("registration (#253)", () => {
     await loginAs(page, fixture.registrantEmail);
     await gotoRegister(page, fixture.orgSlug, fixture.tournamentSlug);
 
-    await tapClear(page.getByRole("button", { name: /^register$/i }));
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }));
     // Singles: no partner mode, just Save.
     await tapClear(page.getByRole("button", { name: /^save$/i }));
 

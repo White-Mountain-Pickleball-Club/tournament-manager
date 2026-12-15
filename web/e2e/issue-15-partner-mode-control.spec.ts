@@ -17,7 +17,7 @@ test.describe("#15 partner-mode segmented control", () => {
     await loginAs(page, SEED.partnerMode.registrantEmail);
     await gotoRegister(page, SEED.orgSlug, SEED.partnerMode.tournamentSlug);
 
-    await tapClear(page.getByRole("button", { name: /^register$/i }));
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }));
 
     // AC 1 — one selection control, not two action buttons: a single
     // radiogroup containing exactly the two options.

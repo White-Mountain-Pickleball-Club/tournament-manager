@@ -5,6 +5,21 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-15 — Third child-to-child partner invite unblocked by hand (PROD data fix)
+
+**State:** pair confirmed on PROD; the parent still has to pay. Same defect as 2026-12-13 (#1258): the fix is on
+main/TEST, NOT on PROD, so every child invite on the live site keeps failing until main is promoted.
+
+- ✅ Cause: invite `4548db4f` pointed at the picker-created record `6c50ae7e`; the parent had since added the
+  child as her dependent (`345c8785`). The emailed link offered Accept to the PARENT, who fails the age rule.
+- ✅ PROD fix, dry-run first, one transaction: `merge_players` (winner `345c8785`, loser `6c50ae7e`, now
+  soft-deleted); new reg `ff4984ef` `pending_payment` + `admin_invoiced_at` (so the sweep leaves it),
+  `registered_by` = parent `cae634b5`, linked `confirmed` both ways with inviter reg `6b0e6cae`; invite accepted.
+- ✅ Read back: parent's `compute_checkout_total` = one $35 line for the child. Checkout not exercised in a browser.
+- ✅ Swept the tournament's other pending invites: four, all to adults with no login yet; none are this defect.
+- 🔜 Reply to the parent is a Gmail draft awaiting Ron's OK (checkout link, not the old invite link).
+- 🔜 Ron: promote main → PROD.
+
 ## 2026-12-14 — Data: Black Mountain Burger Holiday Party tournament created on PROD (published)
 
 Ron asked for a tournament for the Black Mountain Burger event, Wed 12/16: registration open until

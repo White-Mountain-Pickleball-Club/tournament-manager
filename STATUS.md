@@ -5,6 +5,22 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-16 — TV standings board for one bracket (#1291)
+
+Ron asked for an auto-updating standings page for the club TVs. New public page
+`/t/:org/:tournament/tv[/:bracket]` (`TvStandingsPage`): with no bracket it shows the only one or a
+picker; `:bracket` is the event id or its 1-based number. Refreshes every 15s (`usePolledResults`:
+10s request timeout, keeps the last board and says "Not updating. Last update …" after two misses).
+Pools two at a time, playoffs replace standings, medals at the end; text is scaled to fit
+(`useFitText`), checked at 960x540 through 3840x2160 and stacked at 390. Site chrome and login
+redirects are off on this route. `StandingsTable` gained `variant="tv"`; the two `Podium` copies
+became one shared component. Link: "Show on TV" per bracket on the live results page.
+
+- Playoff marks come from the overall standings, only once every team has played. Two pools + top 4 +
+  one round marks nobody: `public_tournament_results` doesn't return `playoff_seeding`. Adding it
+  there is the fix if that shape is ever shown on a TV.
+- "On court now" needs games started in the Court Manager; otherwise the strip shows results.
+
 ## 2026-12-15 — Third child-to-child partner invite unblocked by hand (PROD data fix)
 
 **State:** pair confirmed on PROD; the parent still has to pay. Same defect as 2026-12-13 (#1258): the fix is on

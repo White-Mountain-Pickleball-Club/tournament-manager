@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useParams } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useParams } from "react-router-dom";
 import LoginPage from "./auth/LoginPage";
 import { RequireAuth } from "./auth/RequireAuth";
 import { RequireProfile } from "./auth/RequireProfile";
@@ -63,6 +63,8 @@ import PublicTournamentPage from "./pages/public/PublicTournamentPage";
 import TournamentContactPage from "./pages/public/TournamentContactPage";
 import StartTimesPage from "./pages/public/StartTimesPage";
 import LiveResultsPage from "./pages/public/LiveResultsPage";
+import TvStandingsPage from "./pages/public/TvStandingsPage";
+import { isTvPath } from "./lib/tvBoard";
 import TournamentRecapPage from "./pages/public/TournamentRecapPage";
 import CreditLandingPage from "./pages/public/CreditLandingPage";
 import MyTournamentsPage from "./pages/public/MyTournamentsPage";
@@ -122,13 +124,17 @@ function EmailHistoryRedirect() {
 }
 
 export default function App() {
+  // The TV standings board is a wall display nobody can tap, so it runs without
+  // the header, banners, help button, consent prompt or login redirects. It
+  // shows the test-environment strip itself.
+  const tv = isTvPath(useLocation().pathname);
   return (
     <CustomDomainProvider>
     <PartnerInvitesProvider>
     <PendingPaymentsProvider>
       {/* Non-prod strip across the very top (TEST / DEV). Renders nothing on
           production. First element so it sits above the sticky header. */}
-      <EnvBanner />
+      {!tv && <EnvBanner />}
       {/* Reset scroll to the top on every route change (React Router doesn't). */}
       <ScrollToTop />
       {/* Campaign capture (D-0077): persist a `?c=<campaign>` query param
@@ -139,16 +145,16 @@ export default function App() {
       {/* Global top banner — rendered once for the whole app.
           SiteHeader hides itself on /login so the only "Sign in"
           surface there is the page itself. */}
-      <SiteHeader />
+      {!tv && <SiteHeader />}
       {/* Global partner-invite banner — appears below the header
           when the signed-in player has pending partner invites
           anywhere, regardless of the current route. */}
-      <PartnerInvitesBanner />
+      {!tv && <PartnerInvitesBanner />}
       {/* Post-login nudge to finish an incomplete profile (soft; skippable). */}
-      <ProfileOnboarding />
+      {!tv && <ProfileOnboarding />}
       {/* Post-login surfacing of pending partner invites — routes to /invites
           (after the profile nudge, which takes precedence). */}
-      <PartnerInviteOnboarding />
+      {!tv && <PartnerInviteOnboarding />}
       <Routes>
         <Route path="/" element={<RootRoute />} />
       <Route path="/login" element={<LoginPage />} />
@@ -235,6 +241,9 @@ export default function App() {
         path="/t/:orgSlug/:tournamentSlug/results"
         element={<LiveResultsPage />}
       />
+      {/* TV standings board — one bracket, full screen, updates itself. With
+          no bracket in the URL: the only bracket, or a list to pick from. */}
+      <Route path="/t/:orgSlug/:tournamentSlug/tv/:bracket?" element={<TvStandingsPage />} />
       {/* Public recap — anonymous-readable, completed tournaments only (#1101). */}
       <Route
         path="/t/:orgSlug/:tournamentSlug/recap"
@@ -587,15 +596,15 @@ export default function App() {
           every page when the signed-in user has pending_payment
           registrations anywhere. Hides itself otherwise (and on
           the checkout page where its CTA would be redundant). */}
-      <PendingPaymentsBar />
+      {!tv && <PendingPaymentsBar />}
       {/* Global feedback launcher — fixed bottom-right corner,
           present on every page. Opens a form that files a GitHub
           issue with the user's context (page, identity, message). */}
-      <FeedbackWidget />
+      {!tv && <FeedbackWidget />}
       {/* Analytics: GA4 page_view on every route change + the cookie
           consent banner that gates it (#407). */}
       <RouteTracker />
-      <ConsentBanner />
+      {!tv && <ConsentBanner />}
     </PendingPaymentsProvider>
     </PartnerInvitesProvider>
     </CustomDomainProvider>

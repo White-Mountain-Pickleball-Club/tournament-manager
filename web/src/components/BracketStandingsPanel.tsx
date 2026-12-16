@@ -6,12 +6,12 @@ import {
   groupStandingsByPool,
   poolLabel,
   teamByAnyRegId,
-  type Medal,
 } from "../lib/bracketTeams";
 import { playoffStageLabel } from "../lib/matchLabel";
 import { playoffRoundName } from "../lib/playoffBracket";
 import { packRoundRobinRounds } from "../lib/roundRobinRounds";
 import { fetchPublicResults, type PublicEvent, type PublicMatch, type PublicResultsPayload } from "../lib/publicResults";
+import { Podium } from "./Podium";
 import { StandingsTable } from "./StandingsTable";
 import {
   bodyFontStack,
@@ -332,33 +332,6 @@ function MatchLine({
       >
         {right}
       </span>
-    </div>
-  );
-}
-
-function Podium({ medals }: { medals: Medal[] }) {
-  const order: Medal["place"][] = ["gold", "silver", "bronze"];
-  const byPlace = new Map(medals.map((m) => [m.place, m]));
-  const palette: Record<Medal["place"], { bg: string; fg: string; label: string }> = {
-    gold: { bg: "#fbf3d0", fg: "#8a6500", label: "1st" },
-    silver: { bg: "#eceef1", fg: "#5b6672", label: "2nd" },
-    bronze: { bg: "#f4e6da", fg: "#8a5a2b", label: "3rd" },
-  };
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginTop: 14 }}>
-      {order
-        .filter((p) => byPlace.has(p))
-        .map((p) => {
-          const c = palette[p];
-          return (
-            <div key={p} style={{ padding: "10px 12px", background: c.bg, borderRadius: 8, border: `1px solid ${ruleSoft}` }}>
-              <div style={{ fontSize: 10, color: c.fg, textTransform: "uppercase", letterSpacing: 1, fontWeight: 700, fontFamily: monoFontStack, marginBottom: 3 }}>
-                {c.label}
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: ink, overflowWrap: "anywhere" }}>{byPlace.get(p)!.team.label}</div>
-            </div>
-          );
-        })}
     </div>
   );
 }

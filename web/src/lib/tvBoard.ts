@@ -44,6 +44,9 @@ export type TvBoard = {
 
 // "Smith / Jones" — the surname alone is readable across the room. First
 // initials appear only when a surname is shared by two players in the bracket.
+// Walk-up events often hold just a first name, or a first name and an initial
+// ("Nico C"). Then everyone shows in full, as surnames for only some would
+// not match the names in the standings above.
 function shortNames(teams: Team[]): Map<string, string> {
   const counts = new Map<string, number>();
   const people = teams.flatMap((t) => (t.partner ? [t.captain, t.partner] : [t.captain]));
@@ -51,9 +54,10 @@ function shortNames(teams: Team[]): Map<string, string> {
     const k = p.last_name.trim().toLowerCase();
     counts.set(k, (counts.get(k) ?? 0) + 1);
   }
+  const full = people.some((p) => p.last_name.trim().length < 2);
   const one = (p: Team["captain"]) => {
     const last = p.last_name.trim();
-    if (!last) return p.first_name;
+    if (full) return `${p.first_name.trim()} ${last}`.trim();
     return (counts.get(last.toLowerCase()) ?? 0) > 1 ? `${p.first_name.trim().charAt(0)}. ${last}` : last;
   };
   return new Map(

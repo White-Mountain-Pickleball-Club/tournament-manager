@@ -105,6 +105,16 @@ describe("deriveTvBoard", () => {
   });
 });
 
+describe("short names on the on-court strip", () => {
+  it("shows full names when some players have no real surname", () => {
+    const p = payload([m("a", "r3", "r4", { status: "in_progress" }), m("b", "r5", "r6", { status: "in_progress" })]);
+    p.players[2] = { ...p.players[2], first_name: "Nico", last_name: "C" };
+    p.players[3] = { ...p.players[3], first_name: "Maya", last_name: "" };
+    const names = deriveTvBoard(event(), p).live.map((g) => g.sides.map((s) => s.name));
+    expect(names).toEqual([["Nico C", "Maya"], ["F5 L5", "F6 L6"]]);
+  });
+});
+
 describe("TV links", () => {
   const events = [event({ id: "x" }), event({ id: "y" })];
   it("finds a bracket by id or number, and asks when there is a choice", () => {

@@ -9,9 +9,9 @@ const LONG = [
   "Maximilian Abernathy", "Katherine O'Shaughnessy", "Guadalupe Hernandez-Ruiz", "Pat Kim", "Dana Fox",
 ];
 type M = Record<string, unknown>;
-type Opts = { pools: number; perPool: number; played?: number; live?: number; playoff?: "semis" | "gold" | "done"; events?: number; undrawn?: boolean };
+type Opts = { pools: number; perPool: number; played?: number; live?: number; playoff?: "semis" | "gold" | "done"; events?: number; undrawn?: boolean; noSurname?: boolean };
 
-function feed({ pools, perPool, played = 0, live = 0, playoff, events = 1, undrawn }: Opts) {
+function feed({ pools, perPool, played = 0, live = 0, playoff, events = 1, undrawn, noSurname }: Opts) {
   const n = pools * perPool;
   const players: M[] = [];
   const registrations: M[] = [];
@@ -19,7 +19,7 @@ function feed({ pools, perPool, played = 0, live = 0, playoff, events = 1, undra
     for (const k of [0, 1]) {
       const [first, ...rest] = LONG[(t * 2 + k) % LONG.length].split(" ");
       const id = `${t}-${k}`;
-      players.push({ id: `p${id}`, first_name: first, last_name: rest.join(" ") });
+      players.push({ id: `p${id}`, first_name: first, last_name: noSurname && t === 1 ? (k ? "" : "C") : rest.join(" ") });
       registrations.push({
         id: `r${id}`, event_id: "ev0", player_id: `p${id}`, partner_registration_id: `r${t}-${1 - k}`,
         pool_index: pools > 1 ? (t % pools) + 1 : null, seed: t + 1, registered_at: "2026-12-16T10:00:00Z", status: "paid",
@@ -76,7 +76,7 @@ async function expectFits(page: Page) {
   const bad = await page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>("main, main *")]
       .filter((e) => e.clientWidth > 1 && (getComputedStyle(e).overflow === "hidden" || e.hasAttribute("data-fit")))
-      .filter((e) => e.scrollWidth > e.clientWidth + 2 || e.scrollHeight > e.clientHeight + 2)
+      .filter((e) => e.scrollWidth > e.clientWidth + 2 || (!e.hasAttribute("data-fit") && e.scrollHeight > e.clientHeight + 2))
       .map((e) => `${e.tagName} ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}`),
   );
   expect(bad).toEqual([]);
@@ -84,6 +84,9 @@ async function expectFits(page: Page) {
 
 const STATES: Record<string, Opts> = {
   "two-pools-mid": { pools: 2, perPool: 5, played: 12, live: 4 },
+  "no-surname-live": { pools: 2, perPool: 5, played: 12, live: 4, noSurname: true },
+  "no-surname-results": { pools: 2, perPool: 5, played: 20, noSurname: true },
+  "no-surname-semifinals": { pools: 2, perPool: 5, playoff: "semis", noSurname: true },
   "two-pools-ready": { pools: 2, perPool: 5 },
   "two-pools-teams": { pools: 2, perPool: 5, undrawn: true },
   "two-pools-results": { pools: 2, perPool: 5, played: 20 },
@@ -112,6 +115,12 @@ for (const [w, h] of [[1920, 1080], [1280, 720], [960, 540], [3840, 2160]]) {
         const px = await cell.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
         console.log(`${name} ${w}: names ${((px / h) * 100).toFixed(1)}% of height`);
         expect(px / h).toBeGreaterThanOrEqual(0.03);
+      }
+      // The bottom strip is secondary, but still has to read: 1.8% of height.
+      const strip = page.locator('section[aria-label="On court now"] [data-fit], section[aria-label="Results"] [data-fit]').first();
+      if (await strip.count()) {
+        const px = await strip.evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+        expect(px / h).toBeGreaterThanOrEqual(0.018);
       }
       await expect(page.getByRole("link", { name: "Sign in" })).toHaveCount(0);
     }

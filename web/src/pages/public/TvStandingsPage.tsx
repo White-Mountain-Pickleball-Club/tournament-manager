@@ -427,7 +427,8 @@ function CourtStrip({ isTv, board }: { isTv: boolean; board: TvBoard }) {
   );
 }
 
-function GameSides({ game, isTv }: { game: TvGame; isTv: boolean }) {
+// `stack` puts partners on separate lines, for cards with height to spare.
+function GameSides({ game, isTv, stack = false }: { game: TvGame; isTv: boolean; stack?: boolean }) {
   return (
     <>
       {game.sides.map((s, i) => (
@@ -437,18 +438,25 @@ function GameSides({ game, isTv }: { game: TvGame; isTv: boolean }) {
           style={{
             display: "flex",
             justifyContent: "space-between",
+            alignItems: stack ? "center" : undefined,
             gap: "0.6em",
             whiteSpace: isTv ? "nowrap" : "normal",
             fontWeight: s.won ? 700 : 500,
             color: s.decided ? bg : creamDeep,
+            ...(stack && i === 1
+              ? { borderTop: "1px solid rgba(250,250,247,0.22)", marginTop: "0.15em", paddingTop: "0.15em" }
+              : null),
           }}
         >
           <span>
-            {s.name}
-            {s.won && <span aria-label="won"> ✓</span>}
+            {stack ? s.names.map((n, ni) => <span key={ni} style={{ display: "block" }}>{n}</span>) : s.names.join(" / ")}
+            {s.won && !stack && <span aria-label="won"> ✓</span>}
           </span>
           {s.score != null && game.status !== "pending" && (
-            <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700 }}>{s.score}</span>
+            <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700 }}>
+              {s.won && stack && <span aria-label="won">✓ </span>}
+              {s.score}
+            </span>
           )}
         </div>
       ))}
@@ -459,6 +467,7 @@ function GameSides({ game, isTv }: { game: TvGame; isTv: boolean }) {
 // ── Playoffs ─────────────────────────────────────────────────────────
 
 function Playoffs({ isTv, board }: { isTv: boolean; board: TvBoard }) {
+  const stack = isTv && board.playoffColumns.every((c) => c.games.length <= 2);
   const ref = useFitText<HTMLDivElement>(isTv, uPx(6));
   return (
     <div
@@ -483,7 +492,7 @@ function Playoffs({ isTv, board }: { isTv: boolean; board: TvBoard }) {
                   border: `2px solid ${g.status === "live" ? courtYellow : "rgba(250,250,247,0.4)"}`,
                   borderRadius: 8,
                   padding: "0.35em 0.5em 0.45em",
-                  lineHeight: 1.3,
+                  lineHeight: stack ? 1.12 : 1.3,
                 }}
               >
                 <div
@@ -508,7 +517,7 @@ function Playoffs({ isTv, board }: { isTv: boolean; board: TvBoard }) {
                         : ""}
                   </span>
                 </div>
-                <GameSides game={g} isTv={isTv} />
+                <GameSides game={g} isTv={isTv} stack={stack} />
               </div>
             ))}
           </div>

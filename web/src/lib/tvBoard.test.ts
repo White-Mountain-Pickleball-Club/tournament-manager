@@ -83,7 +83,7 @@ describe("deriveTvBoard", () => {
     const b = deriveTvBoard(event(), payload([...pool, ...semis, gold, bronze]));
     expect(b.phase).toBe("playoffs");
     expect(b.playoffColumns.map((c) => c.title)).toEqual(["Semifinals", "Medal games"]);
-    expect(b.playoffColumns[1].games.map((g) => g.sides[1].name)).toEqual(["Winner of Semifinal 2", "Loser of Semifinal 2"]);
+    expect(b.playoffColumns[1].games.map((g) => g.sides[1].names.join())).toEqual(["Winner of Semifinal 2", "Loser of Semifinal 2"]);
     expect(b.playoffColumns[0].games[0].sides.map((s) => s.won)).toEqual([true, false]);
   });
 
@@ -101,17 +101,17 @@ describe("deriveTvBoard", () => {
       m("b", "r2", "r4", { status: "in_progress", court: "Court 2" }),
     ]));
     expect(b.live.map((g) => g.court)).toEqual(["Court 2", "Court 10"]);
-    expect(b.live[0].sides.map((s) => s.name)).toEqual(["F. Same", "L4"]);
+    expect(b.live[0].sides.map((s) => s.names.join())).toEqual(["F. Same", "L4"]);
   });
 });
 
 describe("short names on the on-court strip", () => {
-  it("shows full names when some players have no real surname", () => {
+  it("shows names as entered when there is no real surname, and initials for the rest", () => {
     const p = payload([m("a", "r3", "r4", { status: "in_progress" }), m("b", "r5", "r6", { status: "in_progress" })]);
     p.players[2] = { ...p.players[2], first_name: "Nico", last_name: "C" };
     p.players[3] = { ...p.players[3], first_name: "Maya", last_name: "" };
-    const names = deriveTvBoard(event(), p).live.map((g) => g.sides.map((s) => s.name));
-    expect(names).toEqual([["Nico C", "Maya"], ["F5 L5", "F6 L6"]]);
+    const names = deriveTvBoard(event(), p).live.map((g) => g.sides.map((s) => s.names.join()));
+    expect(names).toEqual([["Nico C", "Maya"], ["F. L5", "F. L6"]]);
   });
 });
 

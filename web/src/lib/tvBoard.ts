@@ -17,7 +17,8 @@ import type { PublicEvent, PublicMatch, PublicResultsPayload } from "./publicRes
 // results payload (and the same standings / seeding / medal helpers) the
 // console and the live results page use.
 
-export type TvSide = { name: string; score: number | null; won: boolean; decided: boolean };
+// One entry per player, or a single "Winner of Semifinal 1" for an open slot.
+export type TvSide = { names: string[]; score: number | null; won: boolean; decided: boolean };
 export type TvGame = {
   id: string;
   label: string | null;
@@ -42,27 +43,23 @@ export type TvBoard = {
   bronzePending: boolean;
 };
 
-// "Smith / Jones" — the surname alone is readable across the room. First
-// initials appear only when a surname is shared by two players in the bracket.
-// Walk-up events often hold just a first name, or a first name and an initial
-// ("Nico C"). Then everyone shows in full, as surnames for only some would
-// not match the names in the standings above.
-function shortNames(teams: Team[]): Map<string, string> {
-  const counts = new Map<string, number>();
+// Surnames alone are readable across the room. Initials are added when a
+// surname is shared, or when some players have none: walk-up events often hold
+// just a first name, or a first name and an initial ("Nico C"), and those show
+// as entered, so "K. Pfeuti" beside "Christian" reads as two people.
+function shortNames(teams: Team[]): Map<string, string[]> {
   const people = teams.flatMap((t) => (t.partner ? [t.captain, t.partner] : [t.captain]));
-  for (const p of people) {
-    const k = p.last_name.trim().toLowerCase();
-    counts.set(k, (counts.get(k) ?? 0) + 1);
-  }
-  const full = people.some((p) => p.last_name.trim().length < 2);
+  const key = (p: Team["captain"]) => p.last_name.trim().toLowerCase();
+  const counts = new Map<string, number>();
+  for (const p of people) counts.set(key(p), (counts.get(key(p)) ?? 0) + 1);
+  const mixed = people.some((p) => key(p).length < 2);
   const one = (p: Team["captain"]) => {
+    const first = p.first_name.trim();
     const last = p.last_name.trim();
-    if (full) return `${p.first_name.trim()} ${last}`.trim();
-    return (counts.get(last.toLowerCase()) ?? 0) > 1 ? `${p.first_name.trim().charAt(0)}. ${last}` : last;
+    if (last.length < 2) return `${first} ${last}`.trim();
+    return first && (mixed || (counts.get(key(p)) ?? 0) > 1) ? `${first.charAt(0)}. ${last}` : last;
   };
-  return new Map(
-    teams.map((t) => [t.captainRegId, t.partner ? `${one(t.captain)} / ${one(t.partner)}` : one(t.captain)]),
-  );
+  return new Map(teams.map((t) => [t.captainRegId, t.partner ? [one(t.captain), one(t.partner)] : [one(t.captain)]]));
 }
 
 export function deriveTvBoard(event: PublicEvent, payload: PublicResultsPayload): TvBoard {
@@ -117,7 +114,7 @@ export function deriveTvBoard(event: PublicEvent, payload: PublicResultsPayload)
       const t = regId ? byReg.get(regId) : undefined;
       const w = m.winner_reg_id ? byReg.get(m.winner_reg_id) : undefined;
       return {
-        name: (t && short.get(t.captainRegId)) ?? feederLabel(m, slot),
+        names: (t && short.get(t.captainRegId)) ?? [feederLabel(m, slot)],
         score,
         won: done && t != null && w?.captainRegId === t.captainRegId,
         decided: t != null,

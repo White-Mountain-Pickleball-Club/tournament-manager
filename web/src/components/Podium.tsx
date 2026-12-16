@@ -36,7 +36,6 @@ export function Podium({ medals, variant = "default" }: { medals: Medal[]; varia
                     padding: "0.3em 0.6em",
                     background: c.bg,
                     borderRadius: 8,
-                    fontSize: p === "gold" ? "1.45em" : "1em",
                   }
                 : { padding: "12px 14px", background: c.bg, borderRadius: 8, border: `1px solid ${ruleSoft}` }
             }
@@ -44,7 +43,7 @@ export function Podium({ medals, variant = "default" }: { medals: Medal[]; varia
             <div
               style={
                 tv
-                  ? { fontFamily: headingFontStack, fontSize: "1.3em", color: c.fg, minWidth: "1.7em", flexShrink: 0 }
+                  ? { fontFamily: headingFontStack, fontSize: p === "gold" ? "1.8em" : "1.3em", color: c.fg, width: p === "gold" ? "1.75em" : "2.42em", flexShrink: 0 }
                   : {
                       fontSize: 10,
                       color: c.fg,
@@ -60,7 +59,7 @@ export function Podium({ medals, variant = "default" }: { medals: Medal[]; varia
             </div>
             <div
               style={{
-                fontSize: tv ? "1em" : 14,
+                fontSize: !tv ? 14 : p === "gold" ? "1.45em" : "1em",
                 fontWeight: tv ? 700 : 600,
                 lineHeight: tv ? 1.15 : undefined,
                 color: ink,

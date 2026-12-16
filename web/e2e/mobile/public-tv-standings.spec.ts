@@ -169,7 +169,7 @@ test("phone: stacks, scrolls down but never sideways, and has a way back", async
     await mock(page, () => feed(opts));
     await page.goto("/t/wmpc/party/tv");
     await expect(page.getByRole("heading", { name: "Doubles" })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
     await expectFits(page);
     const back = await page.getByRole("link", { name: /Back to live results/ }).boundingBox();
     expect(back!.height).toBeGreaterThanOrEqual(44);

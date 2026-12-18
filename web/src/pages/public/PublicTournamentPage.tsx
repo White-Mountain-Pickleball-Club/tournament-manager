@@ -460,17 +460,23 @@ export default function PublicTournamentPage({
         (supabase.rpc as unknown as (
           fn: string,
           args: { p_event_ids: string[] },
-        ) => PromiseLike<{ data: WaitlistRow[] | null }>)("event_waitlist", {
+        ) => PromiseLike<{ data: WaitlistRow[] | null; error: { message: string } | null }>)("event_waitlist", {
           p_event_ids: evIds,
         }),
       ]);
-      const wlGrouped = new Map<string, WaitlistRow[]>();
-      for (const row of waitlistRes.data ?? []) {
-        const arr = wlGrouped.get(row.event_id) ?? [];
-        arr.push(row);
-        wlGrouped.set(row.event_id, arr);
+      if (waitlistRes.error) {
+        // Supplementary list: keep whatever we showed before rather than
+        // silently reading a failed load as an empty waitlist.
+        console.error("event_waitlist failed", waitlistRes.error);
+      } else {
+        const wlGrouped = new Map<string, WaitlistRow[]>();
+        for (const row of waitlistRes.data ?? []) {
+          const arr = wlGrouped.get(row.event_id) ?? [];
+          arr.push(row);
+          wlGrouped.set(row.event_id, arr);
+        }
+        setWaitlistByEvent(wlGrouped);
       }
-      setWaitlistByEvent(wlGrouped);
       const mByEvent = new Map<string, MatchRow[]>();
       for (const m of (matchesRes.data ?? []) as MatchRow[]) {
         const arr = mByEvent.get(m.event_id) ?? [];
@@ -4035,7 +4041,7 @@ function WaitlistSection({
             borderBottom: "1px solid #f3f4f6",
           }}
         >
-          <span style={{ fontSize: 12, color: "#888", minWidth: 18, flexShrink: 0 }}>
+          <span style={{ fontSize: 12, color: "#666", minWidth: 18, flexShrink: 0 }}>
             {e.place}
           </span>
           <span style={{ fontSize: 13.5, fontWeight: 500, color: ink, minWidth: 0, overflowWrap: "anywhere" }}>

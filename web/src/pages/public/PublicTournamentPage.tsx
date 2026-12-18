@@ -188,6 +188,20 @@ type InboundInvite = {
 type RosterRow =
   Database["public"]["Functions"]["event_roster"]["Returns"][number];
 
+// Row returned by the event_waitlist SECURITY DEFINER RPC. Typed locally
+// until src/types/supabase.ts is regenerated against TEST (generated file is
+// never hand-edited); delete this and use the generated type then.
+type WaitlistRow = {
+  event_id: string;
+  registration_id: string;
+  partner_registration_id: string | null;
+  partner_status: string | null;
+  first_name: string;
+  last_name: string;
+  waitlist_position: number | null;
+  registered_at: string;
+};
+
 // Checked once per page lifetime — does not change during a session.
 const prefersReducedMotion =
   typeof window !== "undefined" &&
@@ -281,6 +295,9 @@ export default function PublicTournamentPage({
   // Loaded via the event_roster SECURITY DEFINER RPC alongside
   // players_registered_for_events so both round trips happen in
   // parallel.
+  const [waitlistByEvent, setWaitlistByEvent] = useState<
+    Map<string, WaitlistRow[]>
+  >(new Map());
   const [rosterByEvent, setRosterByEvent] = useState<
     Map<string, RosterRow[]>
   >(new Map());
@@ -435,11 +452,31 @@ export default function PublicTournamentPage({
     // Run in parallel since neither depends on the other.
     if (evs && evs.length > 0) {
       const evIds = evs.map((e) => e.id);
-      const [regsByEventRes, rosterRes, matchesRes] = await Promise.all([
+      const [regsByEventRes, rosterRes, matchesRes, waitlistRes] = await Promise.all([
         supabase.rpc("players_registered_for_events", { p_event_ids: evIds }),
         supabase.rpc("event_roster", { p_event_ids: evIds }),
         supabase.from("matches").select("*").in("event_id", evIds).order("round").order("position"),
+        // Not in the generated types yet — see WaitlistRow.
+        (supabase.rpc as unknown as (
+          fn: string,
+          args: { p_event_ids: string[] },
+        ) => PromiseLike<{ data: WaitlistRow[] | null; error: { message: string } | null }>)("event_waitlist", {
+          p_event_ids: evIds,
+        }),
       ]);
+      if (waitlistRes.error) {
+        // Supplementary list: keep whatever we showed before rather than
+        // silently reading a failed load as an empty waitlist.
+        console.error("event_waitlist failed", waitlistRes.error);
+      } else {
+        const wlGrouped = new Map<string, WaitlistRow[]>();
+        for (const row of waitlistRes.data ?? []) {
+          const arr = wlGrouped.get(row.event_id) ?? [];
+          arr.push(row);
+          wlGrouped.set(row.event_id, arr);
+        }
+        setWaitlistByEvent(wlGrouped);
+      }
       const mByEvent = new Map<string, MatchRow[]>();
       for (const m of (matchesRes.data ?? []) as MatchRow[]) {
         const arr = mByEvent.get(m.event_id) ?? [];
@@ -472,6 +509,7 @@ export default function PublicTournamentPage({
     } else {
       setRegisteredByEvent(new Map());
       setRosterByEvent(new Map());
+      setWaitlistByEvent(new Map());
     }
 
     if (!user || !evs || evs.length === 0) {
@@ -1445,6 +1483,7 @@ export default function PublicTournamentPage({
                   registeredByEvent.get(ev.id) ?? new Set()
                 }
                 rosterRows={rosterByEvent.get(ev.id) ?? []}
+                waitlistRows={waitlistByEvent.get(ev.id) ?? []}
                 isFocused={focusedEventId === ev.id}
                 isDimmed={focusedEventId !== null && focusedEventId !== ev.id}
                 onRequestFocus={() => setFocusedEventId(ev.id)}
@@ -1704,6 +1743,7 @@ function EventCard({
   includedEvents,
   alreadyRegisteredPlayerIds,
   rosterRows,
+  waitlistRows,
   isFocused,
   isDimmed,
   onRequestFocus,
@@ -1745,6 +1785,8 @@ function EventCard({
   alreadyRegisteredPlayerIds: Set<string>;
   // Roster rows for the collapsible roster panel.
   rosterRows: RosterRow[];
+  // Waitlisted players, in order. Shown below the roster; never counted.
+  waitlistRows: WaitlistRow[];
   // #98: focus overlay. isFocused = this card is lifted above the
   // scrim. isDimmed = another card is focused; this card goes
   // behind the scrim, grayscale + inert.
@@ -3231,6 +3273,7 @@ function EventCard({
       {/* Toggle bar + collapsible roster panel */}
       <RosterToggleBar
         rosterRows={rosterRows}
+        waitlistCount={waitlistEntries(waitlistRows, isDoubles).length}
         isDoubles={isDoubles}
         maxTeams={event.max_teams}
         rosterOpen={rosterOpen}
@@ -3251,6 +3294,9 @@ function EventCard({
           }
           onPartnerUp={handlePartnerUp}
         />
+      )}
+      {rosterOpen && waitlistRows.length > 0 && (
+        <WaitlistSection waitlistRows={waitlistRows} isDoubles={isDoubles} />
       )}
 
       {/* Inline-expand register form. Slides in below the metadata
@@ -3833,6 +3879,7 @@ function rosterRating(row: RosterRow, event: Event): number | null {
 
 function RosterToggleBar({
   rosterRows,
+  waitlistCount,
   isDoubles,
   maxTeams,
   rosterOpen,
@@ -3840,6 +3887,7 @@ function RosterToggleBar({
   onViewBracket,
 }: {
   rosterRows: RosterRow[];
+  waitlistCount: number;
   isDoubles: boolean;
   maxTeams: number | null;
   rosterOpen: boolean;
@@ -3864,6 +3912,8 @@ function RosterToggleBar({
   } else {
     countLabel = `${rosterRows.length} player${rosterRows.length !== 1 ? "s" : ""}`;
   }
+
+  if (waitlistCount > 0) countLabel += ` · ${waitlistCount} on waitlist`;
 
   return (
     <div
@@ -3926,6 +3976,89 @@ function RosterToggleBar({
           ▾
         </span>
       </button>
+    </div>
+  );
+}
+
+// Waitlist rows grouped into queue entries: a paired doubles team is ONE entry
+// (so the count line and the list always agree), a single is one entry.
+function waitlistEntries(
+  waitlistRows: WaitlistRow[],
+  isDoubles: boolean,
+): { place: number; names: string }[] {
+  const byId = new Map(waitlistRows.map((r) => [r.registration_id, r]));
+  const shown = new Set<string>();
+  const entries: { place: number; names: string }[] = [];
+  waitlistRows.forEach((row) => {
+    if (shown.has(row.registration_id)) return;
+    shown.add(row.registration_id);
+    const partner =
+      isDoubles && row.partner_registration_id
+        ? byId.get(row.partner_registration_id)
+        : undefined;
+    if (partner) shown.add(partner.registration_id);
+    const name = `${row.first_name} ${row.last_name}`;
+    entries.push({
+      place: entries.length + 1,
+      names: partner ? `${name} & ${partner.first_name} ${partner.last_name}` : name,
+    });
+  });
+  return entries;
+}
+
+// Waitlist beneath the roster panel: players in order (1, 2, 3…), a doubles
+// partner on the same line when paired. Read-only — no "Partner up" here, and
+// these rows are never part of the team count.
+function WaitlistSection({
+  waitlistRows,
+  isDoubles,
+}: {
+  waitlistRows: WaitlistRow[];
+  isDoubles: boolean;
+}) {
+  const entries = waitlistEntries(waitlistRows, isDoubles);
+  return (
+    <div
+      style={{
+        marginTop: 8,
+        border: "1px solid #e5e7eb",
+        borderRadius: 6,
+        overflow: "hidden",
+      }}
+    >
+      <div
+        style={{
+          padding: "6px 10px",
+          background: "#f9fafb",
+          borderBottom: "1px solid #e5e7eb",
+          fontSize: 11,
+          fontWeight: 700,
+          color: "#555",
+          textTransform: "uppercase" as const,
+          letterSpacing: 0.5,
+        }}
+      >
+        Waitlist
+      </div>
+      {entries.map((e) => (
+        <div
+          key={e.place}
+          style={{
+            display: "flex",
+            alignItems: "baseline",
+            gap: 10,
+            padding: "7px 12px",
+            borderBottom: "1px solid #f3f4f6",
+          }}
+        >
+          <span style={{ fontSize: 12, color: "#666", minWidth: 18, flexShrink: 0 }}>
+            {e.place}
+          </span>
+          <span style={{ fontSize: 13.5, fontWeight: 500, color: ink, minWidth: 0, overflowWrap: "anywhere" }}>
+            {e.names}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

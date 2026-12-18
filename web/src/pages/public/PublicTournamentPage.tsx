@@ -3273,7 +3273,7 @@ function EventCard({
       {/* Toggle bar + collapsible roster panel */}
       <RosterToggleBar
         rosterRows={rosterRows}
-        waitlistCount={waitlistRows.length}
+        waitlistCount={waitlistEntries(waitlistRows, isDoubles).length}
         isDoubles={isDoubles}
         maxTeams={event.max_teams}
         rosterOpen={rosterOpen}
@@ -3980,16 +3980,12 @@ function RosterToggleBar({
   );
 }
 
-// Waitlist beneath the roster panel: players in order (1, 2, 3…), a doubles
-// partner on the same line when paired. Read-only — no "Partner up" here, and
-// these rows are never part of the team count.
-function WaitlistSection({
-  waitlistRows,
-  isDoubles,
-}: {
-  waitlistRows: WaitlistRow[];
-  isDoubles: boolean;
-}) {
+// Waitlist rows grouped into queue entries: a paired doubles team is ONE entry
+// (so the count line and the list always agree), a single is one entry.
+function waitlistEntries(
+  waitlistRows: WaitlistRow[],
+  isDoubles: boolean,
+): { place: number; names: string }[] {
   const byId = new Map(waitlistRows.map((r) => [r.registration_id, r]));
   const shown = new Set<string>();
   const entries: { place: number; names: string }[] = [];
@@ -4007,6 +4003,20 @@ function WaitlistSection({
       names: partner ? `${name} & ${partner.first_name} ${partner.last_name}` : name,
     });
   });
+  return entries;
+}
+
+// Waitlist beneath the roster panel: players in order (1, 2, 3…), a doubles
+// partner on the same line when paired. Read-only — no "Partner up" here, and
+// these rows are never part of the team count.
+function WaitlistSection({
+  waitlistRows,
+  isDoubles,
+}: {
+  waitlistRows: WaitlistRow[];
+  isDoubles: boolean;
+}) {
+  const entries = waitlistEntries(waitlistRows, isDoubles);
   return (
     <div
       style={{

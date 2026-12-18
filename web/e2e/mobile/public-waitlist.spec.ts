@@ -61,18 +61,20 @@ test.beforeEach(async ({ page }) => {
 
 test("waitlist count line and section wrap at 390px, no overflow", async ({ page }, ti) => {
   await page.goto("/t/demo/winter-open?tab=register");
-  await expect(page.getByText(/· 3 on waitlist/)).toBeVisible();
+  await expect(page.getByText(/· 2 on waitlist/)).toBeVisible();
   await page.getByRole("button", { name: /show roster/i }).first().click();
   const heading = page.getByText("Waitlist", { exact: true });
   await expect(heading).toBeVisible();
   const pair = page.getByText(new RegExp(`Alexandria ${LONG_A} & Maximilian`));
   await expect(pair).toBeVisible();
   await expect(page.getByRole("button", { name: /partner up/i })).toHaveCount(0);
+  // Count line matches the list: a pair is one entry, plus the single = 2.
+  await expect(page.getByText(/^Solo Player$/)).toBeVisible();
 
   const vw = page.viewportSize()!.width;
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, "no horizontal overflow").toBeLessThanOrEqual(0);
-  for (const loc of [heading, pair, page.getByText(/· 3 on waitlist/)]) {
+  for (const loc of [heading, pair, page.getByText(/· 2 on waitlist/)]) {
     const box = (await loc.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(Math.round(box.x + box.width)).toBeLessThanOrEqual(vw);

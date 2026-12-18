@@ -4431,3 +4431,6 @@ Reviewer asked for before/after screenshots and a phone check. Added `web/e2e/mo
 
 ## 2026-12-18 — Builder: public waitlist section (#1302)
 Public tournament roster now shows a Waitlist section + "· N on waitlist" count (reads `event_waitlist`). Next: regenerate Supabase types against TEST and drop the local `WaitlistRow` type.
+
+## 2026-12-18 — Public waitlist rework (#1302 / PR #1303)
+Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/public-waitlist.spec.ts` (mocked waitlist, long doubles pair; passes), re-ran the critic rendered (PASS), count line now counts queue entries (pair = 1) so it matches the list, place numbers #666, failed `event_waitlist` load keeps prior state + logs. Next: reviewer re-review; regenerate types then drop local `WaitlistRow`.

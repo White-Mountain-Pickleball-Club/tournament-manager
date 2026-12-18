@@ -4415,3 +4415,10 @@ Reviewer asked for before/after screenshots and a phone check. Added `web/e2e/mo
 - Live case: Lucy Hopper's mom (Kids 18 & Under Doubles). Charlie Bateman's family invited a new Lucy record (no DOB, mom's email, no guardian link); mom tapped Accept as herself → "Not eligible…needs age 18 or under", and because accept errors shared the loader's error state the whole page became "Invite unavailable", hiding the Who-is-accepting chooser. Mom then added her own Lucy (DOB 2016) as a dependent; re-opening the link and choosing her child works (server allows a guardian on an unclaimed invitee + email match).
 - Fix (branch fix/invite-accept-error-inline): action errors inline; eligibility hint to choose/add the child when the chooser applies; own-entry ineligible hides Accept and makes Email/Call inviter primary; dead refusals (not pending / not found / caller is inviter / inviter unregistered) go to a plain-language end state with a back link. Design gate PASS round 3 (rendered 390 + 1280 on local stack).
 - Left alone: orphan Lucy Hopper player 6c50ae7e (no DOB, unregistered). Not changed: sticky checkout bar overlapping Accept on phone; decline of an already-answered invite is a silent no-op server-side.
+
+## 2026-12-17 — player page shows "(partner)" for every doubles partner
+
+- Reported: Marlo O'Donnell ↔ Kate Boucher (Social Doubles, Loon Race) shows "Signed up with: (partner)". PROD data is correct (both regs confirmed, linked both ways).
+- Cause: `admin-get-player` embeds bare `players(...)` on `event_registrations`; two FKs to `players` since #1169 → PostgREST ambiguous-embed error, swallowed → all partner names null on PlayerDetailPage + its Manage modal. Attendees page unaffected (already names the FK).
+- Fix written on branch `fix/player-page-partner-name` (name `event_registrations_player_id_fkey`, log the error). Build gate refused a session PR → filed as build card #1296 (Agent Ready) for Mr. Robot.
+- Next: Mr. Robot builds/merges #1296; edge function deploys on merge (TEST), then promote.

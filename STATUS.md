@@ -4428,3 +4428,6 @@ Reviewer asked for before/after screenshots and a phone check. Added `web/e2e/mo
 - PR #1301 [DB]: `promote_from_waitlist` no-ops while `is_event_full`; new `event_waitlist` RPC. Dry-run verified on PROD in begin/rollback.
 - Card #1302 (Agent Ready): public-page Waitlist section + "· N on waitlist" — after #1301 merges and types regenerate.
 - Open: Caroline's PROD row back to `waitlisted` #1 (one-row repair, awaiting Ron's approval in-session). PR #1299 (player-page partner names) also open.
+
+## 2026-12-18 — Builder: public waitlist section (#1302)
+Public tournament roster now shows a Waitlist section + "· N on waitlist" count (reads `event_waitlist`). Next: regenerate Supabase types against TEST and drop the local `WaitlistRow` type.

@@ -154,10 +154,15 @@ Deno.serve(async (req: Request) => {
     .filter((v): v is string => !!v);
   const partnerNameById = new Map<string, string>();
   if (partnerRegIds.length > 0) {
-    const { data: partnerRegs } = await admin
+    const { data: partnerRegs, error: partnerErr } = await admin
       .from("event_registrations")
-      .select("id, players ( first_name, last_name )")
+      // Name the FK: event_registrations has two foreign keys to players
+      // (the registrant and registered_by), so a bare `players(...)` embed
+      // is ambiguous and PostgREST refuses it — which left every partner
+      // name blank ("(partner)") on the player page and its Manage panel.
+      .select("id, players!event_registrations_player_id_fkey ( first_name, last_name )")
       .in("id", partnerRegIds);
+    if (partnerErr) console.error("admin-get-player: partner names", partnerErr.message);
     for (const pr of partnerRegs ?? []) {
       const pl = (pr as Record<string, unknown>).players as
         | { first_name: string; last_name: string }

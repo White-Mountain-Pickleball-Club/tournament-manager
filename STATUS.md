@@ -75,6 +75,19 @@ exercised end to end (same tier shape as Linwood, which ran).
   (pre-existing); optional "full event + pending invite from a spot-holder → offer accept, not
   waitlist" on the event card.
 - ℹ️ #1258 is not on the roadmap board — `gh` lacks the `read:project` scope here; not worked around.
+## 2026-12-18 — Tova Kaplan's husband re-paired (PROD data fix)
+
+**State:** pair restored; Matthew owes $45, no email sent yet.
+
+- ✅ Tova Kaplan reported she signed up with her husband (Loon Race Team, Competitive Doubles).
+  Her reg `35c744bb` was paid but `seeking`. Her invite `5517f118` to Matthew Harrington was
+  accepted 2026-11-22 14:25; his `pending_payment` reg `e287aac7` was swept unpaid at 15:00 —
+  same 30-min-sweep defect as the kids case below (#1258 lesson).
+- ✅ Fix: new reg `bf46629d` for Matthew, `pending_payment` + `admin_invoiced_at`, linked
+  `confirmed` both ways with Tova's. Event team count unchanged (6 of 7 — her solo reg already
+  held the slot). Read back: his `compute_checkout_total` = one $45 Competitive Doubles line.
+- Invite left `accepted`; NOT re-sent. Matthew has a login, so his checkout shows the $45 when he
+  signs in. Whether to email him is Ron's call (member-facing send).
 
 ## 2026-12-13 (later) — Child-to-child partner invites can never be accepted (PROD data fix; fix handed off)
 

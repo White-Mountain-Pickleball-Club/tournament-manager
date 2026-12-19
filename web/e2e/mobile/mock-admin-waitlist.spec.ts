@@ -3,7 +3,9 @@ import { test, expect } from "@playwright/test";
 // Phone check for the admin waitlist page (issue #1312, D-0047): a held-invite
 // row ("invite goes out when they pay") beside a seeking row and a plain row,
 // with a long name. Supabase is mocked at the network layer and a fake session
-// is seeded into localStorage — run with playwright.mock.config.ts.
+// is seeded into localStorage under the key for E2E_SUPABASE_URL (the nightly
+// run hits the deployed app, whose key is not the local "sb-127" one) — runs under
+// playwright.mock.config.ts and the nightly playwright.config.ts alike.
 
 const T0 = "2026-12-14T00:00:00Z";
 const ORG = { id: "org-1", name: "Demo Club", slug: "demo", created_at: T0, updated_at: T0, deleted_at: null };
@@ -25,7 +27,11 @@ test.beforeEach(async ({ page }) => {
   const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   const user = { id: "u-1", aud: "authenticated", role: "authenticated", email: "org@example.com", app_metadata: {}, user_metadata: {}, created_at: T0 };
   const session = { access_token: "mock", refresh_token: "mock", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user };
-  await page.addInitScript((s) => localStorage.setItem("sb-127-auth-token", JSON.stringify(s)), session);
+  // supabase-js keys the stored session by the first label of the project host
+  // ("127" locally, the project ref on the deployed app the nightly run hits).
+  const host = new URL(process.env.E2E_SUPABASE_URL || "http://127.0.0.1:54321").hostname;
+  const storageKey = `sb-${host.split(".")[0]}-auth-token`;
+  await page.addInitScript(([k, s]) => localStorage.setItem(k, JSON.stringify(s)), [storageKey, session] as const);
   await page.route("**/rest/v1/**", async (route) => {
     const u = route.request().url();
     const single = (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object");

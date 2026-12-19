@@ -94,6 +94,12 @@ exercised end to end (same tier shape as Linwood, which ran).
 - ⏳ PR #1304 (`fix/keep-partner-of-paid-player`): sweep skips a pending partner linked to a paid or
   invoiced reg. Dry-run on TEST (rolled back) passed. Migration → TEST on merge; PROD is Ron's.
 - ✅ Reply to Tova drafted in Ron's Gmail (unsent) — says they're paired and Matt owes $45.
+- ✅ Sweep fix #1304 merged to main by the reviewer; read back on TEST (function has the guard).
+- ✅ Production held the TV-board hand release (#1293) that main lacked → merged back via #1306
+  (only net change: one design verdict file; spec conflict kept main's newer version).
+- ⏳ Promotion PR #1307 (main → production, 4 migrations + admin-get-player + web). Ron directed it;
+  CI `gate` requires the pressed `ship_prod` card (approval 0c304674) — raised, waiting on his press.
+  After press: re-run gate, merge, verify sweep guard on PROD + migrations run green.
 - ✅ Drafts (unsent) to Finley Brown (cc Maddie) and Casey Weston (cc Sophie): re-paired, $35 owed, sign in at bertanderne.com.
 - Invite left `accepted`; NOT re-sent. Matthew has a login, so his checkout shows the $45 when he
   signs in. Whether to email him is Ron's call (member-facing send).

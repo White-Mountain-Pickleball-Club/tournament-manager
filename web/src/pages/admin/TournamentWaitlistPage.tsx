@@ -72,6 +72,8 @@ export default function TournamentWaitlistPage() {
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [events, setEvents] = useState<EventRow[]>([]);
   const [regs, setRegs] = useState<Reg[]>([]);
+  // "eventId|playerId" for registrants with a pending (held) partner invite.
+  const [heldInvites, setHeldInvites] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -127,6 +129,23 @@ export default function TournamentWaitlistPage() {
         setLoading(false);
         return;
       }
+      // Pending outbound partner invites are held until the registrant pays
+      // (create-payment-intent / stripe-webhook sendDeferredInvites). Look them
+      // up so the row can say so instead of looking like an unsent invite.
+      const eventIds = ((evRes.data ?? []) as EventRow[]).map((e) => e.id);
+      const held = new Set<string>();
+      if (eventIds.length > 0) {
+        const { data: inviteRows } = await supabase
+          .from("partner_invites")
+          .select("event_id, inviter_player_id")
+          .eq("status", "pending")
+          .in("event_id", eventIds);
+        for (const i of inviteRows ?? []) {
+          held.add(`${i.event_id}|${i.inviter_player_id}`);
+        }
+      }
+      if (cancelled) return;
+      setHeldInvites(held);
       setTournament(t);
       setEvents((evRes.data ?? []) as EventRow[]);
       setRegs((regRes.data ?? []) as unknown as Reg[]);
@@ -233,6 +252,7 @@ export default function TournamentWaitlistPage() {
           key={ev.id}
           event={ev}
           regs={regsByEvent.get(ev.id) ?? []}
+          heldInvites={heldInvites}
           orgId={org.id}
           filter={q}
           onChanged={(msg) => {
@@ -250,12 +270,14 @@ export default function TournamentWaitlistPage() {
 function EventQueue({
   event,
   regs,
+  heldInvites,
   orgId,
   filter,
   onChanged,
 }: {
   event: EventRow;
   regs: Reg[];
+  heldInvites: Set<string>;
   orgId: string;
   filter: string;
   onChanged: (msg: string) => void;
@@ -456,9 +478,11 @@ function EventQueue({
                       style={{ fontSize: 12, color: inkMuted, marginTop: 2 }}
                     >
                       Joined {fmtDate(r.registered_at)}
-                      {isDoubles && r.partner_status === "seeking"
-                        ? " · needs a partner"
-                        : ""}
+                      {heldInvites.has(`${r.event_id}|${r.player_id}`)
+                        ? " · invite goes out when they pay"
+                        : isDoubles && r.partner_status === "seeking"
+                          ? " · needs a partner"
+                          : ""}
                     </div>
                   </div>
                 </div>

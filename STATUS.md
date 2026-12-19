@@ -4531,3 +4531,7 @@ Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/publi
 ## 2026-12-20 — Loon Race Team kids bracket: games to 7 removes the need for a build
 - Ron asked: games to 7 win by 2, 10 min each. Estimator: full RR (1 pool) + pairwise placement round (playoff_rounds=1, teams_advancing_to_playoff=8; 1v2 gold, 3v4 bronze via computeMedals positions 0/1) = 80 min at 7 or 8 teams, 100 min at 9 (one bye per round, each team sits once). Window 105. Runs today, no round-cap build needed.
 - Settings to apply on yes: points_to_win 7, win_by 2, pool_minutes_per_game 10, playoff_rounds 1, teams_advancing_to_playoff 8 (6 if 7 teams), medal_points_to_win 7, medal_minutes_per_game 10. Not applied — waiting on Ron's card. Cap raise separate (waitlist → payment request).
+## 2026-12-18 — Builder: card #1309 (club-computer waitlist offer) built as three PRs
+- [DB] #1313 `waitlist_offers` audit table; [FN] #1314 `offer-waitlist-spot` token caller (`FLEET_WAITLIST_OFFER_TOKEN`), audit rows, partner sentence; [UX] #1315 waitlist label "invite goes out when they pay". Parent certified SPLIT COVERS ALL.
+- Not verified: function never run (no Deno in sandbox); design critic + phone check graded from code (no sign-in). Types not regenerated.
+- Next: review/merge; DB migration is merged-not-applied until the normal apply step; then regen types; daemon sets the secret on TEST/PROD.

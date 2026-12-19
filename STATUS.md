@@ -4478,3 +4478,8 @@ Public tournament roster now shows a Waitlist section + "· N on waitlist" count
 
 ## 2026-12-18 — Public waitlist rework (#1302 / PR #1303)
 Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/public-waitlist.spec.ts` (mocked waitlist, long doubles pair; passes), re-ran the critic rendered (PASS), count line now counts queue entries (pair = 1) so it matches the list, place numbers #666, failed `event_waitlist` load keeps prior state + logs. Next: reviewer re-review; regenerate types then drop local `WaitlistRow`.
+
+## 2026-12-18 — Builder: card #1309 (club-computer waitlist offer) built as three PRs
+- [DB] #1313 `waitlist_offers` audit table; [FN] #1314 `offer-waitlist-spot` token caller (`FLEET_WAITLIST_OFFER_TOKEN`), audit rows, partner sentence; [UX] #1315 waitlist label "invite goes out when they pay". Parent certified SPLIT COVERS ALL.
+- Not verified: function never run (no Deno in sandbox); design critic + phone check graded from code (no sign-in). Types not regenerated.
+- Next: review/merge; DB migration is merged-not-applied until the normal apply step; then regen types; daemon sets the secret on TEST/PROD.

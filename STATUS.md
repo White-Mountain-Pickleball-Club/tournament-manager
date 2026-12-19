@@ -94,6 +94,7 @@ exercised end to end (same tier shape as Linwood, which ran).
 - ⏳ PR #1304 (`fix/keep-partner-of-paid-player`): sweep skips a pending partner linked to a paid or
   invoiced reg. Dry-run on TEST (rolled back) passed. Migration → TEST on merge; PROD is Ron's.
 - ✅ Reply to Tova drafted in Ron's Gmail (unsent) — says they're paired and Matt owes $45.
+- ✅ Drafts (unsent) to Finley Brown (cc Maddie) and Casey Weston (cc Sophie): re-paired, $35 owed, sign in at bertanderne.com.
 - Invite left `accepted`; NOT re-sent. Matthew has a login, so his checkout shows the $45 when he
   signs in. Whether to email him is Ron's call (member-facing send).
 

@@ -86,6 +86,14 @@ exercised end to end (same tier shape as Linwood, which ran).
 - ✅ Fix: new reg `bf46629d` for Matthew, `pending_payment` + `admin_invoiced_at`, linked
   `confirmed` both ways with Tova's. Event team count unchanged (6 of 7 — her solo reg already
   held the slot). Read back: his `compute_checkout_total` = one $45 Competitive Doubles line.
+- ✅ Sweep of every `accepted` invite on PROD: two more pairs broken the same way, both Kids 18 &
+  Under (Loon) — Maddie Miller/Finley Brown (new reg `2272b41e`) and Sophie Sunshine/Casey Weston
+  (new reg `b6a2b5bb`). Same repair; each partner's checkout = $35. No emails sent to them.
+  Marlo O'Donnell/Kate Boucher was also swept (Competitive, 12-12); Ron had already moved them
+  together to Social — left as is. Black Mountain Burger (Robin/Todd) is past — left.
+- ⏳ PR #1304 (`fix/keep-partner-of-paid-player`): sweep skips a pending partner linked to a paid or
+  invoiced reg. Dry-run on TEST (rolled back) passed. Migration → TEST on merge; PROD is Ron's.
+- ✅ Reply to Tova drafted in Ron's Gmail (unsent) — says they're paired and Matt owes $45.
 - Invite left `accepted`; NOT re-sent. Matthew has a login, so his checkout shows the $45 when he
   signs in. Whether to email him is Ron's call (member-facing send).
 

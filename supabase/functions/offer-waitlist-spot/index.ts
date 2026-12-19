@@ -17,9 +17,17 @@
 // 'waitlisted_pending_payment' (e.g. promoted automatically by withdraw_self),
 // so the organizer can nudge someone who hasn't paid.
 //
-// ORG-STAFF only (member of the tournament's org, or a platform admin).
+// Two kinds of caller:
+//   1. ORG-STAFF (signed in; member of the tournament's org, or a platform admin).
+//   2. The club computer, acting on an offer the organizer already approved:
+//      header `x-fleet-token` matching the project secret
+//      FLEET_WAITLIST_OFFER_TOKEN. It MUST also send `approvalId` (uuid) and
+//      `approvedBy` (text) — 400 without them. Secret unset or wrong → 401.
+//      Treated as acting for the tournament's org; reply-to is the org's
+//      contact_email only (no signed-in user to fall back to).
+// Every call writes one `waitlist_offers` audit row (offered_via staff|fleet).
 //
-// Body:    { registrationId: string }
+// Body:    { registrationId: string, approvalId?: string, approvedBy?: string }
 // Returns: {
 //   registrationId, status, emailed: boolean, email?: string, detail?: string,
 //   partner?: { registrationId: string, promoted: boolean, emailed: boolean, email?: string, detail?: string }
@@ -27,6 +35,7 @@
 //
 // Required secrets (auto-injected): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 // Required secrets (set per project): RESEND_API_KEY, RESEND_FROM_ADDRESS.
+// Optional secret: FLEET_WAITLIST_OFFER_TOKEN (enables the club-computer caller).
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -34,13 +43,30 @@ import { renderEmailHtml, escapeHtml } from "../_shared/email-layout.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-fleet-token",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
 const SITE_URL = "https://bertanderne.com";
 
-type Body = { registrationId?: string };
+type Body = { registrationId?: string; approvalId?: string; approvedBy?: string };
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Constant-time string compare: hash both sides so length never leaks and the
+// XOR loop always runs the full digest.
+async function timingSafeEqual(a: string, b: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [da, db] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(a)),
+    crypto.subtle.digest("SHA-256", enc.encode(b)),
+  ]);
+  const x = new Uint8Array(da);
+  const y = new Uint8Array(db);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
 
 // The remote-imported supabase client is untyped in the Deno runtime.
 // deno-lint-ignore no-explicit-any
@@ -63,14 +89,38 @@ Deno.serve(async (req: Request) => {
     const rawFrom = Deno.env.get("RESEND_FROM_ADDRESS");
 
     // ── 1. Caller ────────────────────────────────────────────────────
-    const jwt = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
-    const { data: userData, error: userErr } = await admin.auth.getUser(jwt);
-    if (userErr || !userData?.user) return json({ error: "unauthorized" }, 401);
-    const authUserId = userData.user.id;
+    // A request carrying x-fleet-token is the club computer; it never falls
+    // through to the sign-in path, so a bad token is a plain 401.
+    const fleetHeader = req.headers.get("x-fleet-token");
+    const isFleet = fleetHeader !== null;
+    let authUserId: string | null = null;
+    let callerEmail: string | undefined;
+    if (isFleet) {
+      // @ts-expect-error Deno env
+      const fleetSecret = Deno.env.get("FLEET_WAITLIST_OFFER_TOKEN");
+      if (!fleetSecret || !fleetHeader || !(await timingSafeEqual(fleetHeader, fleetSecret))) {
+        return json({ error: "unauthorized" }, 401);
+      }
+    } else {
+      const jwt = (req.headers.get("Authorization") ?? "").replace("Bearer ", "");
+      const { data: userData, error: userErr } = await admin.auth.getUser(jwt);
+      if (userErr || !userData?.user) return json({ error: "unauthorized" }, 401);
+      authUserId = userData.user.id;
+      callerEmail = userData.user.email;
+    }
 
     // ── 2. Input + registration ─────────────────────────────────────
-    const { registrationId } = (await req.json()) as Body;
+    const body = (await req.json().catch(() => ({}))) as Body;
+    const { registrationId } = body;
     if (!registrationId) return json({ error: "registrationId is required" }, 400);
+    let approvalId: string | null = null;
+    let approvedBy: string | null = null;
+    if (isFleet) {
+      approvalId = typeof body.approvalId === "string" ? body.approvalId.trim() : "";
+      approvedBy = typeof body.approvedBy === "string" ? body.approvedBy.trim() : "";
+      if (!UUID_RE.test(approvalId)) return json({ error: "approvalId (uuid) is required" }, 400);
+      if (!approvedBy) return json({ error: "approvedBy is required" }, 400);
+    }
 
     const { data: reg, error: regErr } = await admin
       .from("event_registrations")
@@ -107,7 +157,7 @@ Deno.serve(async (req: Request) => {
     const t = event.tournaments;
     const org = t.organizations;
 
-    if (!(await isOrgStaff(admin, t.organization_id, authUserId))) {
+    if (!isFleet && !(await isOrgStaff(admin, t.organization_id, authUserId!))) {
       return json({ error: "forbidden_org_staff_only" }, 403);
     }
     if (r.status !== "waitlisted" && r.status !== "waitlisted_pending_payment") {
@@ -151,7 +201,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // ── 4. Email the player(s) ────────────────────────────────────────
-    const primary = await sendOfferEmail(admin, r.player_id, event, t, org, resendApiKey, rawFrom, userData.user.email);
+    const primary = await sendOfferEmail(admin, r.player_id, event, t, org, resendApiKey, rawFrom, callerEmail);
     const result: Record<string, unknown> = {
       registrationId: r.id,
       status: "waitlisted_pending_payment",
@@ -161,7 +211,7 @@ Deno.serve(async (req: Request) => {
     };
 
     if (partnerRow) {
-      const partnerEmail = await sendOfferEmail(admin, partnerRow.player_id, event, t, org, resendApiKey, rawFrom, userData.user.email);
+      const partnerEmail = await sendOfferEmail(admin, partnerRow.player_id, event, t, org, resendApiKey, rawFrom, callerEmail);
       result.partner = {
         registrationId: partnerRow.id,
         promoted: true,
@@ -170,6 +220,20 @@ Deno.serve(async (req: Request) => {
         ...(partnerEmail.detail ? { detail: partnerEmail.detail } : {}),
       };
     }
+
+    // ── 5. Audit: one row per call, both paths ───────────────────────
+    const { error: auditErr } = await admin.from("waitlist_offers").insert({
+      registration_id: r.id,
+      offered_via: isFleet ? "fleet" : "staff",
+      offered_by_user_id: authUserId,
+      approval_id: approvalId,
+      approved_by: approvedBy,
+      was_fresh_offer: wasFreshOffer,
+      emailed: primary.emailed,
+      partner_registration_id: partnerRow?.id ?? null,
+    });
+    // The offer already went out; a failed audit write is logged, not fatal.
+    if (auditErr) console.error("waitlist_offers audit failed", auditErr.message);
 
     return json(result);
   } catch (e) {
@@ -207,6 +271,17 @@ async function sendOfferEmail(
     return { emailed: false, detail: "email not configured" };
   }
 
+  // A doubles registrant's partner invite is held until they pay (see
+  // create-payment-intent / stripe-webhook sendDeferredInvites). Tell them so.
+  const { data: heldInvites } = await admin
+    .from("partner_invites")
+    .select("id")
+    .eq("inviter_player_id", playerId)
+    .eq("event_id", event.id)
+    .eq("status", "pending")
+    .limit(1);
+  const hasHeldInvite = (heldInvites ?? []).length > 0;
+
   const claimUrl = `${SITE_URL}/t/${org.slug}/${t.slug}`;
   const P = `margin:0 0 14px;font-size:15px;color:#4a5159;line-height:1.6;`;
   const html = renderEmailHtml({
@@ -215,7 +290,12 @@ async function sendOfferEmail(
     bodyHtml: `
       <p style="${P}">Hi ${escapeHtml(((player?.first_name ?? "") as string).trim() || "there")},</p>
       <p style="${P}">Good news — a spot has opened up for you in <strong>${escapeHtml(event.name)}</strong> at <strong>${escapeHtml(t.name)}</strong>. It's reserved for you right now.</p>
-      <p style="${P}">To claim it, open the tournament page, find ${escapeHtml(event.name)} and complete your payment. Please do this as soon as you can — if we don't hear from you, the spot goes to the next player on the waitlist.</p>`,
+      <p style="${P}">To claim it, open the tournament page, find ${escapeHtml(event.name)} and complete your payment. Please do this as soon as you can — if we don't hear from you, the spot goes to the next player on the waitlist.</p>${
+        hasHeldInvite
+          ? `
+      <p style="${P}">Your partner gets their invite once your spot is paid for.</p>`
+          : ""
+      }`,
     ctaLabel: "Claim my spot",
     ctaUrl: claimUrl,
     postBodyHtml: `<p style="${P}margin-top:20px;">Can't make it after all? Just reply to this email and we'll pass the spot along.</p>`,

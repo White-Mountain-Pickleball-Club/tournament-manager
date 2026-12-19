@@ -159,3 +159,22 @@ batch path's "nothing accepted" case.
 `too_many_recipients` / `attachment_invalid` / `attachment_too_large` /
 `too_many_attachments` / `broadcast_id_required`, 500 `server_misconfigured`,
 502 when Resend accepted nothing.
+
+## `offer-waitlist-spot` — club-computer caller (token) + audit
+
+Besides a signed-in organizer, the function accepts the club computer acting on
+a waitlist offer the organizer already approved: header `x-fleet-token` must
+match the secret `FLEET_WAITLIST_OFFER_TOKEN` (timing-safe compare). The body
+must also carry `approvalId` (uuid) and `approvedBy` (text) — 400 without them.
+Secret unset or token wrong → 401; a request with the header never falls
+through to the sign-in path.
+
+**Secrets:** one new, optional — `FLEET_WAITLIST_OFFER_TOKEN`, set per Supabase
+project (TEST and PROD separately) under Project Settings → Edge Functions →
+Secrets. Not needed to merge; until it is set the token path is simply refused.
+`RESEND_API_KEY` / `RESEND_FROM_ADDRESS` are unchanged.
+
+Every call (both callers) writes one `waitlist_offers` row (`offered_via`
+`staff` | `fleet`); requires the `[DB]` migration. A failed audit write is
+logged, not fatal. The offer email adds a sentence when the registrant has a
+pending outbound partner invite (invites are held until payment).

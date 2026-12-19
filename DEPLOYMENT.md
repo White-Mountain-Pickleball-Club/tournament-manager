@@ -45,6 +45,7 @@ targets:
     host: cloudflare
     config_scope: same GitHub Actions secrets as migrations; each function's runtime secrets are set per Supabase project
     verify: the edge-functions.yml run is green; call the function against the target project
+    # offer-waitlist-spot also reads the optional secret FLEET_WAITLIST_OFFER_TOKEN (Supabase → Project Settings → Edge Functions → Secrets, per project: TEST and PROD separately). Unset = the club-computer caller is refused with 401; organizer sign-in offers are unaffected. daemon sets the value after this ships.
     rollback: revert the commit and let the workflow redeploy the prior version
   - name: organizer-custom-domains
     kind: cloudflare-pages

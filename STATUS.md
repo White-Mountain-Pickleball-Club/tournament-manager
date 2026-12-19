@@ -5,6 +5,20 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-18 — Why Jessica Grasshoff is waitlisted (Loon, Competitive Doubles) — diagnosis only
+
+**State:** waitlist was correct when she joined; a spot has since opened and nobody was offered it.
+
+- ✅ Her reg `786b3182` (`waitlisted`, partner_status `pending`, invite to Sven Grasshoff) was made
+  via `join_waitlist` 2026-12-17 13:32 UTC — `is_event_full` was true then: 7 of 7, because Marlo
+  O'Donnell (`062f37a6`) still counted in Competitive.
+- ✅ 2026-12-18 00:02 UTC Marlo's reg was moved to Social Doubles (paired with Kate Boucher) → now
+  6 of 7 (`is_event_full` = false). Moving a reg between events does not trigger waitlist promotion.
+- ⏳ Asked Ron (Standup card) whether to offer her the spot — `offer-waitlist-spot` emails a member,
+  so it's his. Nothing changed in data.
+- 🔜 Gap worth a story: changing a reg's event (or any admin move-out) should prompt/offer the
+  freed spot to the waitlist head.
+
 ## 2026-12-16 — TV standings board for one bracket (#1291)
 
 Ron asked for an auto-updating standings page for the club TVs. New public page

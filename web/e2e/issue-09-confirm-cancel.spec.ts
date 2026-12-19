@@ -41,7 +41,7 @@ test.describe("#9 confirm before dropping a partner", () => {
       // Confirm → registration removed → the card returns to "Register".
       await modal.getByRole("button", { name: /^cancel registration$/i }).click();
       await expect(
-        page.getByRole("button", { name: /^register$/i }),
+        page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }),
       ).toBeVisible();
     },
   );
@@ -57,7 +57,7 @@ test.describe("#9 confirm before dropping a partner", () => {
     await loginAs(page, fixture.registrantEmail);
     await gotoRegister(page, fixture.orgSlug, fixture.tournamentSlug);
 
-    await page.getByRole("button", { name: /^register$/i }).click();
+    await page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }).click();
     await page.getByPlaceholder(/search by name, email, or phone/i).fill(fixture.partnerQuery!);
     await page.getByRole("button", { name: /^search$/i }).click();
     await page.getByRole("button", { name: /^pick$/i }).first().click();

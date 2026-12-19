@@ -49,6 +49,7 @@ import DonatePage from "./pages/public/DonatePage";
 import CustomerQuotePage from "./pages/public/CustomerQuotePage";
 import EstimatePage from "./pages/public/EstimatePage";
 import GettingStartedPage from "./pages/public/GettingStartedPage";
+import OrganizersPage from "./pages/public/OrganizersPage";
 import HomePage from "./pages/public/HomePage";
 import {
   CustomDomainProvider,
@@ -583,6 +584,7 @@ export default function App() {
       </Route>
 
         <Route path="/estimate" element={<EstimatePage />} />
+        <Route path="/organizers" element={<OrganizersPage />} />
         <Route path="/getting-started" element={<GettingStartedPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />

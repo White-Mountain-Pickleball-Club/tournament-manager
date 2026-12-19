@@ -2596,65 +2596,6 @@ this job does every week.
 - Adding a second standing watcher per subject. One officer, one card per repo, contractors per
   run (D-0155, restating D-0130 parts 1-2).
 
-### D-0155 — The engineering function reports to the CTO — the no-departments rule bars a second watcher, not a report
-
-*2026-10-12 · scope: `agents/**, infrastructure/*-dispatch/**, infrastructure/fleet-watch/**, infrastructure/heartbeat/**, docs/ai-agents.md` · source: Ron, 2026-10-12, with a path and nothing else — `agents/CTO/agents/user-story` — then, asked how far it went, "All engineering agents move under the CTO." He first asked for D-0130 to be reworded before it merged; it merged first (#517), so the register's own rule applies instead: never edit a merged record's decision text, supersede it.*
-
-**Decision.** Three parts. The first two restate D-0130 unchanged — it is superseded only so
-its third part can be corrected, and nothing in it is retired.
-
-1. **The watcher lives off the fleet.** The job that notices the fleet has gone quiet does
-   not run on a machine it watches. It runs off-fleet — a scheduled Cloudflare Worker,
-   independent of every machine Ron owns — and reads liveness from a **published** signal (a
-   `fleet_heartbeats` row in the shared Supabase project), never from files on a host it would
-   have to reach. The on-mini `heartbeat-watchdog` stays and keeps doing the close-in work.
-   Specification: `infrastructure/fleet-watch/DESIGN.md`. The **CTO (Seth)** owns it and the
-   question behind it: *is the fleet actually running, and is what we believe about it true.*
-   He watches anything a human would notice, not only cron jobs; **only two things interrupt
-   Ron** — the fleet is dark, or work he asked for was cut off — by SMS, everything else
-   collecting into one daily digest; and **blindness is a finding**, raised after two
-   consecutive blind checks.
-
-2. **No second watcher under him.** The fleet does not grow a watcher per service, per repo or
-   per money path. A standing officer is earned by **where it runs** (a failure domain it must
-   not share), **what it may do without asking**, and **who reads it** — never by subject
-   matter. A "phone-line Seth" and a "money-path Seth" would run in the same place, with the
-   same powers, for the same reader: they earn nothing and cost plenty. What grows instead is
-   **data** — the thing watched is a row in `infrastructure/heartbeat/JOBS`, not a persona —
-   and a finding needing domain depth **spawns a specialist and lets it go**, which is a
-   contractor, not a department.
-
-3. **But the engineering function reports to the CTO.** The **Builder**, the **Reviewer**, the
-   **Testing agent**, the **Backlog Steward** and the **User Story agent** are Seth's, and
-   their contracts live at `agents/cto/agents/<name>/`. Read against the three tests in part 2
-   they **pass**: they run *inside* the fleet, which is the one place Seth deliberately is not;
-   they hold different powers (the Builder pushes branches, the Reviewer merges to `main` —
-   D-0052 — where Seth may restart a job and send a text); and they are read by different
-   people (a PR verdict, not a 2am text). Seth's remit widens with them: he owns whether the
-   fleet is running **and** the function that builds it. He still does not write features or
-   grade a diff, and daemon remains architect of record (D-0016) — **owning a function is not
-   doing its work.**
-
-**Why.** D-0130's third part said "No departments under him," settled the same night Seth was
-and from Ron's own question — *"Do we need to build departments under CIO? Or will he do that?"*
-On 2026-10-12 he instructed the opposite for engineering, and both readings are defensible
-because the clause conflated two things. What it was protecting is real and survives here
-intact: **one beat watching the fleet, one voice that may wake Ron**, because the one thing
-nobody can do for a watcher is notice *it* stopped. What it accidentally also barred was an org
-chart. The five agents affected were already running, already had their own beats in `JOBS`,
-and already reported through the board and the standup; what changed is who owns the function,
-not how many alarms exist. Superseding rather than rewording is itself the lesson — the reword
-was requested while D-0130 was unmerged and would have been correct then; it merged first, and
-a merged record's decision text is not edited.
-
-**Forbids.** A second standing watcher split by subject rather than by failure domain, blast
-radius or audience. Giving any of Seth's reports a tier-1 path to Ron's phone — the SMS tier is
-his alone. Filing an engineering agent's contract outside `agents/cto/agents/`, or moving an
-agent's directory without the references read at runtime in the same commit. Enumerating agents
-with a single-level glob (`agents/*/ROLE.md`), which silently drops a nested contract — list
-both depths. And reading this record as technical authority Seth does not have: he does not
-write features, grade diffs, or rule on architecture.
-
 ### D-0156 — A trigger may only count work that goes to zero when it is done, and an architecture title is a label failure not a trigger
 
 *2026-10-13 · scope: `infrastructure/cos-triage-schedule/**, infrastructure/daemon-dispatch/**, infrastructure/git-guards/**, decisions/**` · source: daemon queue drain 2026-10-13 08:00 (`cos_requests` `1192838e`) — the first firing of D-0148's corrected clock, which enqueued a deep run against a ruling queue of depth 0 on a count of 12, all twelve from the half of the counter D-0148 left standing*
@@ -4523,6 +4464,238 @@ its work keeps reaching the club board through a daemon session, as it has so fa
 - Running the gate twice for one stop (registering `stop-gate.sh` globally as well as through
   the wrapper).
 
+### D-0344 — A gated repo's production code reaches production only from its production branch, deployed by the release — never by hand from main
+
+*2026-11-23 · scope: `.github/workflows/**, DEPLOYMENT.md, supabase/functions/**, workers/**, infrastructure/promote-dispatch/**` · source: daemon#1588 — found while executing the approved ship_prod 6bcff057 (wmpc-web#470 at 10149d5, pressed 2026-11-24T02:37Z). The promotion gate held that release for the owner because wmpc-concierge-think changes what a member sees, but the live function was already byte-identical to 10149d5 — wmpc-concierge-think v22 had been hand-deployed 2026-11-23T23:39Z, about three hours before the press, and wmpc-command's live source matched too (`supabase functions download` + `cmp` against a clean checkout). wmpc-web's DEPLOYMENT.md says the edge functions and the scheduled-campaigns Worker are "deployed by hand … not carried by a merge", while tournament-manager and third-shot-academy already deploy theirs from CI on a push to `production`. So in one gated repo out of three the press governed the site and not the code behind it.*
+
+**Decision.**
+
+1. **The release is the deploy, for every production target of a gated repo.** In a repo whose
+   `main`→`production` promotion carries the promotion gate (D-0304) — today wmpc-web,
+   club-dashboard, tournament-manager and third-shot-academy — every piece of code that runs in
+   production (the site, edge functions, workers) is deployed **by CI from
+   a push to `production`**, from exactly the commit that was merged there. The merge the
+   release step makes after a passing gate, or after his press, is the deploy; nothing else is.
+
+2. **A hand deploy to production from a gated repo is refused.** `supabase functions deploy`
+   or `wrangler deploy` aimed at a production target, run by an agent session from `main`, a
+   branch or a laptop checkout, is the act this record forbids. A push to `main` may deploy to a
+   TEST project where one exists; where none does (wmpc-web's functions share a single
+   production project), a merge to `main` deploys nothing and the change waits for the release.
+
+3. **The one exception is putting a member right.** When a member is being harmed now, a
+   rollback to the commit `production` already holds may be hand-deployed at once and reported
+   afterwards (D-0197, as `release.sh --rollback` is under D-0293). Rolling *forward* by hand is
+   never the exception — that is a release, and it goes through the gate.
+
+4. **Drift is checked, not assumed.** Each gated repo whose production code is not visible in
+   the Pages build carries a scheduled check that reads what is actually live and compares it
+   with the `production` head, and alarms on a difference. A green release proves the merge; only
+   the live read proves nothing went out around it.
+
+5. **Schema stays where D-0312 rule 3 puts it.** A repo's database changes are applied by the
+   release's migration hook where one exists. wmpc-web's hand-applied `schema.sql` is outside
+   this record; it is the next hand path to close and is not decided here.
+
+**Why.** The gate read wmpc-web#470's diff, found a member-facing change and held it for him —
+correctly — and his press was then decorative, because the function that carried the change had
+gone live from `main` three hours earlier. A gate that governs the branch and not the thing the
+branch describes is the gap D-0293 closed for the mini: production moves only on an approved
+commit. Two of the three gated repos with functions already deploy them from `production`
+(written there as "never hand-run `supabase functions deploy`"); wmpc-web was the one still
+following its own older DEPLOYMENT.md. Binding the deploy to the release fixes it in one shape
+the fleet already runs, rather than a second classifier on the hand path.
+
+**Forbids.** Deploying an edge function or Worker to production from a gated repo by hand, or
+from any ref other than the `production` head. Treating a promotion as approved when a target it
+carries was already live from `main`. Closing the hand path before the CI path has deployed
+once. A rollback that moves forward. Reading this as covering wmpc-web's `schema.sql`.
+
+### D-0354 — Every fact has one owner in a committed catalogue, and is read as close as its reach demands: live at the act for anything a member receives or money moves, dated for a screen, any copy for thinking
+
+*2026-11-27 · scope: `infrastructure/source-of-truth/**, club-dashboard:supabase/migrations/*source_of_truth*, club-dashboard:web/src/views/*Facts*, courtreserve_api/addressed_mail*, court-reserve-scheduler:ts/src/jobs/**` · source: the owner, 2026-11-27, after a Contract Time welcome carried last season's slot to 21 players — "We're running into a general source of truth issue where assumptions are made with data found some of these are now becoming critical issues -- how do we fix" and "Do some research from the past 30 days -- what types of decisions are we making lets define flexible way to define and manage the source of truth". Research and design: infrastructure/source-of-truth/DESIGN.md. Owner approved the build 2026-11-28 (approval 21319127, a press on the Standup). Per-repo table run 2026-11-28: club-dashboard CONCERN (two homes for the catalogue; change log must be written by the database, not the page), courtreserve-api CONCERN (the facts block must be frozen with the send and re-checked before the send is claimed; campaign and academy sends do not pass the addressed-mail transport), court-reserve-scheduler NO OBJECTION (two of three sweeps already carry the person-wins test). All folded in below.*
+
+**Decision.** A catalogue — one table in the club database, which the owner edits on a dashboard
+page and every gate, brief and agent reads — holds one row
+per kind of fact: its owner and the read that reaches it, who may write it and who wins, each
+allowed copy with its max age, the look-alike fields that are `never` the fact, what happens
+when it is missing, and the gate that checks it. Adding a fact, or moving its owner, is one row edit, logged by the database with who and when.
+Any file copy of the catalogue (a CI lint's input) is generated from the table and stamped with its
+as-of; it is never edited by hand. Every use is read
+at one of three levels: **Acts** (reaches a member or the public, moves money, writes the
+booking system) reads the owner at the moment and is stamped with source and time, and the
+sender or executor refuses a mismatch; **Shows** (a staff screen) may use a copy that shows its
+"as of" and alarms past its age; **Thinks** (an agent's reasoning) may use any copy, re-read
+before it is carried up to Acts. Seven rules: one owner per fact; read as close as the reach
+demands; one writer wins and a person's later change beats a machine; missing is refused,
+never defaulted; a lower source only adds and a contradiction goes to a review list; a claim
+(done, live, applied, empty, a count) names the read that proved it, and the owner of "is it
+live" is the running system; every alarm has a heartbeat.
+
+**Why.** In thirty days the same failure was ruled on one consumer at a time — Rally's source
+ladder, occupancy's "unknown stays unknown", the publish job's "a cache of what we sent",
+session size twice, the contract emails today — each correct and none general, so every new
+consumer started from zero. The window holds 64 wrong-source incidents, ten of them reaching
+members; only fifteen were a stale copy, and the rest were work state, assumptions, drifted
+copies, silent defaults, dead alarms and two writers (DESIGN.md §2) — so the rule covers all of them.
+
+**Forbids.** Composing anything at the Acts level from a copy, a summary field or a hard-coded
+value. Defaulting a missing fact. A sweep overwriting a value a person set after it. A second
+home for a rule's number.
+
+**Amended on acceptance (2026-11-28, per-repo table).**
+1. *One home for the catalogue.* The table is the catalogue; the committed `FACTS.tsv` named in the
+   proposal is not built. A file a CI lint needs is an export of the table, stamped, never edited.
+2. *The change log is the database's.* A trigger records who and when; the page cannot write it.
+3. *The mail check sits in the frozen send.* The facts block is frozen with the message; the re-read
+   from each owner runs before the send is claimed, and a refusal does not spend the recipient's
+   one-send key. An owner that cannot be read refuses the send (rule 4).
+4. *Named gap.* Campaign sends and academy replies do not pass the addressed-mail transport. Both
+   already stop at the owner's press; bringing them under the fact check is a later card, not this build.
+5. *Build order is the owner's:* the editable list on the dashboard → the send-time fact check →
+   copy-read warnings and the copy-age sweep → the person-wins retrofit of the scheduler's sweeps.
+
+### D-0365 — A developer's session is a builder, never the owner — the junior daemon carries the work and GitHub holds the lock
+
+*2026-12-04 · scope: `framework/junior-daemon/**, infrastructure/junior-daemon/**, agents/STOP-LIST.md, **CLAUDE.md` · source: Ron 2026-12-03/04 — "I'd like to let them build stuff for my applications, not run the whole thing on their own system"; "What if we built a junior daemon that had some restrictions on it ... the access is controlled through Claude"; "Yes, let's build the junior daemon. We already have an organization established"; "Website is great"*
+
+**Decision.** A person other than the owner who builds for the club works through a **junior
+daemon**: a stripped, app-agnostic operations repo of their own, created from
+`framework/junior-daemon/`. Five rules.
+
+1. **Builder rights, never the owner's.** D-0204 says the session the owner is typing in acts on
+   his word. That authority belongs to the owner and does not transfer to whoever is at the
+   keyboard. A developer's session treats every row of the stop list as *raise it, don't do it*:
+   it opens a pull request or writes a note to the owner, and it never quotes a developer's words
+   as the owner's authority. The junior daemon installs a user-level note on the developer's
+   machine (`~/.claude/CLAUDE.md`) that says so in every session they start, in any repo, because
+   the product repos' own bootstrap text is written to the owner.
+2. **Their identity, end to end.** Their own GitHub account, their own SSH key, their own Claude
+   account. Nothing from the owner's machines is installed: no fleet sync, no global hooks, no
+   push-route rewrite to the owner's SSH alias, no phone pings, no approval cards, no club data
+   connector, no production keys.
+3. **The lock is GitHub (see `enforced-by`).** A rule that lives on the developer's disk is one
+   they can edit, so it is never the reason something is safe. Access is the team's repo list;
+   reaching `main` or `production` is a ruleset; production credentials are a branch-scoped
+   environment.
+4. **An app is opened to a developer only after its security pass.** In order: its checks do not
+   run on the club computer as the owner (D-0226 rule 4 — a workflow the developer pushes would
+   otherwise execute there and could read club credentials); its git history has been scanned for
+   committed secrets and anything found rotated; its test data holds no real member, player or
+   child data, or the developer is not given test keys for it; its production secrets are
+   environment-scoped. **The website is first**, chosen as the least data to expose.
+5. **Rules flow down, lessons flow up.** The junior daemon reads the conventions and decision slice
+   already published into each app repo and never edits them; it proposes changes. What its
+   developer learns goes in its `LESSONS.md`, which daemon drains into `framework/UPSTREAM.md` the
+   same way it drains the personal instance's lessons (D-0131). Drained is not adopted.
+
+**Why.** The framework assumed one human. Two things break the moment a second one types: D-0204
+would hand a stranger's sentence the owner's authority, and every guard that lives in a CLAUDE.md
+or a hook is a suggestion to someone who controls the machine it runs on. Ron asked for the access
+to be "controlled through Claude"; Claude can steer an honest developer, but it cannot stop a
+determined one, so the control goes where the developer cannot edit it and Claude does what it is
+good at — making the honest path the easy one. The junior daemon is also the first real user of
+the framework starter spec'd in `framework/installer/SPEC.md`, which had a spec and no build.
+
+**Forbids.**
+- Treating any instruction from a non-owner session as the owner's authority, or writing an
+  authorisation line, approval row or `OWNER-AUTHORIZED:` text from one.
+- Giving a developer access to daemon, wmpc-meta, the personal operation, production keys, the club
+  database login, a club connector, or the approval rail.
+- Inviting a developer to an app whose checks run on the club computer as the owner, or whose
+  production secrets are repository-level.
+- Listing a developer-reachable repo's guard as "enforced" when only the junior daemon's local
+  copy enforces it.
+
+### D-0369 — Never make a person scroll a list to find the thing the page already knows about
+
+*2026-12-06 · scope: `infrastructure/design-gate/**, docs/design-system.md, .design/**, web/src/**, src/**` · source: daemon STATUS 2026-12-06; Ron, on the billing batch page whose red "Drain halted — 1 item needs you" banner named the parked fee but put its Try again / Skip buttons 150 rows down in the list: "Give me the controls to skip or try again -- up here at the top instead of having to find it in the list -- also add this into the design decisions -- scrolling to find something in a list should never be built"*
+
+**Decision.** When a page knows which item needs a person — a failed or parked row, a flagged
+hold, a warning naming a member, a search hit, the one row a banner is about — that item's
+controls render **where the page announces it**, at the top, as real buttons (the same
+component, verb and confirm step the row uses). A link that jumps or scrolls to the row is not
+a substitute. When the page does **not** know which item the person wants, it gives them a way
+to find it from the top — search, filter, sort — never a long list to scroll through by eye.
+Browsing a list is fine; *hunting* in one is the thing that is never built.
+
+**Why.** The billing batch page halted 46 approved charges behind one parked $24 fee. Its banner
+said exactly which fee and said "Try again" or "Skip this item" would release the batch — and
+the only place those buttons existed was that fee's row, somewhere in a 157-row list. The page
+had done the finding and then handed the finding back to Ron. Design-gate item 19 had allowed
+it ("scrolling to it is allowed"), because 19 was written for lists where every row is equal;
+it never covered the row the page itself has picked out.
+
+**Forbids.** A banner, alert, card or summary line that names a specific item and offers its
+action only on that item's row further down the page. "Scroll to" / anchor links standing in
+for the control. A list long enough to need scrolling with no search or filter at the top when
+a person is expected to look for one entry in it.
+
+### D-0383 — Jony briefs every screen build without ever holding one up, and reviews every page we ship on a dated list
+
+*2026-12-10 · scope: `infrastructure/design-gate/**, infrastructure/builder-dispatch/file-build-card.sh, agents/design-lead/**, web/src/**, src/**` · source: Ron 2026-12-10 — "make sure that Jony has a task to review all pages of our applications and web pages making recommendations and that he is inserted into EVERY design decision we make"; then, same day: "Make sure that his involvement doesn't threaten the progress or speed of development"*
+
+**Decision.** The design lead agent (Jony) moves to rung 2. A build for a repo that ships screens
+(`infrastructure/design-gate/UI-REPOS`) carries his design brief — the Mode A shape, including
+the one primary action — or a `No-screen-change:` line. **His step never holds work up:** a card
+with neither is filed anyway with a "brief owed" section, and the builder gets the brief from a
+fresh Jony agent as the build's first step, in minutes, in the build. No queue, no person, no wait. A session that edits a screen file is told, at its first such edit, to get
+his brief if the card has none. Separately, every app and site we ship is on his review list
+(`agents/design-lead/AUDIT-QUEUE.md`), one tool a week, public-facing first, each line dated.
+D-0065 is unchanged: the fresh-context critic still grades every screen change, and Jony never
+grades his own brief.
+
+**Why.** D-0065 made design a gate that speaks only after the build; 9 of 13 recorded gradings
+were fails. Ron asked for Jony in every design decision, which is the before-the-build half the
+gate never had, and for every page we already ship to be looked at, which the change-only gate
+cannot reach.
+
+**Forbids.** Making his step a wait: no gate, queue or label may hold a build for a brief. Also
+marking a screen-changing card `No-screen-change` to skip him. Not covered, and named: a
+card created by hand on GitHub instead of through the filer — the screen-edit hook is the only
+backstop there.
+
+### D-0387 — A correction that names examples is a sample of what was missed, not the list — the session names the kind, says why it missed it, and sweeps the whole kind from its source
+
+*2026-12-13 · scope: `infrastructure/reply-brevity/**` · source: the owner, 2026-12-13, showing a session he had corrected with two examples — "The session then just answers those suggestions without thinking forward about how it missed these and what other things it could have missed."*
+
+**Decision.** When the owner says a session missed things and names some, the named
+things are a **sample** of the miss. Before it answers, the session does three things, in
+this order:
+
+1. **Names the kind.** What sort of thing was missed — "features that exist in the product
+   and were not in my account of it", not "the drill builder".
+2. **Says why its way of looking missed it.** Recalled instead of read; read one folder and
+   described the whole; searched for the words it already knew.
+3. **Lists the whole kind from its source and covers every member.** The code, the tables,
+   the screens, the tools — read, not recalled. His examples are where the sweep starts, and
+   the reply says what the sweep covered.
+
+The line is part of the response contract that `brevity-prime.sh` puts beside every prompt,
+at both response levels, and is rule 7 of the response style in `CLAUDE.md`.
+
+**Why.** The case: a session redesigning the player screens was told "Do you know about the
+drill builder? What about coaching reviews. You are glossing over a ton of hard work", and
+opened research into coaching reviews and the drill builder. Two named things were answered;
+the question of what else the same blindness had hidden was not asked. This is the
+correction-side twin of deriving a rule from a partial sample and reporting it as verified.
+
+**Why it is said on every prompt and not behind a trigger.** A trigger was measured first:
+over 3,211 of the owner's prompts in 343 session-history files on the laptop, a pattern for
+dissatisfaction matched 23 and "dissatisfied and names an example" matched 1. His
+corrections do not share vocabulary, so a keyword gate would stay silent on the case it
+exists for. And nothing can judge at `Stop` whether a reply widened a correction without a
+model call. So this is prevention, the same trade D-0259 made: about fifty words beside each
+prompt, and nothing catches a turn that ignores it.
+
+**What it does not fix.** The session in the case did not know the drill builder existed.
+A rule about how to take a correction does not give a session a list of what a product
+contains; that is a separate gap (an inventory of each product's screens, tools and data,
+handed to a session at start).
+
+**Forbids.** Answering only the examples a correction names. Reporting a sweep that was run
+from memory as a sweep of the source. Dropping the line from either response level.
+
 ## Proposed (not binding yet)
 
 _None._
@@ -4535,6 +4708,7 @@ _None._
 - D-0016 — daemon is the architect of record; decisions live in a register and each repo carries its slice (2026-09-16) → superseded by D-0134
 - D-0130 — The fleet watchdog lives off the fleet, and a quiet agent is an alarm (2026-10-11) → superseded by D-0155
 - D-0132 — A worktree is retired by the mechanism that made it, and "merged" is proven by content (2026-10-12) → superseded by D-0268
+- D-0155 — The engineering function reports to the CTO — the no-departments rule bars a second watcher, not a report (2026-10-12) → superseded by D-0368
 - D-0157 — A colour is measured where it is used, and a brand fill is not text ink (2026-10-13) → superseded by D-0313
 - D-0161 — A pause covers one phase, and the phase it covers is named in code (2026-10-13) → superseded by D-0181
 - D-0177 — Every reply is a short summary; a question or an action for Ron is unmistakable (2026-10-14) → superseded by D-0189

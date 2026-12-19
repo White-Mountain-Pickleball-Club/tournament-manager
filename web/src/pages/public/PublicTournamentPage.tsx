@@ -91,13 +91,13 @@ type Tournament = Database["public"]["Tables"]["tournaments"]["Row"] & {
     pickleball_type: string | null;
   } | null;
 };
-// Section tabs for the public tournament page. The events tab is the CTA one —
-// it stays court-red until you're on it. Labelled "Events" rather than
-// "Register" because it describes what you're looking at (the brackets you can
-// enter); the per-event Register buttons inside carry the call to action.
+// Section tabs for the public tournament page. The register tab is labelled
+// "Register" to match the header's Register button (#1263), which switches to
+// it. Every tab shares one selected look (#1267); the per-event Register buttons
+// carry the call to action.
 const SECTION_TABS = [
   { key: "details" as const, label: "Details" },
-  { key: "register" as const, label: "Events" },
+  { key: "register" as const, label: "Register" },
   { key: "brackets" as const, label: "Brackets" },
   { key: "results" as const, label: "Results" },
 ];
@@ -180,11 +180,27 @@ type InboundInvite = {
   eventName: string;
   inviterName: string;
   token: string;
+  // Set when the invite is for a child on my account, not for me.
+  forChildName: string | null;
 };
 
 // Row returned by the event_roster SECURITY DEFINER RPC.
 type RosterRow =
   Database["public"]["Functions"]["event_roster"]["Returns"][number];
+
+// Row returned by the event_waitlist SECURITY DEFINER RPC. Typed locally
+// until src/types/supabase.ts is regenerated against TEST (generated file is
+// never hand-edited); delete this and use the generated type then.
+type WaitlistRow = {
+  event_id: string;
+  registration_id: string;
+  partner_registration_id: string | null;
+  partner_status: string | null;
+  first_name: string;
+  last_name: string;
+  waitlist_position: number | null;
+  registered_at: string;
+};
 
 // Checked once per page lifetime — does not change during a session.
 const prefersReducedMotion =
@@ -279,6 +295,9 @@ export default function PublicTournamentPage({
   // Loaded via the event_roster SECURITY DEFINER RPC alongside
   // players_registered_for_events so both round trips happen in
   // parallel.
+  const [waitlistByEvent, setWaitlistByEvent] = useState<
+    Map<string, WaitlistRow[]>
+  >(new Map());
   const [rosterByEvent, setRosterByEvent] = useState<
     Map<string, RosterRow[]>
   >(new Map());
@@ -433,11 +452,31 @@ export default function PublicTournamentPage({
     // Run in parallel since neither depends on the other.
     if (evs && evs.length > 0) {
       const evIds = evs.map((e) => e.id);
-      const [regsByEventRes, rosterRes, matchesRes] = await Promise.all([
+      const [regsByEventRes, rosterRes, matchesRes, waitlistRes] = await Promise.all([
         supabase.rpc("players_registered_for_events", { p_event_ids: evIds }),
         supabase.rpc("event_roster", { p_event_ids: evIds }),
         supabase.from("matches").select("*").in("event_id", evIds).order("round").order("position"),
+        // Not in the generated types yet — see WaitlistRow.
+        (supabase.rpc as unknown as (
+          fn: string,
+          args: { p_event_ids: string[] },
+        ) => PromiseLike<{ data: WaitlistRow[] | null; error: { message: string } | null }>)("event_waitlist", {
+          p_event_ids: evIds,
+        }),
       ]);
+      if (waitlistRes.error) {
+        // Supplementary list: keep whatever we showed before rather than
+        // silently reading a failed load as an empty waitlist.
+        console.error("event_waitlist failed", waitlistRes.error);
+      } else {
+        const wlGrouped = new Map<string, WaitlistRow[]>();
+        for (const row of waitlistRes.data ?? []) {
+          const arr = wlGrouped.get(row.event_id) ?? [];
+          arr.push(row);
+          wlGrouped.set(row.event_id, arr);
+        }
+        setWaitlistByEvent(wlGrouped);
+      }
       const mByEvent = new Map<string, MatchRow[]>();
       for (const m of (matchesRes.data ?? []) as MatchRow[]) {
         const arr = mByEvent.get(m.event_id) ?? [];
@@ -470,6 +509,7 @@ export default function PublicTournamentPage({
     } else {
       setRegisteredByEvent(new Map());
       setRosterByEvent(new Map());
+      setWaitlistByEvent(new Map());
     }
 
     if (!user || !evs || evs.length === 0) {
@@ -573,10 +613,13 @@ export default function PublicTournamentPage({
       supabase
         .from("partner_invites")
         .select(
-          `event_id, token,
+          `event_id, token, invitee_player_id,
            inviter:players!inviter_player_id (first_name, last_name)`,
         )
-        .eq("invitee_player_id", myPlayer.id)
+        // Mine, plus any addressed to a child on my account (#1258): a child
+        // has no login, so the parent is the only person who can see and
+        // accept it. RLS already lets a guardian read these.
+        .in("invitee_player_id", [myPlayer.id, ...familyIds])
         .eq("status", "pending")
         .in("event_id", eventIds),
     ]);
@@ -599,6 +642,7 @@ export default function PublicTournamentPage({
     type InboundRow = {
       event_id: string;
       token: string;
+      invitee_player_id: string;
       inviter: { first_name: string; last_name: string } | null;
     };
 
@@ -665,14 +709,23 @@ export default function PublicTournamentPage({
         ? `${inv.inviter.first_name} ${inv.inviter.last_name}`
         : "Someone";
       const ev = evs.find((e) => e.id === inv.event_id);
+      const child =
+        inv.invitee_player_id !== myPlayer.id
+          ? family.find((d) => d.player.id === inv.invitee_player_id)?.player ?? null
+          : null;
       if (ev) {
         inbound.push({
           eventId: inv.event_id,
           eventName: ev.name,
           inviterName,
           token: inv.token,
+          forChildName: child ? playerName(child) : null,
         });
       }
+      // A child's invite shows in the banner only. The per-card status below
+      // is the signed-in player's OWN, and must not flip to "invited" because
+      // their child was picked.
+      if (inv.invitee_player_id !== myPlayer.id) continue;
       const cur = map.get(inv.event_id);
       map.set(inv.event_id, {
         state: "invited",
@@ -764,6 +817,14 @@ export default function PublicTournamentPage({
   // get the additional-event fee. Mirrors compute_checkout_total.
   const includedEvents = Math.max(1, activeTier?.first_events_included ?? 1);
   const isMultiTier = tiers.length > 1;
+  // One plain price-over-time line: "$45 now, then $55 from Dec 20".
+  const nextTier = activeTier
+    ? sortedTiers.find((t) => t.sort_order > activeTier.sort_order)
+    : undefined;
+  const nextTierLine =
+    activeTier && activeTier.ends_at && nextTier
+      ? `$${(regFeeCents / 100).toFixed(0)} now, then $${(nextTier.first_event_fee_cents / 100).toFixed(0)} from ${fmtShortDate(activeTier.ends_at)}`
+      : activeTier?.label ?? "";
   // Brackets with their own flat price replace the tier for that bracket, so
   // the header and pricing panel have to say so or the tier price misleads.
   const ownPriceBrackets = bracketsWithOwnPrice(events);
@@ -801,6 +862,15 @@ export default function PublicTournamentPage({
   // "Late Registration Open" / "Registration Closed", derived from
   // the registration window + active tier (no separate status flag).
   const regStatus = deriveRegistrationStatus(tournament, tiers);
+  const headerLinkStyle: CSSProperties = {
+    display: "inline-flex",
+    alignItems: "center",
+    minHeight: 44,
+    fontSize: 13,
+    color: inkSoft,
+    textDecoration: "none",
+    fontFamily: headingFontStack,
+  };
   return (
   <>
     {tournament && (
@@ -875,7 +945,7 @@ export default function PublicTournamentPage({
               regStatus.tone === "soon" && tournament.registration_opens_at
                 ? `Opens ${fmtDateTime(tournament.registration_opens_at)}`
                 : registrationOpen && tournament.registration_closes_at
-                  ? `Closes ${fmtDateTime(tournament.registration_closes_at)}`
+                  ? `Closes ${fmtShortDate(tournament.registration_closes_at)} at ${fmtTimeOnly(tournament.registration_closes_at)}`
                   : regStatus.tone === "closed"
                     ? "Closed"
                     : "Open"
@@ -927,10 +997,7 @@ export default function PublicTournamentPage({
                     letterSpacing: "0.1em",
                   }}
                 >
-                  {activeTier.label}
-                  {activeTier.ends_at
-                    ? ` · ends ${fmtShortDate(activeTier.ends_at)}`
-                    : " · ongoing"}
+                  {nextTierLine}
                 </div>
               )}
               {showPricingPanel && (
@@ -945,7 +1012,10 @@ export default function PublicTournamentPage({
                     color: courtBlue,
                     textDecoration: "underline",
                     textUnderlineOffset: 2,
-                    display: "block",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "flex-end",
+                    minHeight: 44,
                     width: "100%",
                     textAlign: "right",
                   }}
@@ -1124,55 +1194,74 @@ export default function PublicTournamentPage({
             flexWrap: "wrap",
           }}
         >
-          {/* Start times — the question every player asks the week of the
-              tournament, so it gets a real button, not a text link. Hidden
-              until at least one bracket has a published time. */}
-          {hasPublishedStartTimes && (
-            <Link
-              to={`/t/${orgSlug}/${tournamentSlug}/start-times`}
+          {/* Register — the one filled button in the header (#1263). Switches
+              to the Register tab, where the per-event buttons live. Full width
+              on its own line on phones. */}
+          {regStatus.tone === "open" && (
+            <button
+              type="button"
+              className="tm-register-cta"
+              onClick={() => {
+                setTab("register");
+                requestAnimationFrame(() =>
+                  document
+                    .getElementById("tournament-tab-register")
+                    ?.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }),
+                );
+              }}
               style={{
                 display: "inline-flex",
                 alignItems: "center",
-                gap: 8,
+                justifyContent: "center",
                 minHeight: 44,
                 padding: "10px 18px",
+                border: "none",
+                cursor: "pointer",
                 borderRadius: 999,
-                background: ink,
-                color: courtYellow,
+                background: courtRed,
+                color: "#fff",
                 fontFamily: headingFontStack,
                 fontSize: 13,
                 fontWeight: 700,
                 letterSpacing: "0.06em",
                 textTransform: "uppercase",
-                textDecoration: "none",
               }}
             >
-              🕘 Start times
+              Register
+            </button>
+          )}
+          {regStatus.tone === "soon" && (
+            <span
+              aria-disabled="true"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                minHeight: 44,
+                padding: "10px 18px",
+                borderRadius: 999,
+                border: `2px solid ${ink}`,
+                color: ink,
+                fontFamily: headingFontStack,
+                fontSize: 13,
+                fontWeight: 700,
+                letterSpacing: "0.06em",
+                textTransform: "uppercase",
+              }}
+            >
+              {regStatus.label}
+            </span>
+          )}
+          {/* Start times — hidden until at least one bracket has a published
+              time. A plain link now; Register is the lead action. */}
+          {hasPublishedStartTimes && (
+            <Link to={`/t/${orgSlug}/${tournamentSlug}/start-times`} style={headerLinkStyle}>
+              Start times →
             </Link>
           )}
-          {/* Live results — standings and scores as the brackets run. Hidden
-              until a bracket is actually under way. */}
+          {/* Live results — hidden until a bracket is actually under way. */}
           {hasPlayStarted && (
-            <Link
-              to={`/t/${orgSlug}/${tournamentSlug}/results`}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 8,
-                minHeight: 44,
-                padding: "10px 18px",
-                borderRadius: 999,
-                background: ink,
-                color: courtYellow,
-                fontFamily: headingFontStack,
-                fontSize: 13,
-                fontWeight: 700,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
-                textDecoration: "none",
-              }}
-            >
-              🏆 Live results
+            <Link to={`/t/${orgSlug}/${tournamentSlug}/results`} style={headerLinkStyle}>
+              Live results →
             </Link>
           )}
           <Link
@@ -1182,6 +1271,9 @@ export default function PublicTournamentPage({
               color: inkSoft,
               textDecoration: "none",
               fontFamily: headingFontStack,
+              display: "inline-flex",
+              alignItems: "center",
+              minHeight: 44,
             }}
           >
             Contact organizers →
@@ -1286,14 +1378,13 @@ export default function PublicTournamentPage({
       )}
 
       {/* Section tabs — a segmented control so Register reads as pressable
-          (the old underlined text tabs looked like inert copy). Register keeps
-          the court-red CTA fill until you're on it. Built to grow: Schedule /
+          (the old underlined text tabs looked like inert copy). Only the
+          selected tab is filled. Built to grow: Schedule /
           Results can slot in here later. */}
       <SectionTabs
         tabs={SECTION_TABS}
         value={tab}
         onChange={setTab}
-        ctaKey="register"
         idPrefix="tournament"
         ariaLabel="Tournament sections"
       />
@@ -1319,7 +1410,9 @@ export default function PublicTournamentPage({
               marginBottom: 8,
             }}
           >
-            You've been invited to be someone's partner
+            {inboundInvites.every((i) => i.forChildName)
+              ? "Your child has been invited to be someone's partner"
+              : "You've been invited to be someone's partner"}
             {inboundInvites.length > 1 ? ` (${inboundInvites.length})` : ""}
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -1338,7 +1431,8 @@ export default function PublicTournamentPage({
                 }}
               >
                 <div style={{ fontSize: 13, color: ink }}>
-                  <strong>{inv.inviterName}</strong> invited you for{" "}
+                  <strong>{inv.inviterName}</strong> invited{" "}
+                  {inv.forChildName ? <strong>{inv.forChildName}</strong> : "you"} for{" "}
                   <strong>{inv.eventName}</strong>
                 </div>
                 <Link
@@ -1389,6 +1483,7 @@ export default function PublicTournamentPage({
                   registeredByEvent.get(ev.id) ?? new Set()
                 }
                 rosterRows={rosterByEvent.get(ev.id) ?? []}
+                waitlistRows={waitlistByEvent.get(ev.id) ?? []}
                 isFocused={focusedEventId === ev.id}
                 isDimmed={focusedEventId !== null && focusedEventId !== ev.id}
                 onRequestFocus={() => setFocusedEventId(ev.id)}
@@ -1648,6 +1743,7 @@ function EventCard({
   includedEvents,
   alreadyRegisteredPlayerIds,
   rosterRows,
+  waitlistRows,
   isFocused,
   isDimmed,
   onRequestFocus,
@@ -1689,6 +1785,8 @@ function EventCard({
   alreadyRegisteredPlayerIds: Set<string>;
   // Roster rows for the collapsible roster panel.
   rosterRows: RosterRow[];
+  // Waitlisted players, in order. Shown below the roster; never counted.
+  waitlistRows: WaitlistRow[];
   // #98: focus overlay. isFocused = this card is lifted above the
   // scrim. isDimmed = another card is focused; this card goes
   // behind the scrim, grayscale + inert.
@@ -3028,7 +3126,7 @@ function EventCard({
             </h3>
             {event.event_fee_cents > 0 && (
               <Pill bg={cream} fg={ink}>
-                ${(event.event_fee_cents / 100).toFixed(0)} to enter
+                ${(event.event_fee_cents / 100).toFixed(0)} · priced separately from the registration fee
               </Pill>
             )}
             {myStatus?.state === "paid" && (
@@ -3175,6 +3273,7 @@ function EventCard({
       {/* Toggle bar + collapsible roster panel */}
       <RosterToggleBar
         rosterRows={rosterRows}
+        waitlistCount={waitlistEntries(waitlistRows, isDoubles).length}
         isDoubles={isDoubles}
         maxTeams={event.max_teams}
         rosterOpen={rosterOpen}
@@ -3195,6 +3294,9 @@ function EventCard({
           }
           onPartnerUp={handlePartnerUp}
         />
+      )}
+      {rosterOpen && waitlistRows.length > 0 && (
+        <WaitlistSection waitlistRows={waitlistRows} isDoubles={isDoubles} />
       )}
 
       {/* Inline-expand register form. Slides in below the metadata
@@ -3777,6 +3879,7 @@ function rosterRating(row: RosterRow, event: Event): number | null {
 
 function RosterToggleBar({
   rosterRows,
+  waitlistCount,
   isDoubles,
   maxTeams,
   rosterOpen,
@@ -3784,6 +3887,7 @@ function RosterToggleBar({
   onViewBracket,
 }: {
   rosterRows: RosterRow[];
+  waitlistCount: number;
   isDoubles: boolean;
   maxTeams: number | null;
   rosterOpen: boolean;
@@ -3808,6 +3912,8 @@ function RosterToggleBar({
   } else {
     countLabel = `${rosterRows.length} player${rosterRows.length !== 1 ? "s" : ""}`;
   }
+
+  if (waitlistCount > 0) countLabel += ` · ${waitlistCount} on waitlist`;
 
   return (
     <div
@@ -3835,6 +3941,7 @@ function RosterToggleBar({
             color: "#2563eb",
             fontFamily: "inherit",
             padding: 0,
+            minHeight: 44,
           }}
         >
           Standings &amp; games →
@@ -3855,6 +3962,7 @@ function RosterToggleBar({
           alignItems: "center",
           gap: 3,
           padding: 0,
+          minHeight: 44,
         }}
       >
         {rosterOpen ? "Hide roster" : "Show roster"}
@@ -3868,6 +3976,89 @@ function RosterToggleBar({
           ▾
         </span>
       </button>
+    </div>
+  );
+}
+
+// Waitlist rows grouped into queue entries: a paired doubles team is ONE entry
+// (so the count line and the list always agree), a single is one entry.
+function waitlistEntries(
+  waitlistRows: WaitlistRow[],
+  isDoubles: boolean,
+): { place: number; names: string }[] {
+  const byId = new Map(waitlistRows.map((r) => [r.registration_id, r]));
+  const shown = new Set<string>();
+  const entries: { place: number; names: string }[] = [];
+  waitlistRows.forEach((row) => {
+    if (shown.has(row.registration_id)) return;
+    shown.add(row.registration_id);
+    const partner =
+      isDoubles && row.partner_registration_id
+        ? byId.get(row.partner_registration_id)
+        : undefined;
+    if (partner) shown.add(partner.registration_id);
+    const name = `${row.first_name} ${row.last_name}`;
+    entries.push({
+      place: entries.length + 1,
+      names: partner ? `${name} & ${partner.first_name} ${partner.last_name}` : name,
+    });
+  });
+  return entries;
+}
+
+// Waitlist beneath the roster panel: players in order (1, 2, 3…), a doubles
+// partner on the same line when paired. Read-only — no "Partner up" here, and
+// these rows are never part of the team count.
+function WaitlistSection({
+  waitlistRows,
+  isDoubles,
+}: {
+  waitlistRows: WaitlistRow[];
+  isDoubles: boolean;
+}) {
+  const entries = waitlistEntries(waitlistRows, isDoubles);
+  return (
+    <div
+      style={{
+        marginTop: 8,
+        border: "1px solid #e5e7eb",
+        borderRadius: 6,
+        overflow: "hidden",
+      }}
+    >
+      <div
+        style={{
+          padding: "6px 10px",
+          background: "#f9fafb",
+          borderBottom: "1px solid #e5e7eb",
+          fontSize: 11,
+          fontWeight: 700,
+          color: "#555",
+          textTransform: "uppercase" as const,
+          letterSpacing: 0.5,
+        }}
+      >
+        Waitlist
+      </div>
+      {entries.map((e) => (
+        <div
+          key={e.place}
+          style={{
+            display: "flex",
+            alignItems: "baseline",
+            gap: 10,
+            padding: "7px 12px",
+            borderBottom: "1px solid #f3f4f6",
+          }}
+        >
+          <span style={{ fontSize: 12, color: "#666", minWidth: 18, flexShrink: 0 }}>
+            {e.place}
+          </span>
+          <span style={{ fontSize: 13.5, fontWeight: 500, color: ink, minWidth: 0, overflowWrap: "anywhere" }}>
+            {e.names}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -4458,7 +4649,7 @@ function ResultsPanel({
 
 function Shell({ children }: { children: ReactNode }) {
   return (
-    <main style={pageWrapStyle}>
+    <main style={{ ...pageWrapStyle, paddingBottom: 140 }}>
       <div style={contentColStyle(1080)}>
         {children}
       </div>
@@ -4530,6 +4721,13 @@ function fmtStartTime(iso: string): string {
   return `${day} · ${time}`;
 }
 
+function fmtTimeOnly(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 function fmtDateTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
     month: "short",
@@ -4547,7 +4745,7 @@ function cancellationPresetSummary(p: CancellationPolicyPreset): string {
     case "generous":
       return "Full refund > 7 days before, none within 7 days.";
     case "standard":
-      return "Full refund <7d after reg, half >30d before, none <7d before.";
+      return "Full refund if you cancel within 7 days of registering. After that, half back if the tournament is more than 7 days away. No refund within 7 days of the start.";
     case "strict":
       return "No refunds after registration.";
     case "custom":

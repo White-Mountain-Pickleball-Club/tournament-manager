@@ -5,6 +5,175 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-16 — TV standings board for one bracket (#1291)
+
+Ron asked for an auto-updating standings page for the club TVs. New public page
+`/t/:org/:tournament/tv[/:bracket]` (`TvStandingsPage`): with no bracket it shows the only one or a
+picker; `:bracket` is the event id or its 1-based number. Refreshes every 15s (`usePolledResults`:
+10s request timeout, keeps the last board and says "Not updating. Last update …" after two misses).
+Pools two at a time, playoffs replace standings, medals at the end; text is scaled to fit
+(`useFitText`), checked at 960x540 through 3840x2160 and stacked at 390. Site chrome and login
+redirects are off on this route. `StandingsTable` gained `variant="tv"`; the two `Podium` copies
+became one shared component. Link: "Show on TV" per bracket on the live results page.
+
+- Playoff marks come from the overall standings, only once every team has played. Two pools + top 4 +
+  one round marks nobody: `public_tournament_results` doesn't return `playoff_seeding`. Adding it
+  there is the fix if that shape is ever shown on a TV.
+- "On court now" needs games started in the Court Manager; otherwise the strip shows results.
+
+## 2026-12-15 — Third child-to-child partner invite unblocked by hand (PROD data fix)
+
+**State:** pair confirmed on PROD; the parent still has to pay. Same defect as 2026-12-13 (#1258): the fix is on
+main/TEST, NOT on PROD, so every child invite on the live site keeps failing until main is promoted.
+
+- ✅ Cause: invite `4548db4f` pointed at the picker-created record `6c50ae7e`; the parent had since added the
+  child as her dependent (`345c8785`). The emailed link offered Accept to the PARENT, who fails the age rule.
+- ✅ PROD fix, dry-run first, one transaction: `merge_players` (winner `345c8785`, loser `6c50ae7e`, now
+  soft-deleted); new reg `ff4984ef` `pending_payment` + `admin_invoiced_at` (so the sweep leaves it),
+  `registered_by` = parent `cae634b5`, linked `confirmed` both ways with inviter reg `6b0e6cae`; invite accepted.
+- ✅ Read back: parent's `compute_checkout_total` = one $35 line for the child. Checkout not exercised in a browser.
+- ✅ Swept the tournament's other pending invites: four, all to adults with no login yet; none are this defect.
+- 🔜 Reply to the parent is a Gmail draft awaiting Ron's OK (checkout link, not the old invite link).
+- 🔜 Ron: promote main → PROD.
+
+## 2026-12-14 — Data: Black Mountain Burger Holiday Party tournament created on PROD (published)
+
+Ron asked for a tournament for the Black Mountain Burger event, Wed 12/16: registration open until
+1 PM that day, max 10 teams, $0. Created directly on PROD (`wducsjqyoksmluwfgjxc`) under the `wmpc`
+org, modelled on the Linwood Invitational row: tournament `black-mountain-burger-holiday-party`
+(id 37423361-c948-441c-8ade-c4e643b88fd6), status `published`, WMPC location, `registration_opens_at`
+now, `registration_closes_at` 2026-12-16 18:00Z (1 PM ET); one `Standard` tier at $0/$0; one event
+"Doubles" — open gender, max_teams 10, round robin, **2 pools** (10 teams in one pool is 45 games, too
+long for the 3–6 PM court block Court Reserve shows), start 3 PM ET, defaults otherwise (11 win by 2,
+top 4 to playoffs). Time taken from Court Reserve's "Black Mountain Burger Holiday Party" booking,
+3–6 PM, all four courts. Read back live: https://bertanderne.com/t/wmpc/black-mountain-burger-holiday-party
+shows Registration open, closes Dec 16 1:00 PM, Doubles 3:00 PM, 0 of 10 teams. Checkout at $0 not
+exercised end to end (same tier shape as Linwood, which ran).
+
+## 2026-12-13 (evening) — #1258 partner-invite fix is on TEST (both halves merged); NOT on PROD
+
+**State:** an invited partner can always finish pairing — fixed on TEST, awaiting Ron's promotion.
+
+- ✅ DB (#1259, #1261, migrations `20261213120000`, `20261213130000`):
+  `accept_partner_invite(p_invite_id, p_token, p_for_player)` — accept by link when the invited
+  record has no owner, a guardian accepts for a child, the registration is created server-side
+  after authorization, a waitlisted invitee is lifted when the inviter holds a spot, a child's
+  invite is never accepted as the parent. Scenario run on TEST (rolled back) all pass — results on
+  #1261.
+- ✅ Screens (#1262, merge `c03b7bf`): accept page makes one server call and knows who the invite
+  is for before showing buttons; children's invites show in the banner, `/invites` and the
+  tournament page; shared `lib/playerSearch.ts` + `AccountMark` ("Has an account" / "No account
+  yet", accounts first) in every partner list; cold loads of the invite link and `/invites` no
+  longer bounce (both treated "session restoring" as signed out). Verified against TEST at 390 and
+  1280 with a throwaway parent+child (deleted after). Design critic: 3 FAILs fixed, 4th PASS —
+  verdicts in `.design/verdicts/`.
+- ℹ️ PROD data fixed by hand the same day (other session, entries below): three more pairs and two
+  invite emails re-sent. No code change was needed for those.
+- 🔜 Ron: promote main → PROD (carries both migrations and the screens).
+- 🔜 Follow-ups, not built: guardian DECLINE for a child (server has none; page shows a contact
+  line); use `AccountMark` on SiteAttendeesPage / PlayerDetailPage; chip buttons under 44px
+  (pre-existing); optional "full event + pending invite from a spot-holder → offer accept, not
+  waitlist" on the event card.
+- ℹ️ #1258 is not on the roadmap board — `gh` lacks the `read:project` scope here; not worked around.
+## 2026-12-18 — Tova Kaplan's husband re-paired (PROD data fix)
+
+**State:** pair restored; Matthew owes $45, no email sent yet.
+
+- ✅ Tova Kaplan reported she signed up with her husband (Loon Race Team, Competitive Doubles).
+  Her reg `35c744bb` was paid but `seeking`. Her invite `5517f118` to Matthew Harrington was
+  accepted 2026-11-22 14:25; his `pending_payment` reg `e287aac7` was swept unpaid at 15:00 —
+  same 30-min-sweep defect as the kids case below (#1258 lesson).
+- ✅ Fix: new reg `bf46629d` for Matthew, `pending_payment` + `admin_invoiced_at`, linked
+  `confirmed` both ways with Tova's. Event team count unchanged (6 of 7 — her solo reg already
+  held the slot). Read back: his `compute_checkout_total` = one $45 Competitive Doubles line.
+- ✅ Sweep of every `accepted` invite on PROD: two more pairs broken the same way, both Kids 18 &
+  Under (Loon) — Maddie Miller/Finley Brown (new reg `2272b41e`) and Sophie Sunshine/Casey Weston
+  (new reg `b6a2b5bb`). Same repair; each partner's checkout = $35. No emails sent to them.
+  Marlo O'Donnell/Kate Boucher was also swept (Competitive, 12-12); Ron had already moved them
+  together to Social — left as is. Black Mountain Burger (Robin/Todd) is past — left.
+- ⏳ PR #1304 (`fix/keep-partner-of-paid-player`): sweep skips a pending partner linked to a paid or
+  invoiced reg. Dry-run on TEST (rolled back) passed. Migration → TEST on merge; PROD is Ron's.
+- ✅ Reply to Tova drafted in Ron's Gmail (unsent) — says they're paired and Matt owes $45.
+- ✅ Sweep fix #1304 merged to main by the reviewer; read back on TEST (function has the guard).
+- ✅ Production held the TV-board hand release (#1293) that main lacked → merged back via #1306
+  (only net change: one design verdict file; spec conflict kept main's newer version).
+- ⏳ Promotion PR #1307 (main → production, 4 migrations + admin-get-player + web). Ron directed it;
+  CI `gate` requires the pressed `ship_prod` card (approval 0c304674) — raised, waiting on his press.
+  After press: re-run gate, merge, verify sweep guard on PROD + migrations run green.
+- ✅ Drafts (unsent) to Finley Brown (cc Maddie) and Casey Weston (cc Sophie): re-paired, $35 owed, sign in at bertanderne.com.
+- Invite left `accepted`; NOT re-sent. Matthew has a login, so his checkout shows the $45 when he
+  signs in. Whether to email him is Ron's call (member-facing send).
+
+## 2026-12-13 (later) — Child-to-child partner invites can never be accepted (PROD data fix; fix handed off)
+
+**State:** second pair unblocked by hand on PROD; code fix for #1258 in flight in its own session.
+
+- ✅ Finding: in Kids 18 & Under Doubles, both children are login-less dependents. The invite is
+  child→child; `accept_partner_invite` only pairs the CALLER's own player and no screen shows a
+  parent the invites addressed to their child. A parent opening the emailed link is offered Accept
+  for THEMSELVES (blocked by the age rule). The invited parent then added her child as a new
+  dependent → a second record for the child, with the invite stuck on the first.
+- ✅ PROD fix: `merge_players` (winner = the parent's dependent `61e3fe1d`, loser = picker-created
+  `7f385135`); child registered `pending_payment` + `admin_invoiced_at`, `registered_by` = parent,
+  linked `confirmed` with the inviter's reg `604ec938`; invite `56b36d07` accepted. Read back:
+  parent's `compute_checkout_total` = one $35 line for the child.
+- ℹ️ "Log in as this attendee" is disabled for any player with no `auth_user_id` (a child) — log in
+  as the guardian instead.
+- ⏳ #1258 fix: DB half on branch `feature/issue-1258-invite-accept-db` (a05416f, unpushed, dry-run
+  on TEST passed). Handed to a separate session to add guardian-accepts-for-child, the picker
+  mark/order, the accept-page states, and ship both PRs to TEST. Promotion to PROD is Ron's.
+- ✅ On Ron's ask: the second child pair fixed the same way — invitee child (single record, has a
+  guardian with a login) registered `pending_payment` + `admin_invoiced_at`, `registered_by` =
+  guardian, linked `confirmed` with inviter reg `50396bf7`; invite `d4a00d81` accepted. Guardian's
+  `compute_checkout_total` = one $35 line. That invite's email was NEVER sent (`last_sent_at` null)
+  and no email was sent now — the guardian has not been told.
+- ✅ On Ron's ask: re-sent the adult invite email (`825f5587`). First set the invite back to
+  `pending` (registration left in place, held) so the link lands on Accept → "Complete checkout"
+  rather than the "already accepted, see you on the courts" page. Sent via `send-partner-invite`
+  (HTTP 200, `last_sent_at` stamped); it goes to the invite's stored address, which is NOT the
+  invitee's sign-in email. Dry-run as the invitee: accept succeeds, registration stays held.
+- ✅ On Ron's ask: the kids-event 'seeking' player whose partner accepted (2026-11-20) and was swept
+  unpaid 34 min later — partner re-registered `pending_payment` + `admin_invoiced_at` (new reg
+  `73d722d3`), linked `confirmed` with inviter reg `c20c3acb`, invite `0119a846` set back to
+  `pending` and re-sent (HTTP 200; its address IS the invitee's sign-in email). Dry-run as the
+  invitee: accept succeeds, registration stays held; his checkout = one $35 line.
+- ✅ On Ron's ask: sign-in link emailed to the guardian of the second child pair's invitee so she can
+  pay the held $35. The branded admin "Send login link" (`admin-onboard-player`) needs a signed-in
+  platform-admin session, which this session did not have (built-in browser not signed in), so the
+  site's standard magic-link request was used instead (`/auth/v1/otp`, `create_user:false`,
+  redirect to the tournament checkout). HTTP 200; `recovery_sent_at` stamped. It is the generic
+  sign-in email — it does not mention the child or the amount.
+- Lesson for #1258: the 30-min sweep of an accepted invitee leaves the invite `accepted` and the
+  inviter `seeking`, with nothing prompting either side — the invite should reopen or the pair hold.
+
+## 2026-12-13 — Invited doubles partner was waitlisted behind his own team (PROD data fix)
+
+**State:** the one player is unblocked by a hand data fix on PROD; the code defects are filed, not built (#1258).
+
+- ✅ Root cause (Loon Race Team, Competitive Doubles, 7 of 7 teams): the inviter picked an older
+  login-less duplicate player record (pbcom import, different email), so the invite matched the
+  invitee's signed-in account by neither id nor email. Full event → the page's only action was
+  `join_waitlist`, though the inviter's paid `pending` reg already held the team slot.
+- ✅ PROD fix, one txn: invite `825f5587` re-pointed at the signed-in player; waitlisted reg
+  `599bcce1` soft-deleted (same effect as `cancel_registration` on a free waitlist entry).
+- ✅ Re-run as the invitee in a rolled-back txn (role `authenticated`, his JWT sub): banner query
+  returns the invite; insert `pending_payment` + `accept_partner_invite` → both `confirmed` and
+  linked, invite `accepted`, event still exactly full. He owes his own $45 at checkout.
+- 🔜 #1258: invite from a spot-holding inviter must bypass the full→waitlist gate; accept must
+  lift a reused `waitlisted` reg; picker should prefer claimed records; friendly dead-end on a
+  mismatched invite link. Migration work. Issue is NOT on the roadmap board (gh lacks
+  `read:project`). Duplicate player records for the invitee left unmerged (older one holds history).
+- ✅ Later same day, on Ron's ask: merged the duplicate with `merge_players` (winner = signed-in
+  record `9d1feb79`, loser = pbcom import `330f8d39`, now soft-deleted). Preview showed no conflicts;
+  one Leaf Peeper registration (paid, still paired) moved across. Invite still pending to the winner.
+- ✅ Ron then reported the player "not in the system": removing the waitlist entry had left him with
+  NO active registration in the tournament (he only existed as a pending invitee), so he dropped off
+  the roster. Placed him directly, mirroring the organizer invoice path + `accept_partner_invite`:
+  new reg `17693513` `pending_payment` + `admin_invoiced_at` (so the 30-min stale sweep leaves it),
+  linked both ways `confirmed`, invite `accepted`. Read back: `event_roster` lists both as confirmed,
+  event exactly full (7/7), `compute_checkout_total` for him = $45 first-event line.
+- Lesson for #1258: never take a player off the waitlist without leaving them an active registration.
+
 ## 2026-11-17 — Parent paying for a child got "your cart looks empty"
 
 **State:** fix PR open against `main` (TEST); needs promotion to PROD.
@@ -4235,3 +4404,61 @@ Ported the promotion gate from club-dashboard: `gate / gate` workflow on PRs to 
 - Promotion #1249 was refused because my STATUS push moved main past the approval's pinned head; it was superseded by #1250 (pinned 1cfa6ff), approved, merged → 281c2e3. PROD Pages deploy green, bertanderne.com 200.
 - Lesson: don't push to main between raising a pinned ship_prod card and merging the promotion.
 - Also on Ron's ask: all 12 HS matches (Linwood PB Club Invitational) ended_at set to 5:24 PM ET; scores untouched.
+
+## 2026-11-27 — Builder: nightly e2e install fix (#1256)
+- Nightly regression failed at `playwright install --with-deps` (Microsoft apt source 403), not on a test. PR #1257 drops that apt source first.
+- Next: after merge, re-run Nightly regression on main; consider the same fix in post-deploy-smoke.yml.
+
+## 2026-12-14 — #1265 price/deadline/refund copy (PR #1275)
+Public tournament page: tier line "$X now, then $Y from <date>", "Closes <date> at <time>", bracket price pill wording, standard refund preset as three sentences matching refund_compute. Typecheck/build pass; design critic PASS (code-graded). Next: check pill wrap at 390px on the PR preview; no screenshots yet.
+
+## 2026-12-14 — #1265 rework (Builder, PR #1275)
+Reviewer asked for a rendered check. Added a network-mocked 390px phone spec (`web/e2e/mobile/public-price-copy.spec.ts`, run via `playwright.mock.config.ts`; no DB needed), passing: no horizontal overflow, tier line / deadline / bracket pill visible, pill wraps inside its box. Before/after screenshots at 390 and 1280 in `.design/screens/1265/`. Design critic re-run against the render (verdict file on branch). Next: reviewer re-review; merge by the gate.
+
+## 2026-12-14 — PR #1277 rework (tab selected look, #1267)
+Reviewer asked for rendered critic verdict, before/after screenshots, Design Lead brief. Done: rebased on main, rendered PASS verdict (391f2033b51a69ba), screenshots under .design/screenshots/1267, brief in PR body. Card back to In Review. Next: reviewer re-review, then merge.
+## 2026-12-14 — #1268 single help button (Builder)
+- Feedback panel restyled in site tokens, bottom sheet on phones; tournament page gets bottom room so the Need help button never covers text. PR pending critic verdict.
+- Next: review the PR preview at 390 and 1280.
+
+## 2026-12-14 — #1268 rework (PR #1278)
+Reviewer asked for: matching design verdict, rendered tournament page, before/after shots, phone spec, single-button proof. Done: rendered `/t/e2e-test/loon-preview` at 390 and 1280 (critic PASS `bc0673a1a7c99f1a`), screenshots in `.design/screenshots/1268`, new phone spec `web/e2e/mobile/issue-1268-help-button.spec.ts` (green on pixel against local render), "Need help?" launcher + close raised to 44px (was 37px). Next: reviewer re-pass; iphone project not run locally (WebKit not installed).
+
+## 2026-12-14 — #1269 rework (PR #1279)
+Reviewer asked for a phone regression test (D-0047). Added web/e2e/mobile/issue-1269-tap-targets.spec.ts (overflow + 44px fields/controls on /login and /); green on Pixel 5 vs branch preview; iPhone runs in CI. Removed stale design verdict. Card moved to In Review. Next: reviewer re-review; optional admin-form check not added.
+
+## 2026-12-14 — #1272 rework (PR #1282)
+Reviewer asked for a phone regression test (D-0047). Added web/e2e/mobile/issue-1272-home-players-first.spec.ts (overflow, h1 + first card in first viewport, organizer CTA ≥44px); green on Pixel 5 vs branch preview; iPhone runs in CI (WebKit not installed locally). Card moved to In Review. Next: reviewer re-review.
+## 2026-12-14 — #1271 Start times show venue (Eastern) time
+- Start Times page now formats day/time in America/New_York and the footnote says so; visitors in other zones see the venue time. No schema change (no per-venue zone column; all venues are in NH).
+- Next: reviewer gate; a per-venue time zone column would be needed if a non-Eastern venue is added.
+
+## 2026-12-14 — #1271 rework (PR #1281)
+Reviewer asked for before/after screenshots and a phone check. Added `web/e2e/mobile/public-start-times-tz.spec.ts` (390px, browser forced to Los Angeles, mocked Supabase: asserts Eastern times, footnote, no overflow) and committed before/after shots at 390 and 1280 under `.design/screenshots/1271/`. Next: re-review.
+## 2026-12-14 — #1272 home page players first (Builder)
+- Moved the organiser pitch below the tournaments list on `/`; heading is now the page h1; removed the redundant "Browse tournaments" button. PR open on `feature/issue-1272-home-players-first`.
+- Next: reviewer + merge; optional follow-up: collapse the filter bar on phones.
+
+## 2026-12-14 — Partner invite page: refused Accept no longer a dead end
+- Live case: Lucy Hopper's mom (Kids 18 & Under Doubles). Charlie Bateman's family invited a new Lucy record (no DOB, mom's email, no guardian link); mom tapped Accept as herself → "Not eligible…needs age 18 or under", and because accept errors shared the loader's error state the whole page became "Invite unavailable", hiding the Who-is-accepting chooser. Mom then added her own Lucy (DOB 2016) as a dependent; re-opening the link and choosing her child works (server allows a guardian on an unclaimed invitee + email match).
+- Fix (branch fix/invite-accept-error-inline): action errors inline; eligibility hint to choose/add the child when the chooser applies; own-entry ineligible hides Accept and makes Email/Call inviter primary; dead refusals (not pending / not found / caller is inviter / inviter unregistered) go to a plain-language end state with a back link. Design gate PASS round 3 (rendered 390 + 1280 on local stack).
+- Left alone: orphan Lucy Hopper player 6c50ae7e (no DOB, unregistered). Not changed: sticky checkout bar overlapping Accept on phone; decline of an already-answered invite is a silent no-op server-side.
+
+## 2026-12-17 — player page shows "(partner)" for every doubles partner
+
+- Reported: Marlo O'Donnell ↔ Kate Boucher (Social Doubles, Loon Race) shows "Signed up with: (partner)". PROD data is correct (both regs confirmed, linked both ways).
+- Cause: `admin-get-player` embeds bare `players(...)` on `event_registrations`; two FKs to `players` since #1169 → PostgREST ambiguous-embed error, swallowed → all partner names null on PlayerDetailPage + its Manage modal. Attendees page unaffected (already names the FK).
+- Fix written on branch `fix/player-page-partner-name` (name `event_registrations_player_id_fkey`, log the error). Build gate refused a session PR → filed as build card #1296 (Agent Ready) for Mr. Robot.
+- Next: Mr. Robot builds/merges #1296; edge function deploys on merge (TEST), then promote.
+## 2026-12-17 — Kids 18 & Under showed "8 of 7 teams"
+
+- Cause: sweeper removed an unpaid joiner (Casey Weston) from a paid seeker (Sophie Sunshine) and promoted Caroline McDevitt off the waitlist though no place opened (paid seeker still holds a team slot).
+- PR #1301 [DB]: `promote_from_waitlist` no-ops while `is_event_full`; new `event_waitlist` RPC. Dry-run verified on PROD in begin/rollback.
+- Card #1302 (Agent Ready): public-page Waitlist section + "· N on waitlist" — after #1301 merges and types regenerate.
+- Open: Caroline's PROD row back to `waitlisted` #1 (one-row repair, awaiting Ron's approval in-session). PR #1299 (player-page partner names) also open.
+
+## 2026-12-18 — Builder: public waitlist section (#1302)
+Public tournament roster now shows a Waitlist section + "· N on waitlist" count (reads `event_waitlist`). Next: regenerate Supabase types against TEST and drop the local `WaitlistRow` type.
+
+## 2026-12-18 — Public waitlist rework (#1302 / PR #1303)
+Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/public-waitlist.spec.ts` (mocked waitlist, long doubles pair; passes), re-ran the critic rendered (PASS), count line now counts queue entries (pair = 1) so it matches the list, place numbers #666, failed `event_waitlist` load keeps prior state + logs. Next: reviewer re-review; regenerate types then drop local `WaitlistRow`.

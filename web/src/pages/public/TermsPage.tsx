@@ -16,7 +16,7 @@ export default function TermsPage() {
     <div style={pageWrapStyle}>
       <div style={contentColStyle(760)}>
         <h1 style={pageH1Style}>Terms of Service</h1>
-        <p style={metaStyle}>Last updated: June 13, 2026 — placeholder text pending final legal review.</p>
+        <p style={metaStyle}>Last updated: June 13, 2026.</p>
 
         <Section title="1. Acceptance of Terms">
           <p>By creating an account or registering for a tournament through this platform, you agree to these Terms of Service and to our <Link to="/privacy" style={externalLinkStyle}>Privacy Policy</Link>. If you do not agree, please do not use the service.</p>

@@ -97,9 +97,11 @@ exercised end to end (same tier shape as Linwood, which ran).
 - ✅ Sweep fix #1304 merged to main by the reviewer; read back on TEST (function has the guard).
 - ✅ Production held the TV-board hand release (#1293) that main lacked → merged back via #1306
   (only net change: one design verdict file; spec conflict kept main's newer version).
-- ⏳ Promotion PR #1307 (main → production, 4 migrations + admin-get-player + web). Ron directed it;
-  CI `gate` requires the pressed `ship_prod` card (approval 0c304674) — raised, waiting on his press.
-  After press: re-run gate, merge, verify sweep guard on PROD + migrations run green.
+- ✅ PROMOTED 2026-12-19 ~02:32 UTC: #1307 merged (88577e6) after Ron pressed the ship card
+  (bb20e09d; the first card 0c304674 was pinned to a stale head — ignore it). Migrations run green
+  (20261213120000, 20261213130000, 20261217120000, 20261218120000 all on PROD), edge functions
+  green, post-deploy smoke green, live bundle index-Cd1eEH8Q → index-BUkFS7eQ. Read back on PROD:
+  sweep has the paid-partner guard; repaired regs intact. Casey Weston has already paid.
 - ✅ Drafts (unsent) to Finley Brown (cc Maddie) and Casey Weston (cc Sophie): re-paired, $35 owed, sign in at bertanderne.com.
 - Invite left `accepted`; NOT re-sent. Matthew has a login, so his checkout shows the $45 when he
   signs in. Whether to email him is Ron's call (member-facing send).

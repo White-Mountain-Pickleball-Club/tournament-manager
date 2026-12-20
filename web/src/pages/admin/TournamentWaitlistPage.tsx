@@ -240,8 +240,9 @@ export default function TournamentWaitlistPage() {
       >
         <strong>{totalWaiting}</strong> player{totalWaiting === 1 ? "" : "s"}{" "}
         waiting across {events.length} event{events.length === 1 ? "" : "s"}.
-        Offer, edit or reorder anyone in line. An offered player gets an email
-        with a link to pay and claim the spot.
+        Offer a spot, edit, reorder or remove anyone in line, or take back an
+        offer that hasn't been paid. An offered player gets an email with a
+        link to pay and claim the spot.
       </p>
 
       {notice && (
@@ -498,7 +499,11 @@ function EventQueue({
               paddingTop: 2,
             }}
           >
-            {isOffered ? "★" : `#${idx + 1}`}
+            {isOffered ? (
+              <span aria-label="Spot offered">★</span>
+            ) : (
+              `#${idx + 1}`
+            )}
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 15 }}>{entryName(e)}</div>
@@ -549,6 +554,9 @@ function EventQueue({
               ...ctaSecondaryStyle,
               padding: "7px 12px",
               fontSize: 13,
+              minHeight: 44,
+              display: "inline-flex",
+              alignItems: "center",
               opacity: busy ? 0.6 : 1,
             }}
             onClick={() => offer(e)}
@@ -668,14 +676,21 @@ function EventQueue({
         </div>
         <button
           type="button"
-          style={{ ...ctaSecondaryStyle, padding: "8px 14px", fontSize: 13 }}
+          style={{
+            ...ctaSecondaryStyle,
+            padding: "8px 14px",
+            fontSize: 13,
+            minHeight: 44,
+            display: "inline-flex",
+            alignItems: "center",
+          }}
           onClick={() => setAdding((a) => !a)}
         >
           {adding ? "Cancel" : "+ Add player"}
         </button>
       </header>
 
-      {showOpenSpot && head && (
+      {showOpenSpot && head && !adding && (
         <div
           style={{
             ...statusPanelStyle("info"),
@@ -946,7 +961,7 @@ const iconBtn = {
   alignItems: "center",
   justifyContent: "center",
   background: "#fff",
-  border: `1px solid ${rule}`,
+  border: `1px solid ${inkMuted}`,
   borderRadius: 8,
   color: ink,
   cursor: "pointer",

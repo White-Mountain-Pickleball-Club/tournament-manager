@@ -14,7 +14,9 @@ on 2026-08-27 to keep this lean; nothing was lost.
   O'Donnell (`062f37a6`) still counted in Competitive.
 - ✅ 2026-12-18 00:02 UTC Marlo's reg was moved to Social Doubles (paired with Kate Boucher) → now
   6 of 7 (`is_event_full` = false). Moving a reg between events does not trigger waitlist promotion.
-- ⏳ Asked Ron (Standup card) whether to offer her the spot — `offer-waitlist-spot` emails a member,
+- ✅ 2026-12-20 02:57 UTC, on Ron's word: offered via the admin Waitlist page ("Offer spot") →
+  reg now `waitlisted_pending_payment`, offer email sent to her. Standup card answered.
+- (superseded) Asked Ron (Standup card) whether to offer her the spot — `offer-waitlist-spot` emails a member,
   so it's his. Nothing changed in data.
 - 🔜 Gap worth a story: changing a reg's event (or any admin move-out) should prompt/offer the
   freed spot to the waitlist head.

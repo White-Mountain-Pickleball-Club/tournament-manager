@@ -5,6 +5,18 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-20 (later) — Waitlist tools merged; Grasshoff/Gilchrist kids waitlisted by hand (PROD)
+
+- ✅ #1320 merged to main (TEST). Promotion PR #1321 (main→production) opened; the promotion gate needs Ron's
+  `ship_prod` press (approval `7542956c`, raised on his Standup). Merge #1321 once the gate re-runs green.
+- ✅ PROD data fix, Loon Race Kids 18 & Under Doubles: Wesley Grasshoff (`bf7ef5f2`, Jessica's dependent) +
+  George Gilchrist (`4ee65b74`) added as a confirmed waitlisted pair at #2, `registered_by` Jessica (`2b663cf7`),
+  regs `9e3caaaf` / `c607fc85`. Five duplicate George records (all unreferenced, made by her failed tries) merged
+  into `4ee65b74` via `merge_players`. Read back: event still full, Caroline McDevitt #1.
+- Cause: `join_waitlist` only joins the caller's own player — no guardian path — and the partner picker made a new
+  player each try. Story #1322 filed.
+- 🔜 Reply to Laura Rubin + Jessica is a Gmail draft awaiting Ron's send.
+
 ## 2026-12-20 — Waitlist management: reorder, edit, move, take back an offer (#1319)
 
 **State:** PR open against main; frontend only, no migration.

@@ -5,6 +5,52 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-20 (later) — Waitlist tools merged; Grasshoff/Gilchrist kids waitlisted by hand (PROD)
+
+- ✅ #1320 merged to main (TEST). Promotion PR #1321 (main→production) opened; the promotion gate needs Ron's
+  `ship_prod` press (approval `7542956c`, raised on his Standup). Merge #1321 once the gate re-runs green.
+- ✅ PROD data fix, Loon Race Kids 18 & Under Doubles: Wesley Grasshoff (`bf7ef5f2`, Jessica's dependent) +
+  George Gilchrist (`4ee65b74`) added as a confirmed waitlisted pair at #2, `registered_by` Jessica (`2b663cf7`),
+  regs `9e3caaaf` / `c607fc85`. Five duplicate George records (all unreferenced, made by her failed tries) merged
+  into `4ee65b74` via `merge_players`. Read back: event still full, Caroline McDevitt #1.
+- Cause: `join_waitlist` only joins the caller's own player — no guardian path — and the partner picker made a new
+  player each try. Story #1322 filed.
+- 🔜 Reply to Laura Rubin + Jessica is a Gmail draft awaiting Ron's send.
+
+## 2026-12-20 — Waitlist management: reorder, edit, move, take back an offer (#1319)
+
+**State:** PR open against main; frontend only, no migration.
+
+- ✅ Admin Waitlist page: Move to top / Up / Down (renumbers the line 1..n via `renumberWaitlist`);
+  a confirmed doubles pair both waiting is ONE row sharing a number; Edit opens the shared
+  `RegistrationEditorModal`; "Take back offer" (`takeBackWaitlistOffer`) returns an offered spot to
+  #1, refused while a `payments.status='pending'` line item exists (webhook only flips unpaid
+  statuses, so a late payment would charge for nothing); open-spot banner driven by `is_event_full`.
+- ✅ Shared helpers made waitlist-aware: `moveRegistrationToEvent` puts a waitlisted reg at the END
+  of the target queue and refuses an offered one; `createPartnerRegistration` adds the partner as
+  waitlisted beside them (not a comp `paid` — would overfill a full event); `withdrawRegistration`
+  clears `waitlist_position`; the modal skips the change email for waitlist regs.
+- ✅ Phone checks (mocked, 390px): `e2e/mobile/mock-admin-waitlist-manage.spec.ts` + existing spec pass.
+- Design brief (Jony) followed except: kept a row-level Remove — Ron explicitly asked for delete.
+- 🔜 Still open from 12-18: moving a PAID reg out of a full event doesn't prompt the waitlist; the
+  new banner now surfaces it on the Waitlist page.
+
+## 2026-12-18 — Why Jessica Grasshoff is waitlisted (Loon, Competitive Doubles) — diagnosis only
+
+**State:** waitlist was correct when she joined; a spot has since opened and nobody was offered it.
+
+- ✅ Her reg `786b3182` (`waitlisted`, partner_status `pending`, invite to Sven Grasshoff) was made
+  via `join_waitlist` 2026-12-17 13:32 UTC — `is_event_full` was true then: 7 of 7, because Marlo
+  O'Donnell (`062f37a6`) still counted in Competitive.
+- ✅ 2026-12-18 00:02 UTC Marlo's reg was moved to Social Doubles (paired with Kate Boucher) → now
+  6 of 7 (`is_event_full` = false). Moving a reg between events does not trigger waitlist promotion.
+- ✅ 2026-12-20 02:57 UTC, on Ron's word: offered via the admin Waitlist page ("Offer spot") →
+  reg now `waitlisted_pending_payment`, offer email sent to her. Standup card answered.
+- (superseded) Asked Ron (Standup card) whether to offer her the spot — `offer-waitlist-spot` emails a member,
+  so it's his. Nothing changed in data.
+- 🔜 Gap worth a story: changing a reg's event (or any admin move-out) should prompt/offer the
+  freed spot to the waitlist head.
+
 ## 2026-12-16 — TV standings board for one bracket (#1291)
 
 Ron asked for an auto-updating standings page for the club TVs. New public page
@@ -97,9 +143,11 @@ exercised end to end (same tier shape as Linwood, which ran).
 - ✅ Sweep fix #1304 merged to main by the reviewer; read back on TEST (function has the guard).
 - ✅ Production held the TV-board hand release (#1293) that main lacked → merged back via #1306
   (only net change: one design verdict file; spec conflict kept main's newer version).
-- ⏳ Promotion PR #1307 (main → production, 4 migrations + admin-get-player + web). Ron directed it;
-  CI `gate` requires the pressed `ship_prod` card (approval 0c304674) — raised, waiting on his press.
-  After press: re-run gate, merge, verify sweep guard on PROD + migrations run green.
+- ✅ PROMOTED 2026-12-19 ~02:32 UTC: #1307 merged (88577e6) after Ron pressed the ship card
+  (bb20e09d; the first card 0c304674 was pinned to a stale head — ignore it). Migrations run green
+  (20261213120000, 20261213130000, 20261217120000, 20261218120000 all on PROD), edge functions
+  green, post-deploy smoke green, live bundle index-Cd1eEH8Q → index-BUkFS7eQ. Read back on PROD:
+  sweep has the paid-partner guard; repaired regs intact. Casey Weston has already paid.
 - ✅ Drafts (unsent) to Finley Brown (cc Maddie) and Casey Weston (cc Sophie): re-paired, $35 owed, sign in at bertanderne.com.
 - Invite left `accepted`; NOT re-sent. Matthew has a login, so his checkout shows the $45 when he
   signs in. Whether to email him is Ron's call (member-facing send).

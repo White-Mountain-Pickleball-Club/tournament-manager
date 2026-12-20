@@ -4518,3 +4518,12 @@ Public tournament roster now shows a Waitlist section + "· N on waitlist" count
 
 ## 2026-12-18 — Public waitlist rework (#1302 / PR #1303)
 Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/public-waitlist.spec.ts` (mocked waitlist, long doubles pair; passes), re-ran the critic rendered (PASS), count line now counts queue entries (pair = 1) so it matches the list, place numbers #666, failed `event_waitlist` load keeps prior state + logs. Next: reviewer re-review; regenerate types then drop local `WaitlistRow`.
+
+
+## 2026-12-20 — Loon Race Team kids bracket: 5+ games at 8–9 teams (analysis)
+- Kids 18 & Under (PROD event 4e94ebf7): slot 4:30–6:30 PM ET, 4 courts, 15-min buffer → 105 usable min. 7 teams registered (14 regs paired), 1 team + 1 seeker waitlisted, max_teams 7. Public copy promises "guaranteed 4 games".
+- Estimator (lib/estimator) on current settings (1 pool RR + top-4 semis/final): 7 teams = 140 min, 8 = 140, 9 = 170 → today's setup overruns into Competitive (6:30) by ~35 min.
+- Runs today: 1 pool, no playoff (teams_advancing_to_playoff=0; playoff_rounds must stay ≥1 by check constraint) → 7 and 8 teams both 105 min, 6–7 games each. 9 teams = 135 min, does not fit.
+- Needs a build: cap round-robin rounds (e.g. events.rr_rounds_cap) + existing pairwise playoff (playoff_rounds=1, top 8): 8 teams = 5 rounds + placement round (1v2 gold, 3v4 bronze, 5v6, 7v8) = 95 min, 6 games each; 9 teams = first 6 circle rounds (one bye each, 5–6 games) + gold/bronze at 15 min = 105 min. 9-team ranking must use win % / per-game point diff.
+- Applying the no-playoff change on PROD was refused by the session's safety check; not applied. Cap not raised (would pull in the waitlisted team → payment request to a family).
+- Checked against origin/main (local checkout was 239 behind): estimator and RR generator unchanged, no round-cap exists. Next: Ron's card (placement-round build vs everyone-plays-everyone capped at 8).

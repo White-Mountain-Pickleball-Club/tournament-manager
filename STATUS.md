@@ -5,6 +5,14 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-20 (14:40 UTC) — Waitlist tools LIVE on PROD
+
+- ✅ Promotion #1321 merged (6213b11) on Ron's pressed `ship_prod` (approval `152e7b69`). Prod migrations, edge
+  functions and post-deploy smoke all green; `waitlist_offers` exists on PROD; live bundle carries the new page.
+- Lesson: his first press (`7542956c`, pinned to 004f702) went stale because this session pushed a STATUS-only
+  commit to main after raising it, moving the promotion head. Don't push to main between raising a head-pinned
+  `ship_prod` card and merging the promotion.
+
 ## 2026-12-20 (later) — Waitlist tools merged; Grasshoff/Gilchrist kids waitlisted by hand (PROD)
 
 - ✅ #1320 merged to main (TEST). Promotion PR #1321 (main→production) opened; the promotion gate needs Ron's

@@ -83,6 +83,8 @@ export type EditableRegistration = {
   partnerName: string | null;
   eventFeeCents: number;
   tournamentName?: string;
+  /** Waitlist hosts pass it so a partner added here joins at the same place. */
+  waitlistPosition?: number | null;
 };
 
 // Shared admin editor for one registration. Every write is a direct client
@@ -100,6 +102,8 @@ export function RegistrationEditorModal({
 }) {
   const isDoubles = reg.format === "doubles";
   const hasPartner = reg.partnerRegId != null;
+  const onWaitlist =
+    reg.status === "waitlisted" || reg.status === "waitlisted_pending_payment";
 
   const [reassignSel, setReassignSel] = useState<PlayerSelection>(emptySelection);
   const [partnerSel, setPartnerSel] = useState<PlayerSelection>(emptySelection);
@@ -256,6 +260,7 @@ export function RegistrationEditorModal({
         targetEventId: moveTarget.eventId,
         targetFormat: moveTarget.format,
         partnerRegId: reg.partnerRegId,
+        status: reg.status,
       });
       setMoveConfirm(false);
       await notifyThenDone({
@@ -307,6 +312,13 @@ export function RegistrationEditorModal({
     previousPartnerRegId?: string | null;
   }) => {
     await onChanged();
+    // Nobody on a waitlist is emailed about queue housekeeping — the change
+    // email reads as "you're in", and the offer email is what tells them they
+    // have a spot.
+    if (onWaitlist) {
+      onClose();
+      return;
+    }
     try {
       const res = await notifyRegistrationChange({ registrationId: reg.regId, ...args });
       if (res.skipped.length > 0) {
@@ -405,7 +417,10 @@ export function RegistrationEditorModal({
       );
       const partnerRegId = existing
         ? existing.regId
-        : await createPartnerRegistration(reg.eventId, playerId);
+        : await createPartnerRegistration(reg.eventId, playerId, {
+            status: reg.status,
+            waitlistPosition: reg.waitlistPosition ?? null,
+          });
       await pairRegistrations(reg.regId, partnerRegId);
       await notifyThenDone({ change: "partner_assigned" });
     } catch (e) {

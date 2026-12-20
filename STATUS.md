@@ -5,6 +5,24 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-20 — Waitlist management: reorder, edit, move, take back an offer (#1319)
+
+**State:** PR open against main; frontend only, no migration.
+
+- ✅ Admin Waitlist page: Move to top / Up / Down (renumbers the line 1..n via `renumberWaitlist`);
+  a confirmed doubles pair both waiting is ONE row sharing a number; Edit opens the shared
+  `RegistrationEditorModal`; "Take back offer" (`takeBackWaitlistOffer`) returns an offered spot to
+  #1, refused while a `payments.status='pending'` line item exists (webhook only flips unpaid
+  statuses, so a late payment would charge for nothing); open-spot banner driven by `is_event_full`.
+- ✅ Shared helpers made waitlist-aware: `moveRegistrationToEvent` puts a waitlisted reg at the END
+  of the target queue and refuses an offered one; `createPartnerRegistration` adds the partner as
+  waitlisted beside them (not a comp `paid` — would overfill a full event); `withdrawRegistration`
+  clears `waitlist_position`; the modal skips the change email for waitlist regs.
+- ✅ Phone checks (mocked, 390px): `e2e/mobile/mock-admin-waitlist-manage.spec.ts` + existing spec pass.
+- Design brief (Jony) followed except: kept a row-level Remove — Ron explicitly asked for delete.
+- 🔜 Still open from 12-18: moving a PAID reg out of a full event doesn't prompt the waitlist; the
+  new banner now surfaces it on the Waitlist page.
+
 ## 2026-12-18 — Why Jessica Grasshoff is waitlisted (Loon, Competitive Doubles) — diagnosis only
 
 **State:** waitlist was correct when she joined; a spot has since opened and nobody was offered it.

@@ -9,6 +9,17 @@ import {
   type PlayerSelection,
 } from "../../components/PlayerPicker";
 import { createOrgContact } from "../../lib/orgContacts";
+import {
+  RegistrationEditorModal,
+  type EditableRegistration,
+} from "../../components/RegistrationEditorModal";
+import {
+  withdrawRegistration,
+  renumberWaitlist,
+  takeBackWaitlistOffer,
+  nextWaitlistPosition,
+} from "../../lib/registrations";
+import { ArrowUpToLine, ChevronDown, ChevronUp } from "lucide-react";
 import { displayHeading, fieldLabel, readFnError } from "./contactsUi";
 import {
   ink,
@@ -23,15 +34,21 @@ import {
   ctaPrimaryDisabledStyle,
   ctaSecondaryStyle,
   ghostButtonStyle,
+  inlineActionStyle,
   inputStyle,
   statusPanelStyle,
+  warnBg,
+  warnFg,
 } from "../../lib/publicTheme";
 import type { Database } from "../../types/supabase";
 
 // Waitlist view for ONE tournament: every event's queue in order, with
-// capacity, contact details, and the three things an organizer needs to do
-// with it — add someone who asked, offer an open spot (emails the player via
-// offer-waitlist-spot), and remove someone who's no longer interested.
+// capacity, contact details, and everything an organizer does with it — add
+// someone who asked, reorder the line, edit a waiting registration (change
+// player, partner, or move to another event's waitlist — the shared
+// RegistrationEditorModal), offer an open spot (emails the player via
+// offer-waitlist-spot), take an unpaid offer back, and remove someone.
+// A waiting doubles pair is ONE entry that moves together.
 
 type RegStatus = Database["public"]["Enums"]["registration_status"];
 
@@ -50,7 +67,9 @@ type Reg = {
   event_id: string;
   player_id: string;
   status: RegStatus;
-  partner_status: string;
+  partner_status: Database["public"]["Enums"]["partner_status"];
+  partner_registration_id: string | null;
+  event_fee_cents: number;
   waitlist_position: number | null;
   registered_at: string;
   players: {
@@ -74,6 +93,8 @@ export default function TournamentWaitlistPage() {
   const [regs, setRegs] = useState<Reg[]>([]);
   // "eventId|playerId" for registrants with a pending (held) partner invite.
   const [heldInvites, setHeldInvites] = useState<Set<string>>(new Set());
+  // Event ids that is_event_full() says are full — the same answer players get.
+  const [fullEvents, setFullEvents] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -113,7 +134,7 @@ export default function TournamentWaitlistPage() {
         supabase
           .from("event_registrations")
           .select(
-            "id, event_id, player_id, status, partner_status, waitlist_position, registered_at, players!event_registrations_player_id_fkey(id, first_name, last_name, email, phone), events!inner(tournament_id)",
+            "id, event_id, player_id, status, partner_status, partner_registration_id, event_fee_cents, waitlist_position, registered_at, players!event_registrations_player_id_fkey(id, first_name, last_name, email, phone), events!inner(tournament_id)",
           )
           .eq("events.tournament_id", t.id)
           .is("deleted_at", null)
@@ -144,7 +165,16 @@ export default function TournamentWaitlistPage() {
           held.add(`${i.event_id}|${i.inviter_player_id}`);
         }
       }
+      const fullness = await Promise.all(
+        eventIds.map(async (id) => {
+          const { data } = await supabase.rpc("is_event_full", {
+            p_event_id: id,
+          });
+          return [id, data === true] as const;
+        }),
+      );
       if (cancelled) return;
+      setFullEvents(new Set(fullness.filter(([, f]) => f).map(([id]) => id)));
       setHeldInvites(held);
       setTournament(t);
       setEvents((evRes.data ?? []) as EventRow[]);
@@ -210,8 +240,8 @@ export default function TournamentWaitlistPage() {
       >
         <strong>{totalWaiting}</strong> player{totalWaiting === 1 ? "" : "s"}{" "}
         waiting across {events.length} event{events.length === 1 ? "" : "s"}.
-        Offer a spot when one opens and the player gets an email with a link to
-        pay and claim it.
+        Offer, edit or reorder anyone in line. An offered player gets an email
+        with a link to pay and claim the spot.
       </p>
 
       {notice && (
@@ -253,6 +283,8 @@ export default function TournamentWaitlistPage() {
           event={ev}
           regs={regsByEvent.get(ev.id) ?? []}
           heldInvites={heldInvites}
+          full={fullEvents.has(ev.id)}
+          tournamentName={tournament.name}
           orgId={org.id}
           filter={q}
           onChanged={(msg) => {
@@ -267,10 +299,36 @@ export default function TournamentWaitlistPage() {
 
 // ── One event's queue ───────────────────────────────────────────────
 
+// One place in line: a single registrant, or a confirmed doubles pair who are
+// both waiting in the same state (they share a number and move together).
+type Entry = { key: string; regs: Reg[]; lead: Reg };
+
+function buildEntries(waiting: Reg[]): Entry[] {
+  const byId = new Map(waiting.map((r) => [r.id, r]));
+  const used = new Set<string>();
+  const out: Entry[] = [];
+  for (const r of waiting) {
+    if (used.has(r.id)) continue;
+    used.add(r.id);
+    const p = r.partner_registration_id
+      ? byId.get(r.partner_registration_id)
+      : undefined;
+    if (p && !used.has(p.id) && p.status === r.status) {
+      used.add(p.id);
+      out.push({ key: r.id, regs: [r, p], lead: r });
+    } else {
+      out.push({ key: r.id, regs: [r], lead: r });
+    }
+  }
+  return out;
+}
+
 function EventQueue({
   event,
   regs,
   heldInvites,
+  full,
+  tournamentName,
   orgId,
   filter,
   onChanged,
@@ -278,6 +336,8 @@ function EventQueue({
   event: EventRow;
   regs: Reg[];
   heldInvites: Set<string>;
+  full: boolean;
+  tournamentName: string;
   orgId: string;
   filter: string;
   onChanged: (msg: string) => void;
@@ -285,81 +345,296 @@ function EventQueue({
   const isDoubles = event.format === "doubles";
   const active = regs.filter((r) => ACTIVE.includes(r.status));
   const activeTeams = isDoubles ? Math.ceil(active.length / 2) : active.length;
-  const isFull = event.max_teams != null && activeTeams >= event.max_teams;
   const capLabel =
     event.max_teams != null
       ? `${activeTeams} of ${event.max_teams} ${isDoubles ? "teams" : "players"}`
       : `${activeTeams} ${isDoubles ? "teams" : "players"} · no cap`;
 
-  const queue = regs
+  const sorted = regs
     .filter((r) => WAITING.includes(r.status))
     .sort((a, b) => {
-      // Offered spots first (they're actionable), then by position, then by join time.
-      const ao = a.status === "waitlisted_pending_payment" ? 0 : 1;
-      const bo = b.status === "waitlisted_pending_payment" ? 0 : 1;
-      if (ao !== bo) return ao - bo;
       const ap = a.waitlist_position ?? Number.MAX_SAFE_INTEGER;
       const bp = b.waitlist_position ?? Number.MAX_SAFE_INTEGER;
       return ap - bp || a.registered_at.localeCompare(b.registered_at);
     });
-  const visible = filter
-    ? queue.filter((r) => {
-        const p = r.players;
-        return `${p?.first_name ?? ""} ${p?.last_name ?? ""} ${p?.email ?? ""} ${p?.phone ?? ""}`
-          .toLowerCase()
-          .includes(filter);
-      })
-    : queue;
+  // Offered spots sit above the line (they're out of it until paid or taken back).
+  const offered = buildEntries(
+    sorted.filter((r) => r.status === "waitlisted_pending_payment"),
+  );
+  const line = buildEntries(sorted.filter((r) => r.status === "waitlisted"));
+  const waitingCount = offered.length + line.length;
+
+  const matches = (e: Entry) =>
+    !filter ||
+    e.regs.some((r) => {
+      const p = r.players;
+      return `${p?.first_name ?? ""} ${p?.last_name ?? ""} ${p?.email ?? ""} ${p?.phone ?? ""}`
+        .toLowerCase()
+        .includes(filter);
+    });
 
   const [adding, setAdding] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<Reg | null>(null);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<Entry | null>(null);
+  const [takingBack, setTakingBack] = useState<Entry | null>(null);
+  const [editing, setEditing] = useState<EditableRegistration | null>(null);
   const [rowError, setRowError] = useState<string | null>(null);
 
-  const offer = async (r: Reg) => {
-    setBusyId(r.id);
+  const run = async (key: string, fn: () => Promise<string | void>) => {
+    setBusyKey(key);
     setRowError(null);
     try {
-      const { data, error } = await supabase.functions.invoke(
-        "offer-waitlist-spot",
-        {
-          body: { registrationId: r.id },
-        },
-      );
-      if (error) {
-        setRowError(await readFnError(error));
-        return;
-      }
-      const d = data as { emailed?: boolean; email?: string; detail?: string };
-      const name = playerName(r);
-      onChanged(
-        d?.emailed
-          ? `Spot offered to ${name} — emailed ${d.email}.`
-          : `Spot reserved for ${name}, but no email went out (${d?.detail ?? "unknown reason"}). Reach them another way.`,
-      );
+      const msg = await fn();
+      if (msg) onChanged(msg);
+    } catch (e) {
+      setRowError((e as { message?: string })?.message ?? "Something went wrong.");
     } finally {
-      setBusyId(null);
+      setBusyKey(null);
     }
   };
 
-  const remove = async (r: Reg) => {
-    setBusyId(r.id);
-    setRowError(null);
-    try {
-      const { error } = await supabase
-        .from("event_registrations")
-        .update({ status: "cancelled", waitlist_position: null })
-        .eq("id", r.id);
-      if (error) {
-        setRowError(error.message);
-        return;
+  const offer = (e: Entry) =>
+    run(e.key, async () => {
+      const { data, error } = await supabase.functions.invoke(
+        "offer-waitlist-spot",
+        { body: { registrationId: e.lead.id } },
+      );
+      if (error) throw new Error(await readFnError(error));
+      const d = data as { emailed?: boolean; email?: string; detail?: string };
+      const name = entryName(e);
+      return d?.emailed
+        ? `Spot offered to ${name} — emailed ${d.email}.`
+        : `Spot reserved for ${name}, but no email went out (${d?.detail ?? "unknown reason"}). Reach them another way.`;
+    });
+
+  // Move one entry to a new index in the line, then renumber 1..n.
+  const moveTo = (e: Entry, to: number) =>
+    run(e.key, async () => {
+      const next = line.filter((x) => x.key !== e.key);
+      next.splice(Math.max(0, Math.min(to, next.length)), 0, e);
+      await renumberWaitlist(
+        next.map((x) => ({
+          regIds: x.regs.map((r) => r.id),
+          position: x.lead.waitlist_position,
+        })),
+      );
+      return `${entryName(e)} is now #${next.indexOf(e) + 1} on the ${event.name} waitlist.`;
+    });
+
+  const takeBack = (e: Entry) =>
+    run(e.key, async () => {
+      const ids = e.regs.map((r) => r.id);
+      await takeBackWaitlistOffer(ids);
+      // Back at the front of the line, everyone else after them.
+      await renumberWaitlist([
+        { regIds: ids, position: null },
+        ...line.map((x) => ({
+          regIds: x.regs.map((r) => r.id),
+          position: x.lead.waitlist_position,
+        })),
+      ]);
+      return `Offer taken back — ${entryName(e)} is #1 on the ${event.name} waitlist again.`;
+    }).finally(() => setTakingBack(null));
+
+  const remove = (e: Entry) =>
+    run(e.key, async () => {
+      for (const r of e.regs) {
+        await withdrawRegistration({
+          regId: r.id,
+          status: r.status,
+          // A pair leaves together, so nobody is left 'seeking' behind.
+          partnerRegId: e.regs.length === 1 ? r.partner_registration_id : null,
+        });
       }
-      onChanged(`${playerName(r)} removed from the ${event.name} waitlist.`);
-    } finally {
-      setBusyId(null);
-      setRemoving(null);
-    }
+      return `${entryName(e)} removed from the ${event.name} waitlist.`;
+    }).finally(() => setRemoving(null));
+
+  const toEditable = (r: Reg): EditableRegistration => {
+    const partner = r.partner_registration_id
+      ? (regs.find((x) => x.id === r.partner_registration_id) ?? null)
+      : null;
+    return {
+      regId: r.id,
+      eventId: event.id,
+      eventName: event.name,
+      format: event.format as EditableRegistration["format"],
+      playerId: r.player_id,
+      playerName: playerName(r),
+      status: r.status,
+      partnerStatus: r.partner_status,
+      partnerRegId: r.partner_registration_id,
+      partnerName: partner ? playerName(partner) : null,
+      eventFeeCents: r.event_fee_cents,
+      tournamentName,
+      waitlistPosition: r.waitlist_position,
+    };
   };
+
+  // A spot is open, nobody holds an offer, and someone is waiting.
+  const head = line[0];
+  const showOpenSpot = !full && event.max_teams != null && offered.length === 0 && head;
+
+  const renderEntry = (e: Entry, idx: number | null) => {
+    const isOffered = idx === null;
+    const busy = busyKey === e.key;
+    const reorderable = !isOffered && !filter;
+    const r = e.lead;
+    const held = e.regs.some((x) =>
+      heldInvites.has(`${x.event_id}|${x.player_id}`),
+    );
+    return (
+      <li
+        key={e.key}
+        style={{ padding: "12px 16px", borderTop: `1px solid ${ruleSoft}` }}
+      >
+        <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+          <div
+            style={{
+              width: 28,
+              flexShrink: 0,
+              fontFamily: "monospace",
+              fontSize: 13,
+              color: inkMuted,
+              paddingTop: 2,
+            }}
+          >
+            {isOffered ? "★" : `#${idx + 1}`}
+          </div>
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <div style={{ fontWeight: 600, fontSize: 15 }}>{entryName(e)}</div>
+            <div
+              style={{ fontSize: 13, color: inkSoft, wordBreak: "break-word" }}
+            >
+              {e.regs
+                .map(
+                  (x) =>
+                    [x.players?.email, x.players?.phone]
+                      .filter(Boolean)
+                      .join(" · ") || "No contact details",
+                )
+                .join(" / ")}
+            </div>
+            <div style={{ fontSize: 12, color: inkMuted, marginTop: 2 }}>
+              Joined {fmtDate(r.registered_at)}
+              {held
+                ? " · invite goes out when they pay"
+                : isDoubles && e.regs.length === 1 && r.partner_status === "seeking"
+                  ? " · needs a partner"
+                  : ""}
+            </div>
+          </div>
+        </div>
+        <div
+          style={{
+            display: "flex",
+            gap: 8,
+            alignItems: "center",
+            flexWrap: "wrap",
+            marginTop: 10,
+          }}
+        >
+          <span
+            style={{
+              ...pill,
+              background: isOffered ? warnBg : cream,
+              color: isOffered ? warnFg : inkSoft,
+            }}
+          >
+            {isOffered ? "Spot offered · unpaid" : "Waiting"}
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            style={{
+              ...ctaSecondaryStyle,
+              padding: "7px 12px",
+              fontSize: 13,
+              opacity: busy ? 0.6 : 1,
+            }}
+            onClick={() => offer(e)}
+          >
+            {busy ? "Working…" : isOffered ? "Resend offer" : "Offer spot"}
+          </button>
+          {e.regs.map((x) => (
+            <button
+              key={x.id}
+              type="button"
+              disabled={busy}
+              style={inlineActionStyle}
+              onClick={() => setEditing(toEditable(x))}
+            >
+              {e.regs.length > 1 ? `Edit ${x.players?.first_name ?? "player"}` : "Edit"}
+            </button>
+          ))}
+          {isOffered ? (
+            <button
+              type="button"
+              disabled={busy}
+              style={{ ...ghostButtonStyle, minHeight: 44 }}
+              onClick={() => setTakingBack(e)}
+            >
+              Take back offer
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={busy}
+              style={{ ...ghostButtonStyle, minHeight: 44 }}
+              onClick={() => setRemoving(e)}
+            >
+              Remove
+            </button>
+          )}
+          {reorderable && (
+            <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
+              {[
+                {
+                  label: `Move ${entryName(e)} to the top`,
+                  icon: <ArrowUpToLine size={18} aria-hidden />,
+                  show: idx > 0,
+                  to: 0,
+                },
+                {
+                  label: `Move ${entryName(e)} up`,
+                  icon: <ChevronUp size={18} aria-hidden />,
+                  show: idx > 0,
+                  to: idx - 1,
+                },
+                {
+                  label: `Move ${entryName(e)} down`,
+                  icon: <ChevronDown size={18} aria-hidden />,
+                  show: idx < line.length - 1,
+                  to: idx + 1,
+                },
+              ].map((b) =>
+                b.show ? (
+                  <button
+                    key={b.label}
+                    type="button"
+                    aria-label={b.label}
+                    title={b.label}
+                    disabled={busy}
+                    style={{ ...iconBtn, opacity: busy ? 0.5 : 1 }}
+                    onClick={() => moveTo(e, b.to)}
+                  >
+                    {b.icon}
+                  </button>
+                ) : (
+                  // Same-width empty slot keeps the buttons aligned across rows.
+                  <span key={b.label} style={{ width: 44, height: 44 }} />
+                ),
+              )}
+            </div>
+          )}
+        </div>
+      </li>
+    );
+  };
+
+  const visibleOffered = offered.filter(matches);
+  const visibleLine = line
+    .map((e, i) => [e, i] as const)
+    .filter(([e]) => matches(e));
 
   return (
     <section
@@ -385,14 +660,10 @@ function EventQueue({
         <div style={{ minWidth: 0 }}>
           <div style={{ fontWeight: 700, fontSize: 16 }}>{event.name}</div>
           <div
-            style={{
-              fontSize: 13,
-              color: isFull ? "#b45309" : inkSoft,
-              marginTop: 2,
-            }}
+            style={{ fontSize: 13, color: full ? warnFg : inkSoft, marginTop: 2 }}
           >
             {capLabel}
-            {isFull ? " · full" : ""} · {queue.length} waiting
+            {full ? " · full" : ""} · {waitingCount} waiting
           </div>
         </div>
         <button
@@ -404,14 +675,41 @@ function EventQueue({
         </button>
       </header>
 
+      {showOpenSpot && head && (
+        <div
+          style={{
+            ...statusPanelStyle("info"),
+            margin: 12,
+            display: "flex",
+            gap: 10,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+          role="status"
+        >
+          <span style={{ flex: "1 1 200px" }}>
+            A spot is open — offer it to <strong>{entryName(head)}</strong>,
+            first in line.
+          </span>
+          <button
+            type="button"
+            disabled={busyKey === head.key}
+            style={
+              busyKey === head.key ? ctaPrimaryDisabledStyle : ctaPrimaryStyle
+            }
+            onClick={() => offer(head)}
+          >
+            Offer spot
+          </button>
+        </div>
+      )}
+
       {adding && (
         <AddToWaitlist
           event={event}
           orgId={orgId}
           existingPlayerIds={regs.map((r) => r.player_id)}
-          nextPosition={
-            Math.max(0, ...queue.map((r) => r.waitlist_position ?? 0)) + 1
-          }
+          nextPosition={line.length + 1}
           onDone={(msg) => {
             setAdding(false);
             onChanged(msg);
@@ -425,115 +723,16 @@ function EventQueue({
         </div>
       )}
 
-      {visible.length === 0 ? (
+      {visibleOffered.length + visibleLine.length === 0 ? (
         <div style={{ padding: "16px", fontSize: 13, color: inkMuted }}>
-          {queue.length === 0
+          {waitingCount === 0
             ? "No one waiting."
             : "No one on this waitlist matches your search."}
         </div>
       ) : (
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-          {visible.map((r) => {
-            const offered = r.status === "waitlisted_pending_payment";
-            const busy = busyId === r.id;
-            return (
-              <li
-                key={r.id}
-                style={{
-                  padding: "12px 16px",
-                  borderTop: `1px solid ${ruleSoft}`,
-                }}
-              >
-                <div
-                  style={{ display: "flex", gap: 12, alignItems: "flex-start" }}
-                >
-                  <div
-                    style={{
-                      width: 28,
-                      flexShrink: 0,
-                      fontFamily: "monospace",
-                      fontSize: 13,
-                      color: inkMuted,
-                      paddingTop: 2,
-                    }}
-                  >
-                    {offered ? "★" : `#${r.waitlist_position ?? "–"}`}
-                  </div>
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontWeight: 600, fontSize: 15 }}>
-                      {playerName(r)}
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 13,
-                        color: inkSoft,
-                        wordBreak: "break-word",
-                      }}
-                    >
-                      {[r.players?.email, r.players?.phone]
-                        .filter(Boolean)
-                        .join(" · ") || "No contact details"}
-                    </div>
-                    <div
-                      style={{ fontSize: 12, color: inkMuted, marginTop: 2 }}
-                    >
-                      Joined {fmtDate(r.registered_at)}
-                      {heldInvites.has(`${r.event_id}|${r.player_id}`)
-                        ? " · invite goes out when they pay"
-                        : isDoubles && r.partner_status === "seeking"
-                          ? " · needs a partner"
-                          : ""}
-                    </div>
-                  </div>
-                </div>
-                <div
-                  style={{
-                    display: "flex",
-                    gap: 8,
-                    alignItems: "center",
-                    flexWrap: "wrap",
-                    marginTop: 10,
-                    paddingLeft: 40,
-                  }}
-                >
-                  <span
-                    style={{
-                      ...pill,
-                      background: offered ? "#fef3c7" : cream,
-                      color: offered ? "#92400e" : inkSoft,
-                    }}
-                  >
-                    {offered ? "Spot offered · unpaid" : "Waiting"}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    style={{
-                      ...ctaSecondaryStyle,
-                      padding: "7px 12px",
-                      fontSize: 13,
-                      opacity: busy ? 0.6 : 1,
-                    }}
-                    onClick={() => offer(r)}
-                  >
-                    {busy
-                      ? "Working…"
-                      : offered
-                        ? "Resend offer"
-                        : "Offer spot"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    style={{ ...ghostButtonStyle, fontSize: 13 }}
-                    onClick={() => setRemoving(r)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              </li>
-            );
-          })}
+          {visibleOffered.map((e) => renderEntry(e, null))}
+          {visibleLine.map(([e, i]) => renderEntry(e, i))}
         </ul>
       )}
 
@@ -543,14 +742,39 @@ function EventQueue({
           destructive
           body={
             <>
-              Remove <strong>{playerName(removing)}</strong> from the{" "}
+              Remove <strong>{entryName(removing)}</strong> from the{" "}
               {event.name} waitlist? They'll need to join again to get back in
-              line.
+              line. Nobody is emailed.
             </>
           }
           confirmLabel="Remove"
           onCancel={() => setRemoving(null)}
           onConfirm={() => remove(removing)}
+        />
+      )}
+
+      {takingBack && (
+        <ConfirmModal
+          title="Take back this offer?"
+          destructive
+          body={
+            <>
+              <strong>{entryName(takingBack)}</strong> goes back to #1 on the{" "}
+              {event.name} waitlist and their payment link stops working.
+              Nobody is emailed — let them know yourself.
+            </>
+          }
+          confirmLabel="Take back offer"
+          onCancel={() => setTakingBack(null)}
+          onConfirm={() => takeBack(takingBack)}
+        />
+      )}
+
+      {editing && (
+        <RegistrationEditorModal
+          reg={editing}
+          onClose={() => setEditing(null)}
+          onChanged={() => onChanged(`Saved changes for ${editing.playerName}.`)}
         />
       )}
     </section>
@@ -613,20 +837,21 @@ function AddToWaitlist({
         );
         return;
       }
+      const position = await nextWaitlistPosition(event.id);
       const { error } = await supabase.from("event_registrations").insert({
         event_id: event.id,
         player_id: playerId,
         event_fee_cents: 0,
         status: "waitlisted",
         partner_status: event.format === "doubles" ? "seeking" : "solo",
-        waitlist_position: nextPosition,
+        waitlist_position: position,
       });
       if (error) {
         setErr(error.message);
         return;
       }
       onDone(
-        `${label} added to the ${event.name} waitlist at #${nextPosition}.`,
+        `${label} added to the ${event.name} waitlist at #${position}.`,
       );
     } catch (e) {
       setErr(
@@ -697,6 +922,10 @@ function AddToWaitlist({
 
 // ── Helpers ─────────────────────────────────────────────────────────
 
+function entryName(e: Entry): string {
+  return e.regs.map(playerName).join(" & ");
+}
+
 function playerName(r: Reg): string {
   const n =
     `${r.players?.first_name ?? ""} ${r.players?.last_name ?? ""}`.trim();
@@ -709,6 +938,20 @@ function fmtDate(iso: string): string {
     day: "numeric",
   });
 }
+
+const iconBtn = {
+  width: 44,
+  height: 44,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  background: "#fff",
+  border: `1px solid ${rule}`,
+  borderRadius: 8,
+  color: ink,
+  cursor: "pointer",
+  padding: 0,
+} as const;
 
 const pill = {
   display: "inline-block",

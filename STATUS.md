@@ -4527,3 +4527,7 @@ Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/publi
 - Needs a build: cap round-robin rounds (e.g. events.rr_rounds_cap) + existing pairwise playoff (playoff_rounds=1, top 8): 8 teams = 5 rounds + placement round (1v2 gold, 3v4 bronze, 5v6, 7v8) = 95 min, 6 games each; 9 teams = first 6 circle rounds (one bye each, 5–6 games) + gold/bronze at 15 min = 105 min. 9-team ranking must use win % / per-game point diff.
 - Applying the no-playoff change on PROD was refused by the session's safety check; not applied. Cap not raised (would pull in the waitlisted team → payment request to a family).
 - Checked against origin/main (local checkout was 239 behind): estimator and RR generator unchanged, no round-cap exists. Next: Ron's card (placement-round build vs everyone-plays-everyone capped at 8).
+
+## 2026-12-20 — Loon Race Team kids bracket: games to 7 removes the need for a build
+- Ron asked: games to 7 win by 2, 10 min each. Estimator: full RR (1 pool) + pairwise placement round (playoff_rounds=1, teams_advancing_to_playoff=8; 1v2 gold, 3v4 bronze via computeMedals positions 0/1) = 80 min at 7 or 8 teams, 100 min at 9 (one bye per round, each team sits once). Window 105. Runs today, no round-cap build needed.
+- Settings to apply on yes: points_to_win 7, win_by 2, pool_minutes_per_game 10, playoff_rounds 1, teams_advancing_to_playoff 8 (6 if 7 teams), medal_points_to_win 7, medal_minutes_per_game 10. Not applied — waiting on Ron's card. Cap raise separate (waitlist → payment request).

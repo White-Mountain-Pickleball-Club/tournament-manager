@@ -12,12 +12,21 @@ const untyped = supabase as unknown as SupabaseClient;
 const CAMPAIGN_KEY = "tm:campaign";
 const TOURNAMENT_KEY = "tm:campaign-tournament";
 
+// A link opened by staff (the Marketing dashboard's recap link) carries
+// `?staff=1`. Such a visit must not count as a view and must not put the
+// staff member into the credit -> signup flow, so every capture/record path
+// checks this first.
+export function isStaffView(search: string): boolean {
+  return new URLSearchParams(search).get("staff") === "1";
+}
+
 // Reads `?c=<campaign>` off the current URL and persists it for the rest
 // of the browser session, so it survives the redirect through login /
 // magic-link / OAuth and is still there when the player signs up. Call on
 // every route change (see components/CampaignCapture.tsx) — a page with no
 // `?c=` leaves a previously-captured campaign untouched.
 export function captureCampaignParam(search: string): void {
+  if (isStaffView(search)) return;
   const campaign = new URLSearchParams(search).get("c");
   if (!campaign) return;
   captureCampaign(campaign);

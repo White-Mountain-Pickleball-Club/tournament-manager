@@ -4564,3 +4564,6 @@ Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/publi
 - Shared `PlayerNameLink` / `TeamNameLinks` (components/admin); manage page back link returns to the originating screen ("Back to Teams"). Wired: Event console Teams, Attendees by event, pending partner invites, Check-in, Waitlist, Pairing board (banner + paired list), Court managers (both), Change requests, Withdrawal requests, Org contacts, Site attendees/unregistered.
 - Left plain on purpose: pool sheets + scorecards (print sheets), email history (email addresses only), pairing-board tiles (buttons — a link inside would break select), tournament staff contacts (not players). Schedule/standings/bracket labels are team strings with no player ids.
 - Not verified in a browser (no sign-in); typecheck + build pass, no new lint errors.
+
+## 2026-12-20 — #1331 recap ?staff=1 + campaigns.recap_url (Builder)
+Split: [DB] PR #1338 (recap_url column + both campaign reports return it; schema only, no backfill — CoS sets the Leaf Peeper value once live) and [UX] PR (?staff=1 skips recap_view + campaign capture; design critic PASS). Next: merge DB, CoS sets leaf-peeper-2026 recap_url, dashboard #1571 reads it.

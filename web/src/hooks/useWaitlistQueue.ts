@@ -27,10 +27,13 @@ export type WaitlistQueue = ReturnType<typeof useWaitlistQueue>;
 export function useWaitlistQueue({
   event,
   regs,
+  onStart,
   onChanged,
 }: {
   event: WaitlistEvent;
   regs: WaitlistReg[];
+  // An action began: the last one's result no longer applies.
+  onStart?: () => void;
   onChanged: (msg: string, at: ActionPlace) => void;
 }) {
   const { offered, line } = splitQueue(regs);
@@ -47,6 +50,7 @@ export function useWaitlistQueue({
   const run = async (key: string, at: ActionPlace, fn: () => Promise<string | null>) => {
     setBusyKey(key);
     setError(null);
+    onStart?.();
     try {
       const msg = await fn();
       if (msg) onChanged(msg, at);
@@ -126,6 +130,7 @@ export function useWaitlistQueue({
     line,
     busyKey,
     error,
+    clearError: () => setError(null),
     removing,
     setRemoving,
     takingBack,

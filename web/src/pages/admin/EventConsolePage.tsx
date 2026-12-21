@@ -2335,14 +2335,25 @@ function BracketTeamsTab({
     setNotice({ at, text });
     void onChange();
   };
-  const queue = useWaitlistQueue({ event, regs: data?.regs ?? NO_REGS, onChanged });
+  const queue = useWaitlistQueue({
+    event,
+    regs: data?.regs ?? NO_REGS,
+    onStart: () => setNotice(null),
+    onChanged,
+  });
+  // One result at a time: a new one, or a change to the teams, retires the last.
+  const replaceResult = (next: { at: ActionPlace; text: string } | null) => {
+    queue.clearError();
+    setNotice(next);
+  };
   const full = data?.full.get(event.id) ?? null;
   const head = nextToOffer(event, full, queue, true);
 
   // A result shown up here can be a long way from the row that was pressed.
   const topRef = useRef<HTMLDivElement | null>(null);
+  const topFailed = queue.error?.at === "teams";
   const topText =
-    queue.error?.at === "teams" ? queue.error.text : notice?.at === "teams" ? notice.text : null;
+    topFailed && queue.error ? queue.error.text : notice?.at === "teams" ? notice.text : null;
   useEffect(() => {
     if (topText) topRef.current?.focus();
   }, [topText]);
@@ -2380,11 +2391,11 @@ function BracketTeamsTab({
         teams={teams}
         hasMatches={hasMatches}
         onChange={async () => {
-          setNotice(null);
+          replaceResult(null);
           await onChange();
         }}
         offerShowing={!!head}
-        onWaitlisted={(text) => setNotice({ at: "teams", text })}
+        onWaitlisted={(text) => replaceResult({ at: "teams", text })}
         onRemoved={() => {
           teamRemoved.current = true;
         }}
@@ -2404,8 +2415,8 @@ function BracketTeamsTab({
             </a>
             {topText && (
               <div
-                role={queue.error ? "alert" : "status"}
-                style={{ ...statusPanelStyle(queue.error ? "danger" : "success"), marginBottom: 12 }}
+                role={topFailed ? "alert" : "status"}
+                style={{ ...statusPanelStyle(topFailed ? "danger" : "success"), marginBottom: 12 }}
               >
                 {topText}
               </div>
@@ -2449,8 +2460,11 @@ function BracketTeamsTab({
             full={full}
             tournamentName={tournamentName}
             orgId={orgId}
-            notice={notice?.at === "queue" && !queue.error ? notice.text : null}
-            onAdded={onChanged}
+            notice={notice?.at === "queue" ? notice.text : null}
+            onAdded={(msg) => {
+              queue.clearError();
+              onChanged(msg);
+            }}
           />
         )}
       </div>

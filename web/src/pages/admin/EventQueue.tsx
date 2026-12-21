@@ -67,7 +67,11 @@ export function EventQueue({
   ...props
 }: EventQueueProps & { filter: string; onChanged: (msg: string) => void }) {
   const queue = useWaitlistQueue({ event: props.event, regs: props.regs, onChanged });
-  return <QueueView {...props} queue={queue} filter={filter} onAdded={onChanged} />;
+  const onAdded = (msg: string) => {
+    queue.clearError();
+    onChanged(msg);
+  };
+  return <QueueView {...props} queue={queue} filter={filter} onAdded={onAdded} />;
 }
 
 export function QueueView({

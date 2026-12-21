@@ -14,7 +14,10 @@
 //     on, and that person must be one end of the link.
 // Both write an audit_log row naming who did it.
 //
-// POST { action: "link",   parentId, childId, orgSlug?, childDob? }
+// POST { action: "link",   parentId, childId, orgSlug?, childDob?, dryRun? }
+//        dryRun runs every check and writes nothing, so the page can explain a
+//        refusal as soon as somebody is picked. needsDob: the only thing
+//        missing is the child's date of birth.
 // POST { action: "unlink", linkId, playerId, orgSlug? }
 // Returns { ok: true, linkId } or { error: string }.
 
@@ -35,6 +38,7 @@ type Body = {
   parentId?: string;
   childId?: string;
   childDob?: string;
+  dryRun?: boolean;
   linkId?: string;
   playerId?: string;
   orgSlug?: string;
@@ -125,16 +129,6 @@ Deno.serve(async (req: Request) => {
 
   const childAccess = await resolvePlayerAccess(admin, user.id, childId, orgSlug);
   const parentAccess = await resolvePlayerAccess(admin, user.id, parentId, orgSlug);
-  if (!childAccess || !parentAccess) {
-    return json(
-      {
-        error:
-          "Both people have to be in your organization first. Add them to your contacts, then link them.",
-      },
-      403,
-    );
-  }
-
   const { data: people, error: peopleErr } = await admin
     .from("players")
     .select("id, first_name, dob, auth_user_id")
@@ -145,6 +139,13 @@ Deno.serve(async (req: Request) => {
   const parent = byId.get(parentId);
   const childRow = byId.get(childId);
   if (!parent || !childRow) return json({ error: "Player not found." }, 404);
+  if (!childAccess || !parentAccess) {
+    const outsider = (childAccess ? parent : childRow).first_name?.trim() || "This player";
+    return json(
+      { error: `${outsider} isn't in your organization yet. Add them from Contacts first.` },
+      403,
+    );
+  }
 
   // A date on file always wins; childDob only fills a blank.
   const child: LinkPerson = {
@@ -153,7 +154,20 @@ Deno.serve(async (req: Request) => {
   };
   const today = new Date().toISOString().slice(0, 10);
   const refusal = guardianLinkError(parent, child, today);
-  if (refusal) return json({ error: refusal }, 400);
+  if (refusal) {
+    return json({ error: refusal, needsDob: !child.dob && !child.auth_user_id }, 400);
+  }
+
+  const { data: existing, error: existingErr } = await admin
+    .from("player_guardians")
+    .select("id")
+    .eq("guardian_player_id", parentId)
+    .eq("dependent_player_id", childId)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (existingErr) return json({ error: `Couldn't check the link: ${existingErr.message}` }, 500);
+  if (existing) return json({ error: "These two are already linked." }, 409);
+  if (body.dryRun) return json({ ok: true });
 
   const { data: link, error: linkErr } = await admin
     .from("player_guardians")

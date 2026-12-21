@@ -46,12 +46,12 @@ export function guardianLinkError(
   const parentName = parent.first_name?.trim() || "This player";
   if (parent.id === child.id) return "Someone can't be their own parent. Pick a different person.";
   if (child.auth_user_id) {
-    return `${childName} has their own login, so a parent can't act for them. They manage their own registrations.`;
+    return `${childName} has their own login, so they can't be linked as a child.`;
   }
   if (!child.dob) return `Enter ${childName}'s date of birth first. Only a player under 18 can be linked to a parent.`;
   if (!isValidDob(child.dob, today)) return "That date of birth isn't a real date. Check it and try again.";
   if (ageOn(child.dob, today) >= ADULT_AGE) {
-    return `${childName} is 18 or older, so they can't be linked to a parent.`;
+    return `${childName} is 18 or older, so they can't be linked as a child.`;
   }
   if (parent.dob && ageOn(parent.dob, today) < ADULT_AGE) {
     return `${parentName} is under 18, so they can't be linked as a parent.`;

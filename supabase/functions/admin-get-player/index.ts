@@ -221,55 +221,9 @@ Deno.serve(async (req: Request) => {
       : historyAll;
 
   // ── Family (parent ↔ child links, #1327) ────────────────────────
-  // canOpen: an organizer can only open people in their own organization, so
-  // a relative outside it is named but not linked.
-  const { data: links, error: linksErr } = await admin
-    .from("player_guardians")
-    .select("id, guardian_player_id, dependent_player_id")
-    .or(`guardian_player_id.eq.${player.id},dependent_player_id.eq.${player.id}`)
-    .is("deleted_at", null);
-  if (linksErr) {
-    return jsonResp({ error: `Failed to load family: ${linksErr.message}` }, 500);
-  }
-  type LinkRow = { id: string; guardian_player_id: string; dependent_player_id: string };
-  const linkRows = (links ?? []) as LinkRow[];
-  const relativeId = (l: LinkRow) =>
-    l.guardian_player_id === player.id ? l.dependent_player_id : l.guardian_player_id;
-  const { data: relatives, error: relErr } = linkRows.length
-    ? await admin
-        .from("players")
-        .select("id, first_name, last_name, auth_user_id")
-        .in("id", linkRows.map(relativeId))
-        .is("deleted_at", null)
-    : { data: [], error: null };
-  if (relErr) {
-    return jsonResp({ error: `Failed to load family: ${relErr.message}` }, 500);
-  }
-  type Relative = {
-    id: string;
-    first_name: string;
-    last_name: string;
-    auth_user_id: string | null;
-  };
-  const relativeById = new Map(((relatives ?? []) as Relative[]).map((r) => [r.id, r]));
-  const family = (
-    await Promise.all(
-      linkRows.map(async (l) => {
-        const r = relativeById.get(relativeId(l));
-        if (!r) return null;
-        return {
-          linkId: l.id,
-          role: l.guardian_player_id === player.id ? "child" : "parent",
-          playerId: r.id,
-          name: `${r.first_name} ${r.last_name}`.trim(),
-          hasLogin: !!r.auth_user_id,
-          canOpen:
-            access.scope === "platform" ||
-            !!(await resolvePlayerAccess(admin, callerUser.id, r.id, orgSlug)),
-        };
-      }),
-    )
-  ).filter((f) => f !== null);
+  const family = await loadFamily(admin, player.id, async (relativeId) =>
+    access.scope === "platform" ||
+    !!(await resolvePlayerAccess(admin, callerUser.id, relativeId, orgSlug)));
 
   // Public review URL for the avatar (the bucket is public-read). Admins
   // need to SEE the image to decide whether to hide it — so we return it
@@ -289,4 +243,58 @@ function jsonResp(body: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
+}
+
+// Everyone linked to this player as a parent or child. Null when it couldn't
+// be read: the page says so instead of showing "none linked", and the rest of
+// the page still loads. canOpen: an organizer can only open people in their
+// own organization, so a relative outside it is named but not linked.
+async function loadFamily(
+  // deno-lint-ignore no-explicit-any
+  admin: any,
+  playerId: string,
+  canOpen: (relativeId: string) => Promise<boolean>,
+) {
+  type LinkRow = { id: string; guardian_player_id: string; dependent_player_id: string };
+  type Relative = { id: string; first_name: string; last_name: string; dob: string | null };
+
+  const { data: links, error: linksErr } = await admin
+    .from("player_guardians")
+    .select("id, guardian_player_id, dependent_player_id")
+    .or(`guardian_player_id.eq.${playerId},dependent_player_id.eq.${playerId}`)
+    .is("deleted_at", null);
+  if (linksErr) {
+    console.error("admin-get-player: family", linksErr.message);
+    return null;
+  }
+  const rows = (links ?? []) as LinkRow[];
+  if (rows.length === 0) return [];
+  const relativeId = (l: LinkRow) =>
+    l.guardian_player_id === playerId ? l.dependent_player_id : l.guardian_player_id;
+
+  const { data: relatives, error: relErr } = await admin
+    .from("players")
+    .select("id, first_name, last_name, dob")
+    .in("id", rows.map(relativeId))
+    .is("deleted_at", null);
+  if (relErr) {
+    console.error("admin-get-player: family", relErr.message);
+    return null;
+  }
+  const byId = new Map(((relatives ?? []) as Relative[]).map((r) => [r.id, r]));
+  const family = await Promise.all(
+    rows.map(async (l) => {
+      const r = byId.get(relativeId(l));
+      return r && {
+        linkId: l.id,
+        role: l.guardian_player_id === playerId ? "child" : "parent",
+        playerId: r.id,
+        firstName: r.first_name,
+        name: `${r.first_name} ${r.last_name}`.trim(),
+        dob: r.dob,
+        canOpen: await canOpen(r.id),
+      };
+    }),
+  );
+  return family.filter(Boolean);
 }

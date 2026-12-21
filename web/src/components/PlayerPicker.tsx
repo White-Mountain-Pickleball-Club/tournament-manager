@@ -3,6 +3,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import { supabase } from "../supabase";
 import { searchPlayers } from "../lib/playerSearch";
@@ -83,23 +84,31 @@ const noAccountTextStyle: CSSProperties = {
 // even when the existing player already has values — useful for
 // "edit team" flows where the organizer may want to correct stored
 // contact info.
+//
+// `existingOnly` is for linking two people who are already in the system: no
+// "Add new player", no contact fields, and `noMatches` says what to do next.
 export function PlayerPicker({
   label,
   selection,
   onChange,
   excludePlayerIds = [],
   alwaysShowContactFields = false,
+  existingOnly = false,
+  noMatches = "No matches.",
 }: {
   label: string;
   selection: PlayerSelection;
   onChange: (s: PlayerSelection) => void;
   excludePlayerIds?: string[];
   alwaysShowContactFields?: boolean;
+  existingOnly?: boolean;
+  noMatches?: ReactNode;
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Player[]>([]);
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   // Debounced typeahead. Each space-separated token must match SOME
@@ -118,6 +127,7 @@ export function PlayerPicker({
       const { players: data, error } = await searchPlayers(q, 8);
       if (cancelled) return;
       setSearching(false);
+      setSearchFailed(!!error);
       if (error) {
         setResults([]);
         return;
@@ -148,8 +158,8 @@ export function PlayerPicker({
   // ─── EXISTING / NEW modes: collapsed chip + contact fields ─────────
   if (selection.mode === "existing") {
     const p = selection.player;
-    const showEmail = alwaysShowContactFields || !p.email;
-    const showPhone = alwaysShowContactFields || !p.phone;
+    const showEmail = !existingOnly && (alwaysShowContactFields || !p.email);
+    const showPhone = !existingOnly && (alwaysShowContactFields || !p.phone);
     return (
       <div style={slotStyle}>
         <SlotLabel label={label} />
@@ -271,13 +281,15 @@ export function PlayerPicker({
 
   // ─── EMPTY mode: search input + dropdown ──────────────────────────
   const trimmed = query.trim();
-  const showCreate = trimmed.length >= 2;
+  const canSearch = trimmed.length >= 2;
+  const showCreate = canSearch && !existingOnly;
   return (
     <div style={slotStyle} ref={containerRef}>
       <SlotLabel label={label} />
       <div style={{ position: "relative" }}>
         <input
           type="text"
+          aria-label={`${label}: search by name, email, or phone`}
           placeholder="Search by name, email, or phone…"
           value={query}
           onChange={(e) => {
@@ -287,7 +299,7 @@ export function PlayerPicker({
           onFocus={() => setOpen(true)}
           style={miniInput}
         />
-        {open && (results.length > 0 || showCreate) && (
+        {open && (results.length > 0 || canSearch) && (
           <div style={dropdownStyle}>
             {searching && results.length === 0 && (
               <div style={dropdownEmptyStyle}>Searching…</div>
@@ -333,7 +345,9 @@ export function PlayerPicker({
               </button>
             ))}
             {!searching && results.length === 0 && trimmed.length >= 2 && (
-              <div style={dropdownEmptyStyle}>No matches.</div>
+              <div style={dropdownEmptyStyle} role="status">
+                {searchFailed ? "Search didn't work. Try again." : noMatches}
+              </div>
             )}
             {showCreate && (
               <button
@@ -472,8 +486,9 @@ const miniInput: CSSProperties = {
 };
 
 const clearBtn: CSSProperties = {
-  width: 22,
-  height: 22,
+  width: 44,
+  height: 44,
+  flexShrink: 0,
   padding: 0,
   background: "transparent",
   border: "1px solid #e2e2e2",
@@ -539,5 +554,5 @@ const dropdownCreateStyle: CSSProperties = {
 const dropdownEmptyStyle: CSSProperties = {
   padding: "8px 12px",
   fontSize: 12,
-  color: "#888",
+  color: inkSoft,
 };

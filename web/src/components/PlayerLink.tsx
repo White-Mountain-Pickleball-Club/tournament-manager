@@ -32,7 +32,7 @@ export function PlayerLink({
   if (!playerId) return <>{name}</>;
   return (
     <Link
-      to={playerManagePath(playerId, orgSlug, pathname + search)}
+      to={playerManagePath(playerId, orgSlug, pathname + search, newTab)}
       className={tap ? "player-link player-link-tap" : "player-link"}
       // Lets a draggable row still be dragged by the name.
       draggable={false}
@@ -68,7 +68,7 @@ export function TeamLinks({
     <>
       <span style={partnerStyle}>
         <PlayerLink playerId={team.captain.id} name={fullName(team.captain)} {...link} />
-        {team.partner && " /"}
+        {team.partner && "\u00a0/"}
       </span>
       {team.partner && (
         <>

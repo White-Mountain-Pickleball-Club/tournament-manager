@@ -41,4 +41,8 @@ describe("playerManagePath", () => {
     expect(params.get("org")).toBe("wmpc");
     expect(params.get("return")).toBe("/admin/wmpc/email?tab=history&x=1");
   });
+  it("marks a new tab only when there is somewhere to go back to", () => {
+    expect(playerManagePath("p1", "wmpc", "/admin/wmpc/email", true)).toContain("tab=new");
+    expect(playerManagePath("p1", "wmpc", undefined, true)).not.toContain("tab=new");
+  });
 });

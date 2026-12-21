@@ -113,6 +113,7 @@ import {
   bodyFontStack,
   headingFontStack,
 } from "../../lib/publicTheme";
+import { useReturnPlace } from "../../hooks/useReturnPlace";
 import { PlayerLink, TeamLinks } from "../../components/PlayerLink";
 
 type Event = Database["public"]["Tables"]["events"]["Row"];
@@ -215,6 +216,7 @@ export default function EventConsolePage() {
   // gate. Fetched in reload so accepting the recommendation clears the gate.
   const [courtCount, setCourtCount] = useState(0);
   const [loading, setLoading] = useState(true);
+  useReturnPlace(!loading);
   const [error, setError] = useState<string | null>(null);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -3091,7 +3093,7 @@ function PlayoffSection({
                                   fontWeight: advancing ? 700 : 400,
                                 }}
                               >
-                                <TeamLinks team={s.team} />
+                                <TeamLinks team={s.team} newTab />
                                 {advancing ? " ✓" : ""}
                               </td>
                               <td style={ppTd}>
@@ -3123,7 +3125,7 @@ function PlayoffSection({
                             key={s.team.captainRegId}
                             style={{ marginBottom: 3 }}
                           >
-                            <b><TeamLinks team={s.team} /></b> — {seedReason(s, i)}
+                            <b><TeamLinks team={s.team} newTab /></b> — {seedReason(s, i)}
                           </li>
                         ))}
                       </ol>
@@ -3139,11 +3141,11 @@ function PlayoffSection({
                                 {pairLabel(i)}:
                               </span>{" "}
                               <b>
-                                #{previewSeeds.indexOf(a) + 1} <TeamLinks team={a.team} />
+                                #{previewSeeds.indexOf(a) + 1} <TeamLinks team={a.team} newTab />
                               </b>{" "}
                               vs{" "}
                               <b>
-                                #{previewSeeds.indexOf(b) + 1} <TeamLinks team={b.team} />
+                                #{previewSeeds.indexOf(b) + 1} <TeamLinks team={b.team} newTab />
                               </b>
                             </li>
                           ))}
@@ -3200,7 +3202,7 @@ function PlayoffSection({
                 fontWeight: 500,
               }}
             >
-              🏆 Champion: <TeamLinks team={champion} />
+              🏆 Champion: <TeamLinks team={champion} newTab />
             </div>
           )}
         </div>
@@ -3477,7 +3479,7 @@ function MedalLine({
       {medals.map((m) => (
         <span key={m.place}>
           {m.place === "gold" ? "🥇" : m.place === "silver" ? "🥈" : "🥉"}{" "}
-          <TeamLinks team={teamByAnyRegId.get(m.team.captainRegId)} empty={m.team.label} />
+          <TeamLinks team={teamByAnyRegId.get(m.team.captainRegId)} empty={m.team.label} newTab />
         </span>
       ))}
     </div>

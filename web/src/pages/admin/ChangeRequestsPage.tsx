@@ -335,6 +335,8 @@ export default function ChangeRequestsPage() {
                         playerId={req.player ? req.player_id : null}
                         name={playerName}
                         tap
+                        // A reply being typed would be lost.
+                        newTab={expanded}
                       />
                     </div>
                     {req.player?.email && (

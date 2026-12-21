@@ -48,6 +48,7 @@ import {
   infoFg,
   breadcrumbLinkStyle,
 } from "../../lib/publicTheme";
+import { useReturnPlace } from "../../hooks/useReturnPlace";
 import { PlayerLink } from "../../components/PlayerLink";
 
 // Court count + venue details now live on the selected venue
@@ -103,6 +104,7 @@ export default function TournamentDetailPage() {
   const [waitlisted, setWaitlisted] = useState<number>(0);
   const [openChangeRequestCount, setOpenChangeRequestCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  useReturnPlace(!loading);
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [pendingDeleteEvent, setPendingDeleteEvent] = useState<EventSummary | null>(null);

@@ -11,11 +11,15 @@ export function playerManagePath(
   playerId: string,
   orgSlug: string | null | undefined,
   from?: string,
+  newTab = false,
 ): string {
   const params = new URLSearchParams();
   if (orgSlug) params.set("org", orgSlug);
   const back = safeAdminPath(from);
   if (back) params.set("return", back);
+  // Tells the page its origin is still open, unsaved work and all, in the tab
+  // it came from: "back" there means closing this one.
+  if (back && newTab) params.set("tab", "new");
   const qs = params.toString();
   return `/admin/players/${playerId}${qs ? `?${qs}` : ""}`;
 }

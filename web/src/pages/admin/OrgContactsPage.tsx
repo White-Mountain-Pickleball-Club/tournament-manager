@@ -59,6 +59,7 @@ import {
   inputStyle,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { PlayerLink } from "../../components/PlayerLink";
 import { playerManagePath } from "../../lib/playerReturn";
 
 type Panel = "none" | "import" | "add";
@@ -265,7 +266,12 @@ export default function OrgContactsPage() {
               <tbody>
                 {visible.map((c) => (
                   <tr key={c.playerId} style={{ borderTop: `1px solid ${ruleSoft}` }}>
-                    <td style={tdStyle}>{c.firstName} {c.lastName}</td>
+                    <td style={tdStyle}>
+                      <PlayerLink
+                        playerId={c.playerId}
+                        name={`${c.firstName} ${c.lastName}`.trim() || "Unnamed player"}
+                      />
+                    </td>
                     <td style={{ ...tdStyle, color: c.email ? ink : inkMuted }}>
                       {c.email ?? "—"}
                       {c.unsubscribed && (

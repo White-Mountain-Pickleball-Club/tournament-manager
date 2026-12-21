@@ -33,7 +33,9 @@ export function ConfirmModal({
   onCancel: () => void;
   onConfirm: () => void | Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
+  // Which button is working, so only that one says so.
+  const [working, setWorking] = useState<"confirm" | "alternate" | null>(null);
+  const busy = working !== null;
 
   // Esc cancels — common-enough keyboard expectation that builders
   // shouldn't have to wire it up at every call site.
@@ -45,12 +47,12 @@ export function ConfirmModal({
     return () => window.removeEventListener("keydown", handler);
   }, [busy, onCancel]);
 
-  const act = async (fn: () => void | Promise<void>) => {
-    setBusy(true);
+  const act = async (which: "confirm" | "alternate", fn: () => void | Promise<void>) => {
+    setWorking(which);
     try {
       await fn();
     } finally {
-      setBusy(false);
+      setWorking(null);
     }
   };
 
@@ -99,21 +101,21 @@ export function ConfirmModal({
           </button>
           {alternate && (
             <button
-              onClick={() => act(alternate.onClick)}
+              onClick={() => act("alternate", alternate.onClick)}
               disabled={busy}
               style={secondaryBtn(busy)}
             >
-              {alternate.label}
+              {working === "alternate" ? "Working…" : alternate.label}
             </button>
           )}
           <button
-            onClick={() => act(onConfirm)}
+            onClick={() => act("confirm", onConfirm)}
             disabled={busy}
             style={
               destructive ? destructiveBtn(busy) : primaryBtn(busy)
             }
           >
-            {busy ? "Working…" : confirmLabel}
+            {working === "confirm" ? "Working…" : confirmLabel}
           </button>
         </div>
       </div>
@@ -180,7 +182,7 @@ function secondaryBtn(busy: boolean): CSSProperties {
     minHeight: 44,
     background: "var(--surface)",
     color: "var(--text-muted)",
-    border: "1px solid var(--border)",
+    border: "1px solid var(--border-strong)",
     borderRadius: 6,
     fontSize: 13,
     cursor: busy ? "not-allowed" : "pointer",

@@ -481,9 +481,9 @@ export function QueueView({
           destructive={false}
           body={
             <>
-              Offering a spot to <strong>{entryName(overLimit.entry)}</strong> takes it
-              over its limit of {event.max_teams} {isDoubles ? "teams" : "players"}.
-              The limit itself stays the same.
+              The limit is {event.max_teams} {isDoubles ? "teams" : "players"}. Offer{" "}
+              <strong>{entryName(overLimit.entry)}</strong> a spot anyway? The limit itself
+              stays the same.
             </>
           }
           confirmLabel="Offer anyway"

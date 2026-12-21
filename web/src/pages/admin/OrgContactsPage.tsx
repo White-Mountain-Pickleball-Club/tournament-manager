@@ -765,7 +765,7 @@ function RegisterForEventModal({
         destructive={false}
         body={
           <>
-            Registering {contact.firstName} takes {fullEvents.join(", ")} over the limit. To
+            Registering {contact.firstName} takes {new Intl.ListFormat("en").format(fullEvents)} over the limit. To
             put them in line instead, use the event's waitlist.
           </>
         }

@@ -1194,6 +1194,7 @@ function TeamsSection({
   offeredRow,
   onTakeBack,
   onRemoved,
+  onWaitlisted,
 }: {
   event: Event;
   teams: Team[];
@@ -1206,6 +1207,9 @@ function TeamsSection({
   offeredRow?: (team: Team) => { pill: ReactNode; entry: WaitlistEntry | null } | null;
   onTakeBack?: (entry: WaitlistEntry) => void;
   onRemoved?: () => void;
+  // Says a team went to the waitlist, in the tab's own place for results, where
+  // the next action replaces it. Without it the message shows under the form.
+  onWaitlisted?: (msg: string) => void;
 }) {
   const isDoubles = event.format === "doubles";
   const [selectionA, setSelectionA] = useState<PlayerSelection>(emptySelection);
@@ -1368,12 +1372,13 @@ function TeamsSection({
     setSelectionA(emptySelection);
     setSelectionB(emptySelection);
     setBusy(false);
-    setAddedToWaitlist(
-      to === "waitlist"
-        ? `${[playerA, playerB].flatMap((p) => (p ? [`${p.first_name} ${p.last_name ?? ""}`.trim()] : [])).join(" & ")} added to the waitlist. Nobody was emailed.`
-        : null,
-    );
     await onChange();
+    if (to === "waitlist") {
+      const names = [playerA, playerB]
+        .flatMap((p) => (p ? [`${p.first_name} ${p.last_name ?? ""}`.trim()] : []))
+        .join(" & ");
+      (onWaitlisted ?? setAddedToWaitlist)(`${names} added to the waitlist. Nobody was emailed.`);
+    }
   };
 
   // Two-step delete: clicking Remove opens a confirm modal, the
@@ -1393,6 +1398,7 @@ function TeamsSection({
     if (!pendingDelete) return;
     setDeleting(true);
     setError(null);
+    setAddedToWaitlist(null);
     const ids = [pendingDelete.captainRegId];
     if (pendingDelete.partnerRegId) ids.push(pendingDelete.partnerRegId);
 
@@ -2378,6 +2384,7 @@ function BracketTeamsTab({
           await onChange();
         }}
         offerShowing={!!head}
+        onWaitlisted={(text) => setNotice({ at: "teams", text })}
         onRemoved={() => {
           teamRemoved.current = true;
         }}

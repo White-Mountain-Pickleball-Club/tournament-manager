@@ -41,8 +41,7 @@ export default function TournamentWaitlistPage() {
   const [regs, setRegs] = useState<WaitlistReg[]>([]);
   // "eventId|playerId" for registrants with a pending (held) partner invite.
   const [heldInvites, setHeldInvites] = useState<Set<string>>(new Set());
-  // Event ids that is_event_full() says are full — the same answer players get.
-  const [fullEvents, setFullEvents] = useState<Set<string>>(new Set());
+  const [full, setFull] = useState<Map<string, boolean | null>>(new Map());
   const [loading, setLoading] = useState(true);
   useReturnPlace(!loading);
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +94,7 @@ export default function TournamentWaitlistPage() {
         return;
       }
       if (cancelled) return;
-      setFullEvents(waitlists.fullEvents);
+      setFull(waitlists.full);
       setHeldInvites(waitlists.heldInvites);
       setTournament(t);
       setEvents(evRes.data);
@@ -205,7 +204,7 @@ export default function TournamentWaitlistPage() {
           event={ev}
           regs={regsByEvent.get(ev.id) ?? []}
           heldInvites={heldInvites}
-          full={fullEvents.has(ev.id)}
+          full={full.get(ev.id) ?? null}
           tournamentName={tournament.name}
           orgId={org.id}
           filter={q}

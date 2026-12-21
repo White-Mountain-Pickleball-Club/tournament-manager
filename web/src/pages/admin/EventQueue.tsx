@@ -13,23 +13,22 @@ import {
   type EditableRegistration,
 } from "../../components/RegistrationEditorModal";
 import { createOrgContact } from "../../lib/orgContacts";
+import { nextWaitlistPosition } from "../../lib/registrations";
 import {
-  withdrawRegistration,
-  renumberWaitlist,
-  takeBackWaitlistOffer,
-  nextWaitlistPosition,
-} from "../../lib/registrations";
+  useWaitlistQueue,
+  type ActionPlace,
+  type WaitlistQueue,
+} from "../../hooks/useWaitlistQueue";
 import {
   ACTIVE,
-  WAITING,
-  buildEntries,
   entryName,
+  nextToOffer,
   playerName,
   type WaitlistEntry,
   type WaitlistEvent,
   type WaitlistReg,
 } from "../../lib/waitlist";
-import { fieldLabel, readFnError } from "./contactsUi";
+import { fieldLabel } from "./contactsUi";
 import {
   ink,
   inkSoft,
@@ -52,25 +51,62 @@ import {
 // offer an open spot, take an unpaid offer back, reorder, edit, remove. Shown
 // per event on the Waitlist page and under the teams on a bracket's Teams tab.
 
+type EventQueueProps = {
+  event: WaitlistEvent;
+  regs: WaitlistReg[];
+  heldInvites: Set<string>;
+  full: boolean | null;
+  tournamentName: string;
+  orgId: string;
+};
+
+// The queue as a card of its own, for a page that lists several events.
 export function EventQueue({
+  onChanged,
+  filter,
+  ...props
+}: EventQueueProps & { filter: string; onChanged: (msg: string) => void }) {
+  const queue = useWaitlistQueue({ event: props.event, regs: props.regs, onChanged });
+  return <QueueView {...props} queue={queue} filter={filter} onAdded={onChanged} />;
+}
+
+export function QueueView({
+  queue,
   event,
   regs,
   heldInvites,
   full,
   tournamentName,
   orgId,
-  filter,
-  onChanged,
-}: {
-  event: WaitlistEvent;
-  regs: WaitlistReg[];
-  heldInvites: Set<string>;
-  full: boolean;
-  tournamentName: string;
-  orgId: string;
-  filter: string;
-  onChanged: (msg: string) => void;
+  filter = "",
+  notice,
+  variant = "page",
+  onAdded,
+}: EventQueueProps & {
+  queue: WaitlistQueue;
+  filter?: string;
+  // What the last action here did, on a screen with no other place to say it.
+  notice?: string | null;
+  // "bracket": inside one event's own screen, which already names the event
+  // and announces an open spot above its teams.
+  variant?: "page" | "bracket";
+  onAdded: (msg: string) => void;
 }) {
+  const {
+    offered,
+    line,
+    busyKey,
+    removing,
+    setRemoving,
+    takingBack,
+    setTakingBack,
+    offer,
+    moveTo,
+    takeBack,
+    remove,
+  } = queue;
+  const rowError = queue.error?.at === "queue" ? queue.error.text : null;
+  const inBracket = variant === "bracket";
   const isDoubles = event.format === "doubles";
   const active = regs.filter((r) => ACTIVE.includes(r.status));
   const activeTeams = isDoubles ? Math.ceil(active.length / 2) : active.length;
@@ -79,18 +115,6 @@ export function EventQueue({
       ? `${activeTeams} of ${event.max_teams} ${isDoubles ? "teams" : "players"}`
       : `${activeTeams} ${isDoubles ? "teams" : "players"} · no cap`;
 
-  const sorted = regs
-    .filter((r) => WAITING.includes(r.status))
-    .sort((a, b) => {
-      const ap = a.waitlist_position ?? Number.MAX_SAFE_INTEGER;
-      const bp = b.waitlist_position ?? Number.MAX_SAFE_INTEGER;
-      return ap - bp || a.registered_at.localeCompare(b.registered_at);
-    });
-  // Offered spots sit above the line (they're out of it until paid or taken back).
-  const offered = buildEntries(
-    sorted.filter((r) => r.status === "waitlisted_pending_payment"),
-  );
-  const line = buildEntries(sorted.filter((r) => r.status === "waitlisted"));
   const waitingCount = offered.length + line.length;
 
   const matches = (e: WaitlistEntry) =>
@@ -103,80 +127,7 @@ export function EventQueue({
     });
 
   const [adding, setAdding] = useState(false);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<WaitlistEntry | null>(null);
-  const [takingBack, setTakingBack] = useState<WaitlistEntry | null>(null);
   const [editing, setEditing] = useState<EditableRegistration | null>(null);
-  const [rowError, setRowError] = useState<string | null>(null);
-
-  const run = async (key: string, fn: () => Promise<string | void>) => {
-    setBusyKey(key);
-    setRowError(null);
-    try {
-      const msg = await fn();
-      if (msg) onChanged(msg);
-    } catch (e) {
-      setRowError((e as { message?: string })?.message ?? "Something went wrong.");
-    } finally {
-      setBusyKey(null);
-    }
-  };
-
-  const offer = (e: WaitlistEntry) =>
-    run(e.key, async () => {
-      const { data, error } = await supabase.functions.invoke(
-        "offer-waitlist-spot",
-        { body: { registrationId: e.lead.id } },
-      );
-      if (error) throw new Error(await readFnError(error));
-      const d = data as { emailed?: boolean; email?: string; detail?: string };
-      const name = entryName(e);
-      return d?.emailed
-        ? `Spot offered to ${name} — emailed ${d.email}.`
-        : `Spot reserved for ${name}, but no email went out (${d?.detail ?? "unknown reason"}). Reach them another way.`;
-    });
-
-  // Move one entry to a new index in the line, then renumber 1..n.
-  const moveTo = (e: WaitlistEntry, to: number) =>
-    run(e.key, async () => {
-      const next = line.filter((x) => x.key !== e.key);
-      next.splice(Math.max(0, Math.min(to, next.length)), 0, e);
-      await renumberWaitlist(
-        next.map((x) => ({
-          regIds: x.regs.map((r) => r.id),
-          position: x.lead.waitlist_position,
-        })),
-      );
-      return `${entryName(e)} is now #${next.indexOf(e) + 1} on the ${event.name} waitlist.`;
-    });
-
-  const takeBack = (e: WaitlistEntry) =>
-    run(e.key, async () => {
-      const ids = e.regs.map((r) => r.id);
-      await takeBackWaitlistOffer(ids);
-      // Back at the front of the line, everyone else after them.
-      await renumberWaitlist([
-        { regIds: ids, position: null },
-        ...line.map((x) => ({
-          regIds: x.regs.map((r) => r.id),
-          position: x.lead.waitlist_position,
-        })),
-      ]);
-      return `Offer taken back — ${entryName(e)} is #1 on the ${event.name} waitlist again.`;
-    }).finally(() => setTakingBack(null));
-
-  const remove = (e: WaitlistEntry) =>
-    run(e.key, async () => {
-      for (const r of e.regs) {
-        await withdrawRegistration({
-          regId: r.id,
-          status: r.status,
-          // A pair leaves together, so nobody is left 'seeking' behind.
-          partnerRegId: e.regs.length === 1 ? r.partner_registration_id : null,
-        });
-      }
-      return `${entryName(e)} removed from the ${event.name} waitlist.`;
-    }).finally(() => setRemoving(null));
 
   const toEditable = (r: WaitlistReg): EditableRegistration => {
     const partner = r.partner_registration_id
@@ -199,9 +150,7 @@ export function EventQueue({
     };
   };
 
-  // A spot is open, nobody holds an offer, and someone is waiting.
-  const head = line[0];
-  const showOpenSpot = !full && event.max_teams != null && offered.length === 0 && head;
+  const head = nextToOffer(event, full, { offered, line }, inBracket);
 
   const renderEntry = (e: WaitlistEntry, idx: number | null) => {
     const isOffered = idx === null;
@@ -254,6 +203,11 @@ export function EventQueue({
                 )
                 .join(" / ")}
             </div>
+            {isOffered && inBracket && (
+              <div style={{ fontSize: 13, color: inkSoft, marginTop: 2 }}>
+                Holding a spot, counted in the teams above.
+              </div>
+            )}
             <div style={{ fontSize: 12, color: inkMuted, marginTop: 2 }}>
               Joined {fmtDate(r.registered_at)}
               {held
@@ -273,15 +227,9 @@ export function EventQueue({
             marginTop: 10,
           }}
         >
-          <span
-            style={{
-              ...pill,
-              background: isOffered ? warnBg : cream,
-              color: isOffered ? warnFg : inkSoft,
-            }}
-          >
-            {isOffered ? "Spot offered · unpaid" : "Waiting"}
-          </span>
+          {isOffered ? <OfferedPill /> : (
+            <span style={{ ...pill, background: cream, color: inkSoft }}>Waiting</span>
+          )}
           <button
             type="button"
             disabled={busy}
@@ -314,7 +262,7 @@ export function EventQueue({
               type="button"
               disabled={busy}
               style={{ ...ghostButtonStyle, minHeight: 44 }}
-              onClick={() => setTakingBack(e)}
+              onClick={() => setTakingBack({ entry: e, at: "queue" })}
             >
               Take back offer
             </button>
@@ -374,6 +322,19 @@ export function EventQueue({
     );
   };
 
+  // The screen's heading already gives the team count, offered teams included.
+  const bracketSummary =
+    [
+      head ? "A spot is open" : null,
+      offered.length > 0
+        ? `${offered.length} spot${offered.length === 1 ? "" : "s"} offered, unpaid`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || (waitingCount === 0 ? "No one waiting." : null);
+  // Nobody waiting on a bracket is one quiet row, not an empty panel.
+  const bare = inBracket && waitingCount === 0;
+
   const visibleOffered = offered.filter(matches);
   const visibleLine = line
     .map((e, i) => [e, i] as const)
@@ -382,17 +343,18 @@ export function EventQueue({
   return (
     <section
       style={{
-        border: `1px solid ${rule}`,
-        borderRadius: 12,
-        background: "#fff",
+        ...(!bare && {
+          border: `1px solid ${rule}`,
+          borderRadius: 12,
+          background: "#fff",
+          overflow: "hidden",
+        }),
         marginBottom: 16,
-        overflow: "hidden",
       }}
     >
       <header
         style={{
-          padding: "14px 16px",
-          borderBottom: `1px solid ${ruleSoft}`,
+          ...(!bare && { padding: "14px 16px", borderBottom: `1px solid ${ruleSoft}` }),
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
@@ -401,12 +363,19 @@ export function EventQueue({
         }}
       >
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: 16 }}>{event.name}</div>
+          {inBracket ? (
+            <h2 style={{ margin: 0, fontWeight: 600, fontSize: 16 }}>
+              Waitlist ({line.length})
+            </h2>
+          ) : (
+            <div style={{ fontWeight: 700, fontSize: 16 }}>{event.name}</div>
+          )}
           <div
-            style={{ fontSize: 13, color: full ? warnFg : inkSoft, marginTop: 2 }}
+            style={{ fontSize: 13, color: full && !inBracket ? warnFg : inkSoft, marginTop: 2 }}
           >
-            {capLabel}
-            {full ? " · full" : ""} · {waitingCount} waiting
+            {inBracket
+              ? bracketSummary
+              : `${capLabel}${full ? " · full" : ""} · ${waitingCount} waiting`}
           </div>
         </div>
         <button
@@ -425,32 +394,15 @@ export function EventQueue({
         </button>
       </header>
 
-      {showOpenSpot && head && !adding && (
-        <div
-          style={{
-            ...statusPanelStyle("info"),
-            margin: 12,
-            display: "flex",
-            gap: 10,
-            alignItems: "center",
-            flexWrap: "wrap",
-          }}
-          role="status"
-        >
-          <span style={{ flex: "1 1 200px" }}>
-            A spot is open — offer it to <strong>{entryName(head)}</strong>,
-            first in line.
-          </span>
-          <button
-            type="button"
-            disabled={busyKey === head.key}
-            style={
-              busyKey === head.key ? ctaPrimaryDisabledStyle : ctaPrimaryStyle
-            }
-            onClick={() => offer(head)}
-          >
-            Offer spot
-          </button>
+      {notice && (
+        <div style={{ ...statusPanelStyle("success"), margin: 12 }} role="status">
+          {notice}
+        </div>
+      )}
+
+      {head && !adding && !inBracket && (
+        <div style={{ margin: 12 }}>
+          <OpenSpotCallout queue={queue} head={head} at="queue" />
         </div>
       )}
 
@@ -460,9 +412,10 @@ export function EventQueue({
           orgId={orgId}
           existingPlayerIds={regs.map((r) => r.player_id)}
           nextPosition={line.length + 1}
+          secondary={inBracket && !!head}
           onDone={(msg) => {
             setAdding(false);
-            onChanged(msg);
+            onAdded(msg);
           }}
         />
       )}
@@ -473,7 +426,7 @@ export function EventQueue({
         </div>
       )}
 
-      {visibleOffered.length + visibleLine.length === 0 ? (
+      {bare ? null : visibleOffered.length + visibleLine.length === 0 ? (
         <div style={{ padding: "16px", fontSize: 13, color: inkMuted }}>
           {waitingCount === 0
             ? "No one waiting."
@@ -509,14 +462,14 @@ export function EventQueue({
           destructive
           body={
             <>
-              <strong>{entryName(takingBack)}</strong> goes back to #1 on the{" "}
+              <strong>{entryName(takingBack.entry)}</strong> goes back to #1 on the{" "}
               {event.name} waitlist and their payment link stops working.
               Nobody is emailed — let them know yourself.
             </>
           }
           confirmLabel="Take back offer"
           onCancel={() => setTakingBack(null)}
-          onConfirm={() => takeBack(takingBack)}
+          onConfirm={() => takeBack(takingBack.entry, takingBack.at)}
         />
       )}
 
@@ -524,10 +477,56 @@ export function EventQueue({
         <RegistrationEditorModal
           reg={editing}
           onClose={() => setEditing(null)}
-          onChanged={() => onChanged(`Saved changes for ${editing.playerName}.`)}
+          onChanged={() => onAdded(`Saved changes for ${editing.playerName}.`)}
         />
       )}
     </section>
+  );
+}
+
+export function OfferedPill({ name }: { name?: string }) {
+  return (
+    <span style={{ ...pill, background: warnBg, color: warnFg }}>
+      Spot offered{name ? ` to ${name}` : ""} · unpaid
+    </span>
+  );
+}
+
+// "A spot is open": the one filled button wherever it shows.
+export function OpenSpotCallout({
+  queue,
+  head,
+  at,
+}: {
+  queue: WaitlistQueue;
+  head: WaitlistEntry;
+  at: ActionPlace;
+}) {
+  const busy = queue.busyKey === head.key;
+  return (
+    <div
+      style={{
+        ...statusPanelStyle("info"),
+        display: "flex",
+        gap: 10,
+        alignItems: "center",
+        flexWrap: "wrap",
+      }}
+      role="status"
+    >
+      <span style={{ flex: "1 1 200px" }}>
+        A spot is open — offer it to <strong>{entryName(head)}</strong>, first
+        in line.
+      </span>
+      <button
+        type="button"
+        disabled={busy}
+        style={{ ...(busy ? ctaPrimaryDisabledStyle : ctaPrimaryStyle), minHeight: 44 }}
+        onClick={() => queue.offer(head, at)}
+      >
+        {busy ? "Working…" : "Offer spot"}
+      </button>
+    </div>
   );
 }
 
@@ -538,12 +537,15 @@ function AddToWaitlist({
   orgId,
   existingPlayerIds,
   nextPosition,
+  secondary,
   onDone,
 }: {
   event: WaitlistEvent;
   orgId: string;
   existingPlayerIds: string[];
   nextPosition: number;
+  // An open-spot offer is on screen and is the one filled button.
+  secondary: boolean;
   onDone: (msg: string) => void;
 }) {
   const [selection, setSelection] = useState<PlayerSelection>(emptySelection);
@@ -650,7 +652,14 @@ function AddToWaitlist({
         <button
           type="button"
           disabled={!ready || saving}
-          style={ready && !saving ? ctaPrimaryStyle : ctaPrimaryDisabledStyle}
+          style={{
+            ...(!ready || saving
+              ? ctaPrimaryDisabledStyle
+              : secondary
+                ? ctaSecondaryStyle
+                : ctaPrimaryStyle),
+            minHeight: 44,
+          }}
           onClick={submit}
         >
           {saving ? "Adding…" : `Add at #${nextPosition}`}

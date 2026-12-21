@@ -1,0 +1,125 @@
+import { useState } from "react";
+import { supabase } from "../supabase";
+import {
+  renumberWaitlist,
+  takeBackWaitlistOffer,
+  withdrawRegistration,
+} from "../lib/registrations";
+import {
+  entryName,
+  splitQueue,
+  type WaitlistEntry,
+  type WaitlistEvent,
+  type WaitlistReg,
+} from "../lib/waitlist";
+import { readFnError } from "../pages/admin/contactsUi";
+
+// Where on the screen an action was pressed, so its result shows there: in the
+// queue itself, or above the list of teams on a bracket's Teams tab.
+export type ActionPlace = "queue" | "teams";
+
+export type WaitlistQueue = ReturnType<typeof useWaitlistQueue>;
+
+// One event's queue and what an organizer does to it. Held outside the queue's
+// own markup so a bracket's Teams tab can offer or take back a spot from
+// beside its teams through the same code.
+export function useWaitlistQueue({
+  event,
+  regs,
+  onChanged,
+}: {
+  event: WaitlistEvent;
+  regs: WaitlistReg[];
+  onChanged: (msg: string, at: ActionPlace) => void;
+}) {
+  const { offered, line } = splitQueue(regs);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<WaitlistEntry | null>(null);
+  const [takingBack, setTakingBack] = useState<{ entry: WaitlistEntry; at: ActionPlace } | null>(
+    null,
+  );
+  const [error, setError] = useState<{ at: ActionPlace; text: string } | null>(null);
+
+  const run = async (key: string, at: ActionPlace, fn: () => Promise<string>) => {
+    setBusyKey(key);
+    setError(null);
+    try {
+      onChanged(await fn(), at);
+    } catch (e) {
+      setError({ at, text: (e as { message?: string })?.message ?? "Something went wrong." });
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const offer = (e: WaitlistEntry, at: ActionPlace = "queue") =>
+    run(e.key, at, async () => {
+      const { data, error } = await supabase.functions.invoke(
+        "offer-waitlist-spot",
+        { body: { registrationId: e.lead.id } },
+      );
+      if (error) throw new Error(await readFnError(error));
+      const d = data as { emailed?: boolean; email?: string; detail?: string };
+      const name = entryName(e);
+      return d?.emailed
+        ? `Spot offered to ${name} — emailed ${d.email}.`
+        : `Spot reserved for ${name}, but no email went out (${d?.detail ?? "unknown reason"}). Reach them another way.`;
+    });
+
+  // Move one entry to a new index in the line, then renumber 1..n.
+  const moveTo = (e: WaitlistEntry, to: number) =>
+    run(e.key, "queue", async () => {
+      const next = line.filter((x) => x.key !== e.key);
+      next.splice(Math.max(0, Math.min(to, next.length)), 0, e);
+      await renumberWaitlist(
+        next.map((x) => ({
+          regIds: x.regs.map((r) => r.id),
+          position: x.lead.waitlist_position,
+        })),
+      );
+      return `${entryName(e)} is now #${next.indexOf(e) + 1} on the ${event.name} waitlist.`;
+    });
+
+  const takeBack = (e: WaitlistEntry, at: ActionPlace) =>
+    run(e.key, at, async () => {
+      const ids = e.regs.map((r) => r.id);
+      await takeBackWaitlistOffer(ids);
+      // Back at the front of the line, everyone else after them.
+      await renumberWaitlist([
+        { regIds: ids, position: null },
+        ...line.map((x) => ({
+          regIds: x.regs.map((r) => r.id),
+          position: x.lead.waitlist_position,
+        })),
+      ]);
+      return `Offer taken back — ${entryName(e)} is #1 on the ${event.name} waitlist again.`;
+    }).finally(() => setTakingBack(null));
+
+  const remove = (e: WaitlistEntry) =>
+    run(e.key, "queue", async () => {
+      for (const r of e.regs) {
+        await withdrawRegistration({
+          regId: r.id,
+          status: r.status,
+          // A pair leaves together, so nobody is left 'seeking' behind.
+          partnerRegId: e.regs.length === 1 ? r.partner_registration_id : null,
+        });
+      }
+      return `${entryName(e)} removed from the ${event.name} waitlist.`;
+    }).finally(() => setRemoving(null));
+
+  return {
+    offered,
+    line,
+    busyKey,
+    error,
+    removing,
+    setRemoving,
+    takingBack,
+    setTakingBack,
+    offer,
+    moveTo,
+    takeBack,
+    remove,
+  };
+}

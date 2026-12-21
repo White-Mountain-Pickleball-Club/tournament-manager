@@ -19,6 +19,7 @@ import {
   bodyFontStack,
   headingFontStack,
 } from "../../lib/publicTheme";
+import { PlayerLink } from "../../components/PlayerLink";
 
 type SendState = "idle" | "sending" | "sent" | "error";
 type RowBusy = "pair" | "remove" | null;
@@ -257,13 +258,23 @@ export default function PendingPartnerInvitesPanel({
                     />
                   </td>
                   <td style={td}>
-                    <div style={{ fontWeight: 500 }}>{inv.inviteeName}</div>
+                    <div style={{ fontWeight: 500 }}>
+                      <PlayerLink
+                        playerId={inv.inviteeInOrg ? inv.inviteePlayerId : null}
+                        name={inv.inviteeName || "Unnamed player"}
+                      />
+                    </div>
                     <div style={{ color: hasEmail ? inkSoft : "#9c2412", fontSize: 12 }}>
                       {inv.inviteeEmail ?? "no email"}
                     </div>
                   </td>
                   <td style={td}>
-                    <div>{inv.inviterName}</div>
+                    <div>
+                      <PlayerLink
+                        playerId={inv.inviterRegId ? inv.inviterPlayerId : null}
+                        name={inv.inviterName || "Unnamed player"}
+                      />
+                    </div>
                     <div style={{ fontSize: 11, color: inkMuted }}>
                       {inv.inviterPaid ? "Paid" : inv.inviterStatus ? labelStatus(inv.inviterStatus) : "No registration"}
                     </div>
@@ -360,7 +371,7 @@ function ResolutionCell({ inv }: { inv: PendingInvite }) {
       <div>
         <span style={{ ...pill, background: "#e8f5ea", color: "#2c7a3d" }}>Registered{res.alreadyPaired ? " · already paired" : ""}</span>
         <div style={{ fontSize: 11, color: inkSoft, marginTop: 3 }}>
-          as {res.name}{res.email ? ` (${res.email})` : ""}{how}
+          as <PlayerLink playerId={res.playerId} name={res.name} />{res.email ? ` (${res.email})` : ""}{how}
         </div>
       </div>
     );

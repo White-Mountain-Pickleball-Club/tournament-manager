@@ -59,6 +59,7 @@ import {
   inputStyle,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { playerManagePath } from "../../lib/playerReturn";
 
 type Panel = "none" | "import" | "add";
 
@@ -296,7 +297,7 @@ export default function OrgContactsPage() {
                           Org-scoped (?org=) so the edge function authorizes an
                           org admin to edit profile + view this org's history. */}
                       <Link
-                        to={`/admin/players/${c.playerId}?org=${org.slug}`}
+                        to={playerManagePath(c.playerId, org.slug, `/admin/${org.slug}/contacts`)}
                         style={{ ...rowBtn, textDecoration: "none", display: "inline-block" }}
                         title="Open this person's admin page — edit profile, view history"
                       >

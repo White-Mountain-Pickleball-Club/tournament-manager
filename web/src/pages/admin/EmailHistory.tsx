@@ -20,6 +20,7 @@ import {
   headingFontStack,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { PlayerLink } from "../../components/PlayerLink";
 
 // Email history / delivery status for a club's contact-list emails. Counts are
 // aggregated from per-recipient event timestamps (see lib/contactBroadcasts).
@@ -192,7 +193,7 @@ function RecipientList({ broadcastId }: { broadcastId: string }) {
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: 460 }}>
         <thead>
           <tr style={{ background: "#fff" }}>
-            <th style={thStyle}>Email</th>
+            <th style={thStyle}>Recipient</th>
             <th style={thStyle}>Status</th>
             <th style={thStyle}>Last event</th>
           </tr>
@@ -200,7 +201,14 @@ function RecipientList({ broadcastId }: { broadcastId: string }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} style={{ borderTop: `1px solid ${ruleSoft}` }}>
-              <td style={tdStyle}>{r.email}</td>
+              <td style={tdStyle}>
+                {r.playerName && (
+                  <div>
+                    <PlayerLink playerId={r.playerId} name={r.playerName} />
+                  </div>
+                )}
+                <div style={{ color: r.playerName ? inkMuted : undefined }}>{r.email}</div>
+              </td>
               <td style={tdStyle}>
                 <StatusPill status={r.unsubscribedAt ? "unsubscribed" : r.status} />
               </td>

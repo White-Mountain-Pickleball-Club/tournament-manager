@@ -39,7 +39,15 @@ import {
   headingFontStack,
   monoFontStack,
 } from "../../lib/publicTheme";
+import {
+  buildTeams,
+  teamByAnyRegId as indexTeamsByRegId,
+  type EventRegistration,
+  type Player,
+  type Team,
+} from "../../lib/bracketTeams";
 import type { Database } from "../../types/supabase";
+import { TeamLinks } from "../../components/PlayerLink";
 
 // Court count now lives on the selected venue (locations.court_count),
 // joined in on the tournament fetch below.
@@ -47,9 +55,6 @@ type Tournament = Database["public"]["Tables"]["tournaments"]["Row"] & {
   locations: { court_count: number | null } | null;
 };
 type Event = Database["public"]["Tables"]["events"]["Row"];
-type Player = Database["public"]["Tables"]["players"]["Row"];
-type EventRegistration =
-  Database["public"]["Tables"]["event_registrations"]["Row"];
 type EventCourt = Database["public"]["Tables"]["event_courts"]["Row"];
 // started_at / ended_at / duration_seconds are newer than the generated
 // types (migration 20261002120000); extend locally until `supabase gen
@@ -58,12 +63,6 @@ type Match = Database["public"]["Tables"]["matches"]["Row"] & {
   started_at?: string | null;
   ended_at?: string | null;
   duration_seconds?: number | null;
-};
-
-type Team = {
-  captainRegId: string;
-  partnerRegId: string | null;
-  label: string;
 };
 
 type RankedSuggestion = {
@@ -217,7 +216,7 @@ export default function TournamentCourtManagerPage() {
   }, [reload]);
 
   const teamByAnyRegId = useMemo(
-    () => buildTeamLookup(regs, players),
+    () => indexTeamsByRegId(buildTeams(regs, players)),
     [regs, players],
   );
   const eventById = useMemo(
@@ -868,8 +867,8 @@ export default function TournamentCourtManagerPage() {
                           {label}
                         </td>
                         <td style={tdStyle}>{ev?.name ?? "—"}</td>
-                        <td style={tdStyle}>{teamA?.label ?? "—"}</td>
-                        <td style={tdStyle}>{teamB?.label ?? "—"}</td>
+                        <td style={tdStyle}><TeamLinks team={teamA} empty="—" newTab /></td>
+                        <td style={tdStyle}><TeamLinks team={teamB} empty="—" newTab /></td>
                         <td style={{ ...tdStyle, color: inkMuted }}>
                           {score === 0 ? "Never" : relativeMinutes(score)}
                         </td>
@@ -929,6 +928,10 @@ function CourtCard({
   // Local state resets cleanly on assignment change because the parent
   // keys this card on assigned + owner.
 
+  // New tab: this is a live board and a half-typed score would be lost.
+  const teamLinks = (regId: string | null) => (
+    <TeamLinks team={regId ? teamByAnyRegId.get(regId) : null} empty="—" newTab />
+  );
   const teamLabel = (regId: string | null) =>
     regId ? (teamByAnyRegId.get(regId)?.label ?? "—") : "—";
 
@@ -972,11 +975,11 @@ function CourtCard({
         />
         <StageBadge label={assignedStageLabel} />
         <div style={teamRow}>
-          <span style={teamNameStyle}>{teamLabel(assigned.team_a_reg_id)}</span>
+          <span style={teamNameStyle}>{teamLinks(assigned.team_a_reg_id)}</span>
         </div>
         <div style={{ ...teamRow, color: inkMuted }}>vs</div>
         <div style={teamRow}>
-          <span style={teamNameStyle}>{teamLabel(assigned.team_b_reg_id)}</span>
+          <span style={teamNameStyle}>{teamLinks(assigned.team_b_reg_id)}</span>
         </div>
 
         <MatchTimer
@@ -1130,13 +1133,13 @@ function CourtCard({
         <>
           <div style={{ ...teamRow, color: inkSoft }}>
             <span style={{ ...teamNameStyle, fontWeight: 500 }}>
-              {teamLabel(suggestion.team_a_reg_id)}
+              {teamLinks(suggestion.team_a_reg_id)}
             </span>
           </div>
           <div style={{ ...teamRow, color: inkMuted }}>vs</div>
           <div style={{ ...teamRow, color: inkSoft }}>
             <span style={{ ...teamNameStyle, fontWeight: 500 }}>
-              {teamLabel(suggestion.team_b_reg_id)}
+              {teamLinks(suggestion.team_b_reg_id)}
             </span>
           </div>
           <div
@@ -1384,51 +1387,6 @@ function StageBadge({ label }: { label: string | null }) {
 // ─────────────────────────────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────────────────────────────
-
-function buildTeamLookup(
-  regs: EventRegistration[],
-  players: Player[],
-): Map<string, Team> {
-  const playerById = new Map(players.map((p) => [p.id, p]));
-  const regById = new Map(regs.map((r) => [r.id, r]));
-  const lookup = new Map<string, Team>();
-
-  const seen = new Set<string>();
-  for (const r of regs) {
-    if (seen.has(r.id)) continue;
-    seen.add(r.id);
-
-    let captainReg: EventRegistration = r;
-    let partnerReg: EventRegistration | null = null;
-    if (r.partner_registration_id) {
-      const pr = regById.get(r.partner_registration_id);
-      if (pr) {
-        seen.add(pr.id);
-        if (pr.id < captainReg.id) {
-          partnerReg = captainReg;
-          captainReg = pr;
-        } else {
-          partnerReg = pr;
-        }
-      }
-    }
-
-    const captain = playerById.get(captainReg.player_id);
-    if (!captain) continue;
-    const partner = partnerReg ? playerById.get(partnerReg.player_id) : null;
-    const label = partner
-      ? `${captain.first_name} ${captain.last_name} / ${partner.first_name} ${partner.last_name}`
-      : `${captain.first_name} ${captain.last_name}`;
-    const team: Team = {
-      captainRegId: captainReg.id,
-      partnerRegId: partnerReg?.id ?? null,
-      label,
-    };
-    lookup.set(captainReg.id, team);
-    if (partnerReg) lookup.set(partnerReg.id, team);
-  }
-  return lookup;
-}
 
 // ─────────────────────────────────────────────────────────────────────
 // UI bits

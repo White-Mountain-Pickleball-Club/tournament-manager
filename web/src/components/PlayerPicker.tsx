@@ -167,7 +167,7 @@ export function PlayerPicker({
       <div style={slotStyle}>
         <SlotLabel label={label} />
         <div style={chipRow}>
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
             <div style={{ fontWeight: 500, fontSize: 13 }}>
               {p.first_name} {p.last_name}
             </div>

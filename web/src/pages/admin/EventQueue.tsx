@@ -36,7 +36,7 @@ import {
   cream,
   rule,
   ruleSoft,
-  courtGreen,
+  successFg,
   ctaPrimaryStyle,
   ctaPrimaryDisabledStyle,
   ctaSecondaryStyle,
@@ -664,12 +664,12 @@ function AddToWaitlist({
         >
           {saving ? "Adding…" : `Add at #${nextPosition}`}
         </button>
-        <span style={{ fontSize: 12, color: inkMuted }}>
+        <span style={{ fontSize: 12, color: inkSoft }}>
           No charge now — they pay only if you offer them a spot.
         </span>
       </div>
       {selection.mode !== "empty" && (
-        <div style={{ marginTop: 6, fontSize: 12, color: courtGreen }}>
+        <div style={{ marginTop: 6, fontSize: 12, color: successFg }}>
           {selection.mode === "existing"
             ? "Existing player selected."
             : "A new player record will be created."}

@@ -1787,7 +1787,7 @@ function TeamsSection({
               <button
                 onClick={() => void seedByDupr()}
                 disabled={busy || savingOrder || seeding}
-                style={tinySecondaryBtn}
+                style={{ ...tinySecondaryBtn, minHeight: 44 }}
                 title="Order every team by combined DUPR (seed 1 = strongest). Falls back to singles DUPR, then self-rating, then the division floor. Drag rows to fine-tune afterward."
               >
                 {seeding ? "Seeding…" : "Seed by DUPR"}
@@ -1798,7 +1798,7 @@ function TeamsSection({
                 <button
                   onClick={() => void randomizeSeeds()}
                   disabled={busy || savingOrder || hasMatches || teams.length < 2}
-                  style={tinySecondaryBtn}
+                  style={{ ...tinySecondaryBtn, minHeight: 44 }}
                   title={hasMatches ? "Locked — bracket already generated. Reset it first." : "Shuffle the seed order. Drag rows to fine-tune."}
                 >
                   Randomize seeds
@@ -1807,7 +1807,7 @@ function TeamsSection({
                   <button
                     onClick={() => void randomizeRemaining()}
                     disabled={busy || randomizing || hasMatches || loose.length < 2}
-                    style={offerShowing ? tinySecondaryBtn : tinyPrimaryBtn}
+                    style={{ ...(offerShowing ? tinySecondaryBtn : tinyPrimaryBtn), minHeight: 44 }}
                     title={loose.length < 2 ? "Everyone already has a partner." : `Pair the ${loose.length} unpaired players at random. Hand-built teams are not touched.`}
                   >
                     {randomizing ? "Pairing…" : `Randomize remaining (${loose.length})`}
@@ -1822,7 +1822,7 @@ function TeamsSection({
                   disabled={
                     busy || savingOrder || teams.length === 0 || poolsLocked
                   }
-                  style={offerShowing ? tinySecondaryBtn : tinyPrimaryBtn}
+                  style={{ ...(offerShowing ? tinySecondaryBtn : tinyPrimaryBtn), minHeight: 44 }}
                   title={
                     poolsLocked
                       ? "Locked — games already created. Reset all matches first to redistribute pools."
@@ -1836,7 +1836,7 @@ function TeamsSection({
                   disabled={
                     busy || savingOrder || teams.length === 0 || poolsLocked
                   }
-                  style={tinySecondaryBtn}
+                  style={{ ...tinySecondaryBtn, minHeight: 44 }}
                   title={
                     poolsLocked
                       ? "Locked — games already created. Reset all matches first to redistribute pools."
@@ -2012,14 +2012,14 @@ function TeamsSection({
                                 <button
                                   onClick={() => void saveEdit()}
                                   disabled={busy}
-                                  style={tinyPrimaryBtn}
+                                  style={{ ...tinyPrimaryBtn, minHeight: 44 }}
                                 >
                                   {busy ? "Saving…" : "Save"}
                                 </button>
                                 <button
                                   onClick={cancelEdit}
                                   disabled={busy}
-                                  style={tinySecondaryBtn}
+                                  style={{ ...tinySecondaryBtn, minHeight: 44 }}
                                 >
                                   Cancel
                                 </button>
@@ -2151,6 +2151,8 @@ function TeamsSection({
                           <div
                             style={{
                               display: "flex",
+                              // Stacks when a pool column leaves no room for both.
+                              flexWrap: "wrap",
                               gap: 6,
                               justifyContent: "flex-end",
                             }}
@@ -4096,7 +4098,7 @@ const tinySecondaryBtn: CSSProperties = {
   padding: "4px 10px",
   background: "#ffffff",
   color: inkSoft,
-  border: `1px solid ${rule}`,
+  border: `1px solid ${inkMuted}`,
   borderRadius: 4,
   fontSize: 12,
   fontWeight: 500,

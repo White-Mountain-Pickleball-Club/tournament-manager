@@ -229,3 +229,39 @@ textarea {
     min-height: 44px;
   }
 }
+
+/* A person's name that opens their manage page (#1326, PlayerLink.tsx).
+   Deep blue plus an underline: the plain link blue falls under 4.5:1 on the
+   green and cream rows these names sit on. Inline, so the padding widens the
+   target without making a dense row taller. */
+.player-link {
+  padding: 5px 0;
+  color: #1651a8;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  border-radius: 3px;
+}
+.player-link-tap {
+  display: inline-block;
+  padding: 13px 0;
+  margin: -13px 0;
+}
+.player-link:hover {
+  text-decoration-thickness: 2px;
+}
+.player-link:active {
+  background: #dceeff;
+}
+.player-link:focus-visible {
+  outline: 2px solid #1651a8;
+  outline-offset: 2px;
+}
+@media print {
+  .player-link {
+    color: inherit;
+    text-decoration: none;
+    padding: 0;
+    margin: 0;
+  }
+}

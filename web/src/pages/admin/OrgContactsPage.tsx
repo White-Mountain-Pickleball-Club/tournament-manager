@@ -59,6 +59,9 @@ import {
   inputStyle,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { rememberPlace, useReturnPlace } from "../../hooks/useReturnPlace";
+import { PlayerLink } from "../../components/PlayerLink";
+import { playerManagePath } from "../../lib/playerReturn";
 
 type Panel = "none" | "import" | "add";
 
@@ -77,7 +80,12 @@ export default function OrgContactsPage() {
   const [contacts, setContacts] = useState<OrgContact[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>("none");
-  const [search, setSearch] = useState("");
+  const place = useReturnPlace(contacts !== null);
+  const [search, setSearchText] = useState(place.initialQuery);
+  const setSearch = (q: string) => {
+    setSearchText(q);
+    place.rememberQuery(q);
+  };
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [subscribedOnly, setSubscribedOnly] = useState(false);
   const [addedSince, setAddedSince] = useState("");
@@ -264,7 +272,12 @@ export default function OrgContactsPage() {
               <tbody>
                 {visible.map((c) => (
                   <tr key={c.playerId} style={{ borderTop: `1px solid ${ruleSoft}` }}>
-                    <td style={tdStyle}>{c.firstName} {c.lastName}</td>
+                    <td style={tdStyle}>
+                      <PlayerLink
+                        playerId={c.playerId}
+                        name={`${c.firstName} ${c.lastName}`.trim() || "Unnamed player"}
+                      />
+                    </td>
                     <td style={{ ...tdStyle, color: c.email ? ink : inkMuted }}>
                       {c.email ?? "—"}
                       {c.unsubscribed && (
@@ -296,7 +309,8 @@ export default function OrgContactsPage() {
                           Org-scoped (?org=) so the edge function authorizes an
                           org admin to edit profile + view this org's history. */}
                       <Link
-                        to={`/admin/players/${c.playerId}?org=${org.slug}`}
+                        onClick={() => rememberPlace(`/admin/${org.slug}/contacts`, window.scrollY)}
+                        to={playerManagePath(c.playerId, org.slug, `/admin/${org.slug}/contacts`)}
                         style={{ ...rowBtn, textDecoration: "none", display: "inline-block" }}
                         title="Open this person's admin page — edit profile, view history"
                       >

@@ -31,6 +31,9 @@ import {
   inputStyle,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { backFromPlayer } from "../../lib/playerReturn";
+import { familySummary, type FamilyMember } from "../../lib/family";
+import { FamilyPanel } from "./FamilyPanel";
 
 // ─── Types mirroring the admin-get-player edge function payload ───────────────
 
@@ -88,6 +91,8 @@ type GetPlayerResponse = {
   account: Account | null;
   history: HistoryRow[];
   avatarUrl: string | null;
+  /** Null when it couldn't be read; missing from an older server. */
+  family?: FamilyMember[] | null;
   error?: string;
 };
 
@@ -129,18 +134,39 @@ const STATUS_LABELS: Record<string, string> = {
 };
 const statusLabel = (s: string) => STATUS_LABELS[s] ?? s;
 
+// What to tell someone whose link didn't open. Refused and gone have a
+// reason they can act on; anything else is worth another try.
+function playerLoadError(status: number | undefined): { text: string; retry: boolean } {
+  if (status === 403) {
+    return {
+      text: "You can't open this person yet. They need a registration or a contact entry in your organization.",
+      retry: false,
+    };
+  }
+  if (status === 404) {
+    return {
+      text: "This person's record no longer exists. It may have been merged with another.",
+      retry: false,
+    };
+  }
+  return { text: "Couldn't load this person.", retry: true };
+}
+
 export default function PlayerDetailPage() {
   const { playerId } = useParams<{ playerId: string }>();
   const [searchParams] = useSearchParams();
   const orgSlug = searchParams.get("org");
+  const originTabOpen = searchParams.get("tab") === "new";
+  const [closeBlocked, setCloseBlocked] = useState(false);
 
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{ text: string; retry: boolean } | null>(null);
   const [scope, setScope] = useState<"platform" | "org" | null>(null);
   const [player, setPlayer] = useState<PlayerProfile | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [family, setFamily] = useState<FamilyMember[] | null>(null);
   const navigate = useNavigate();
   // "Log in as" — platform-admin impersonation (edge function enforces authz).
   const [signingIn, setSigningIn] = useState(false);
@@ -216,21 +242,21 @@ export default function PlayerDetailPage() {
     setOnboardBusy(null);
   };
 
-  const load = useCallback(async () => {
+  // Refreshes in place, keeping the page (and what's typed in it) up.
+  const refresh = useCallback(async () => {
     if (!playerId) return;
-    setLoading(true);
     setLoadError(null);
     const { data, error } = await supabase.functions.invoke("admin-get-player", {
       body: { playerId, orgSlug: orgSlug ?? undefined },
     });
     setLoading(false);
     if (error) {
-      setLoadError(await fnError(error));
+      setLoadError(playerLoadError((error as { context?: Response }).context?.status));
       return;
     }
     const res = data as GetPlayerResponse;
     if (!res?.ok) {
-      setLoadError(res?.error ?? "Failed to load player.");
+      setLoadError(playerLoadError(undefined));
       return;
     }
     setScope(res.scope ?? "platform");
@@ -238,26 +264,82 @@ export default function PlayerDetailPage() {
     setAccount(res.account);
     setHistory(res.history ?? []);
     setAvatarUrl(res.avatarUrl ?? null);
+    setFamily(res.family ?? null);
   }, [playerId, orgSlug]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    await refresh();
+  }, [refresh]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const back = backFromPlayer(searchParams.get("return"), orgSlug);
+  // Came here from a relative: call the way back by their name.
+  const cameFrom = family?.find((f) => back.to.startsWith(`/admin/players/${f.playerId}`));
 
   const isPlatform = scope === "platform";
 
   return (
     <main style={{ padding: "24px 32px", maxWidth: 900, margin: "0 auto", fontFamily: bodyFontStack }}>
       <div style={{ marginBottom: 16 }}>
-        <Link to="/admin/attendees" style={breadcrumbLinkStyle}>
-          ← All players
-        </Link>
+        {originTabOpen ? (
+          <button
+            type="button"
+            onClick={() => {
+              window.close();
+              // Still here: the browser only closes tabs it opened for us.
+              window.setTimeout(() => setCloseBlocked(true), 300);
+            }}
+            style={{
+              ...breadcrumbLinkStyle,
+              minHeight: 44,
+              padding: 0,
+              background: "none",
+              border: "none",
+              fontFamily: "inherit",
+              textAlign: "left",
+              cursor: "pointer",
+            }}
+          >
+            ← Close this tab, back to {back.label}
+          </button>
+        ) : (
+          <Link
+            to={back.to}
+            state={{ restorePlace: true }}
+            style={{ ...breadcrumbLinkStyle, display: "inline-flex", alignItems: "center", minHeight: 44 }}
+          >
+            ← {cameFrom?.name ?? back.label}
+          </Link>
+        )}
+        {closeBlocked && (
+          <div role="status" style={{ ...statusPanelStyle("info"), marginTop: 4 }}>
+            {back.label} is still open in your other tab, just as you left it. Close this tab to
+            go back to it.
+          </div>
+        )}
       </div>
 
       {loading && (
         <div style={{ color: inkMuted, fontSize: 14 }}>Loading player…</div>
       )}
-      {loadError && <div style={statusPanelStyle("danger")}>{loadError}</div>}
+      {loadError && (
+        <div style={statusPanelStyle("danger")} role="alert">
+          {loadError.text}
+          {loadError.retry && (
+            <button
+              type="button"
+              onClick={() => void load()}
+              style={{ ...ctaSecondaryStyle, display: "block", minHeight: 44, marginTop: 10 }}
+            >
+              Try again
+            </button>
+          )}
+        </div>
+      )}
 
       {!loading && player && (
         <>
@@ -272,6 +354,10 @@ export default function PlayerDetailPage() {
             ) : (
               <span style={{ color: inkMuted }}>no account</span>
             )}
+            <br />
+            <a href="#family" className="player-link player-link-tap">
+              Family: {familySummary(family)}
+            </a>
           </p>
 
           {isPlatform && (
@@ -380,6 +466,15 @@ export default function PlayerDetailPage() {
             orgSlug={orgSlug}
             onSaved={setPlayer}
           />
+          <Section title="Family" id="family">
+            <FamilyPanel
+              key={`f-${player.id}`}
+              player={player}
+              family={family}
+              orgSlug={orgSlug}
+              reload={refresh}
+            />
+          </Section>
           {isPlatform && (
             <ImageSection
               key={`i-${player.id}`}
@@ -997,9 +1092,10 @@ function HistorySection({
 
 // ─── Small shared bits ────────────────────────────────────────────────────────
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
     <section
+      id={id}
       style={{
         border: `1px solid ${rule}`,
         borderRadius: 10,

@@ -48,6 +48,8 @@ import {
   infoFg,
   breadcrumbLinkStyle,
 } from "../../lib/publicTheme";
+import { useReturnPlace } from "../../hooks/useReturnPlace";
+import { PlayerLink } from "../../components/PlayerLink";
 
 // Court count + venue details now live on the selected venue
 // (locations), joined in on the tournament fetch below.
@@ -75,6 +77,7 @@ type CancelResult = {
 
 type PendingWithdrawal = {
   id: string;
+  playerId: string;
   playerFirstName: string | null;
   playerLastName: string | null;
   eventName: string;
@@ -101,6 +104,7 @@ export default function TournamentDetailPage() {
   const [waitlisted, setWaitlisted] = useState<number>(0);
   const [openChangeRequestCount, setOpenChangeRequestCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  useReturnPlace(!loading);
   const [error, setError] = useState<string | null>(null);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [pendingDeleteEvent, setPendingDeleteEvent] = useState<EventSummary | null>(null);
@@ -180,7 +184,7 @@ export default function TournamentDetailPage() {
       supabase
         .from("event_registrations")
         .select(
-          "id, withdrawal_requested_at, withdrawal_reason, entitled_refund_cents, players!event_registrations_player_id_fkey(first_name, last_name), events!inner(name, event_fee_cents, tournament_id)",
+          "id, player_id, withdrawal_requested_at, withdrawal_reason, entitled_refund_cents, players!event_registrations_player_id_fkey(first_name, last_name), events!inner(name, event_fee_cents, tournament_id)",
         )
         .eq("events.tournament_id", tData.id)
         .not("withdrawal_requested_at", "is", null)
@@ -195,6 +199,7 @@ export default function TournamentDetailPage() {
 
     type WithdrawRow = {
       id: string;
+      player_id: string;
       withdrawal_requested_at: string;
       withdrawal_reason: string | null;
       entitled_refund_cents: number | null;
@@ -209,6 +214,7 @@ export default function TournamentDetailPage() {
         const requestedAt = new Date(row.withdrawal_requested_at);
         return {
           id: row.id,
+          playerId: row.player_id,
           playerFirstName: row.players?.first_name ?? null,
           playerLastName: row.players?.last_name ?? null,
           eventName: row.events.name,
@@ -949,7 +955,7 @@ export default function TournamentDetailPage() {
                 >
                   <div style={{ flex: 1, minWidth: 200 }}>
                     <div style={{ fontWeight: 600, fontSize: 14, color: ink }}>
-                      {playerName}
+                      <PlayerLink playerId={wd.playerId} name={playerName} tap />
                     </div>
                     <div style={{ fontSize: 13, color: inkSoft, marginTop: 2 }}>
                       {wd.eventName}

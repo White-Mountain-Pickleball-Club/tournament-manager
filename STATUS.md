@@ -5,6 +5,36 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-20 (late night) — Link a child to a parent from the admin (#1327): built, reviewed, handed to the lane
+
+- ✅ #1330 (player names) merged; confirmed on test.bertanderne.com. Not on PROD: Ron's yes, asked once both are on TEST.
+- Branch `feature/link-child-parent`: Family section on the person page + `admin-link-guardian` edge function
+  (service-role door; caller needs access to BOTH people; `audit_log` row per change; dry run for refusals).
+  No migration. Design critic PASS `443e1225202f46c3` after one FAIL.
+- `createOrgContact` now prefers the same-named person when an email is shared. Remaining case filed: #1332.
+- Known gaps: the person page can't show or correct a saved birth date; `merge_players` drops guardian links (#1329).
+
+## 2026-12-20 (night) — Player names open the manage page everywhere (#1326); parent/child linking next (#1327)
+
+- #1328 (Mr. Robot, #1325) landed a first version while this was being built. This PR replaces its
+  `PlayerNameLink` with one `PlayerLink`/`TeamLinks` and adds standings, medals, games, up-next queues, email
+  recipients/history, the not-checked-in dialog; `return=` in the URL; scroll/search/filter restored on return.
+- Names on screens holding unsaved work (Games tab, court managers, email compose, an expanded change request)
+  open a new tab, whose back control closes it.
+- Left plain on purpose: `BracketView` cards, unpaired pairing tiles, invitees outside the org (server refuses them).
+- Local edge runtime is broken (its mounted worktree is gone); functions were served with `deno run` for testing.
+- 🔜 Family section on branch `feature/link-child-parent` (#1327), needs its design review. `merge_players` drops
+  guardian links: filed #1329.
+- PROD for both waits on Ron's yes.
+
+## 2026-12-20 (14:40 UTC) — Waitlist tools LIVE on PROD
+
+- ✅ Promotion #1321 merged (6213b11) on Ron's pressed `ship_prod` (approval `152e7b69`). Prod migrations, edge
+  functions and post-deploy smoke all green; `waitlist_offers` exists on PROD; live bundle carries the new page.
+- Lesson: his first press (`7542956c`, pinned to 004f702) went stale because this session pushed a STATUS-only
+  commit to main after raising it, moving the promotion head. Don't push to main between raising a head-pinned
+  `ship_prod` card and merging the promotion.
+
 ## 2026-12-20 (later) — Waitlist tools merged; Grasshoff/Gilchrist kids waitlisted by hand (PROD)
 
 - ✅ #1320 merged to main (TEST). Promotion PR #1321 (main→production) opened; the promotion gate needs Ron's
@@ -4510,3 +4540,27 @@ Public tournament roster now shows a Waitlist section + "· N on waitlist" count
 
 ## 2026-12-18 — Public waitlist rework (#1302 / PR #1303)
 Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/public-waitlist.spec.ts` (mocked waitlist, long doubles pair; passes), re-ran the critic rendered (PASS), count line now counts queue entries (pair = 1) so it matches the list, place numbers #666, failed `event_waitlist` load keeps prior state + logs. Next: reviewer re-review; regenerate types then drop local `WaitlistRow`.
+
+
+## 2026-12-20 — Loon Race Team kids bracket: 5+ games at 8–9 teams (analysis)
+- Kids 18 & Under (PROD event 4e94ebf7): slot 4:30–6:30 PM ET, 4 courts, 15-min buffer → 105 usable min. 7 teams registered (14 regs paired), 1 team + 1 seeker waitlisted, max_teams 7. Public copy promises "guaranteed 4 games".
+- Estimator (lib/estimator) on current settings (1 pool RR + top-4 semis/final): 7 teams = 140 min, 8 = 140, 9 = 170 → today's setup overruns into Competitive (6:30) by ~35 min.
+- Runs today: 1 pool, no playoff (teams_advancing_to_playoff=0; playoff_rounds must stay ≥1 by check constraint) → 7 and 8 teams both 105 min, 6–7 games each. 9 teams = 135 min, does not fit.
+- Needs a build: cap round-robin rounds (e.g. events.rr_rounds_cap) + existing pairwise playoff (playoff_rounds=1, top 8): 8 teams = 5 rounds + placement round (1v2 gold, 3v4 bronze, 5v6, 7v8) = 95 min, 6 games each; 9 teams = first 6 circle rounds (one bye each, 5–6 games) + gold/bronze at 15 min = 105 min. 9-team ranking must use win % / per-game point diff.
+- Applying the no-playoff change on PROD was refused by the session's safety check; not applied. Cap not raised (would pull in the waitlisted team → payment request to a family).
+- Checked against origin/main (local checkout was 239 behind): estimator and RR generator unchanged, no round-cap exists. Next: Ron's card (placement-round build vs everyone-plays-everyone capped at 8).
+
+## 2026-12-20 — Loon Race Team kids bracket: games to 7 removes the need for a build
+- Ron asked: games to 7 win by 2, 10 min each. Estimator: full RR (1 pool) + pairwise placement round (playoff_rounds=1, teams_advancing_to_playoff=8; 1v2 gold, 3v4 bronze via computeMedals positions 0/1) = 80 min at 7 or 8 teams, 100 min at 9 (one bye per round, each team sits once). Window 105. Runs today, no round-cap build needed.
+- Settings to apply on yes: points_to_win 7, win_by 2, pool_minutes_per_game 10, playoff_rounds 1, teams_advancing_to_playoff 8 (6 if 7 teams), medal_points_to_win 7, medal_minutes_per_game 10. Not applied — waiting on Ron's card. Cap raise separate (waitlist → payment request).
+## 2026-12-18 — Builder: card #1309 (club-computer waitlist offer) built as three PRs
+- [DB] #1313 `waitlist_offers` audit table; [FN] #1314 `offer-waitlist-spot` token caller (`FLEET_WAITLIST_OFFER_TOKEN`), audit rows, partner sentence; [UX] #1315 waitlist label "invite goes out when they pay". Parent certified SPLIT COVERS ALL.
+- Not verified: function never run (no Deno in sandbox); design critic + phone check graded from code (no sign-in). Types not regenerated.
+- Next: review/merge; DB migration is merged-not-applied until the normal apply step; then regen types; daemon sets the secret on TEST/PROD.
+## 2026-12-20 — CoS: Ron chose "Build it everywhere" for clickable player names
+- Filed #1325 (Agent Ready): one shared clickable player name across every tournament admin screen (Teams list first), manage page back link returns to the screen you came from. TEST only; production release is a separate yes.
+- Next: Builder builds; PR checklist one line per screen.
+## 2026-12-20 — Builder: card #1325 player names open the manage page everywhere
+- Shared `PlayerNameLink` / `TeamNameLinks` (components/admin); manage page back link returns to the originating screen ("Back to Teams"). Wired: Event console Teams, Attendees by event, pending partner invites, Check-in, Waitlist, Pairing board (banner + paired list), Court managers (both), Change requests, Withdrawal requests, Org contacts, Site attendees/unregistered.
+- Left plain on purpose: pool sheets + scorecards (print sheets), email history (email addresses only), pairing-board tiles (buttons — a link inside would break select), tournament staff contacts (not players). Schedule/standings/bracket labels are team strings with no player ids.
+- Not verified in a browser (no sign-in); typecheck + build pass, no new lint errors.

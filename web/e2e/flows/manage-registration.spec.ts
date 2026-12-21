@@ -109,9 +109,14 @@ async function openEditor(page: Page, playerName: string): Promise<Locator> {
   await page.getByPlaceholder(/filter by name/i).fill(playerName);
   await page.getByRole("button", { name: "Manage" }).click();
   // Landed on /admin/players/:id?org=… — the person page. Its history row Manage
-  // opens the editor. (Each scenario player has exactly one reg → one Manage.)
+  // opens the editor. The person page lists the player's history across every
+  // tournament, so pick the row for THIS scenario's tournament — a player can
+  // also carry a registration elsewhere (#1344).
   await page.waitForURL(/\/admin\/players\//);
-  await page.getByRole("button", { name: "Manage" }).click();
+  await page
+    .getByRole("row", { name: "E2E Manage-Registration Cup" })
+    .getByRole("button", { name: "Manage" })
+    .click();
   const dialog = page.getByRole("dialog", { name: /manage registration/i });
   await expect(dialog).toBeVisible();
   return dialog;

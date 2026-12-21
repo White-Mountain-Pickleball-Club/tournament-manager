@@ -4583,3 +4583,6 @@ Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/publi
 
 ## 2026-12-20 — #1331 recap ?staff=1 + campaigns.recap_url (Builder)
 Split: [DB] PR #1338 (recap_url column + both campaign reports return it; schema only, no backfill — CoS sets the Leaf Peeper value once live) and [UX] PR (?staff=1 skips recap_view + campaign capture; design critic PASS). Next: merge DB, CoS sets leaf-peeper-2026 recap_url, dashboard #1571 reads it.
+
+## 2026-12-21 — #1344 manage-registration E2E
+Nightly E2E failed: the person page lists a player's history across tournaments, so the unscoped "Manage" click matched two rows. The spec now clicks the row for its own tournament. Next: nightly re-run on main.

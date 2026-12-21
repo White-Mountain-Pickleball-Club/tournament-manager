@@ -53,7 +53,7 @@ import {
 } from "../../lib/matchGeneration";
 import { buildDoubleElim, describeSource, type Slot } from "../../lib/doubleElim";
 import { resolveScoreRules, validateScore } from "../../lib/scoreValidation";
-import { pairRegistrations } from "../../lib/registrations";
+import { nextWaitlistPosition, pairRegistrations } from "../../lib/registrations";
 import {
   seedTeams,
   divisionFromEvent,
@@ -119,6 +119,7 @@ import { useEventWaitlist } from "../../hooks/useEventWaitlist";
 import { useWaitlistQueue, type ActionPlace } from "../../hooks/useWaitlistQueue";
 import {
   alreadyInEvent,
+  isEventFull,
   nextToOffer,
   type WaitlistEntry,
   type WaitlistReg,
@@ -1241,9 +1242,14 @@ function TeamsSection({
   const editExcludeForB =
     editSelA.mode === "existing" ? [editSelA.player.id] : [];
 
+  // The bracket is full: ask whether the team waits or goes in over the limit.
+  const [fullPrompt, setFullPrompt] = useState(false);
+  const [addedToWaitlist, setAddedToWaitlist] = useState<string | null>(null);
+
   const onAdd = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setAddedToWaitlist(null);
     if (selectionA.mode === "empty") {
       setError("Pick or enter Player A.");
       return;
@@ -1262,6 +1268,36 @@ function TeamsSection({
       setError(taken);
       setBusy(false);
       return;
+    }
+
+    try {
+      if (await isEventFull(event.id)) {
+        setFullPrompt(true);
+        setBusy(false);
+        return;
+      }
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+      return;
+    }
+    await addTeam("bracket");
+  };
+
+  // Writes the chosen team into the bracket, or as one entry at the end of its
+  // waitlist.
+  const addTeam = async (to: "bracket" | "waitlist") => {
+    setBusy(true);
+    setError(null);
+    let place: { status: "paid" | "waitlisted"; waitlist_position?: number } = { status: "paid" };
+    if (to === "waitlist") {
+      try {
+        place = { status: "waitlisted", waitlist_position: await nextWaitlistPosition(event.id) };
+      } catch (err) {
+        setError((err as Error).message);
+        setBusy(false);
+        return;
+      }
     }
 
     const aRes = await persistPlayerSelection(selectionA);
@@ -1289,7 +1325,7 @@ function TeamsSection({
         event_id: event.id,
         player_id: playerA.id,
         event_fee_cents: 0,
-        status: "paid",
+        ...place,
         partner_status: isDoubles ? "confirmed" : "solo",
       })
       .select()
@@ -1307,7 +1343,7 @@ function TeamsSection({
           event_id: event.id,
           player_id: playerB.id,
           event_fee_cents: 0,
-          status: "paid",
+          ...place,
           partner_status: "confirmed",
           partner_registration_id: regA.id,
         })
@@ -1332,6 +1368,11 @@ function TeamsSection({
     setSelectionA(emptySelection);
     setSelectionB(emptySelection);
     setBusy(false);
+    setAddedToWaitlist(
+      to === "waitlist"
+        ? `${[playerA, playerB].flatMap((p) => (p ? [`${p.first_name} ${p.last_name ?? ""}`.trim()] : [])).join(" & ")} added to the waitlist. Nobody was emailed.`
+        : null,
+    );
     await onChange();
   };
 
@@ -1896,6 +1937,11 @@ function TeamsSection({
         </div>
       </form>
 
+      {addedToWaitlist && (
+        <div role="status" style={{ ...statusPanelStyle("success"), margin: "12px 0" }}>
+          {addedToWaitlist}
+        </div>
+      )}
       {error && <ErrorBox message={error} />}
 
       {poolsLocked && showPoolColumn && (
@@ -2197,6 +2243,33 @@ function TeamsSection({
             );
           })()}
         </>
+      )}
+
+      {fullPrompt && (
+        <ConfirmModal
+          title="This bracket is full"
+          destructive={false}
+          body={
+            <>
+              It has {teams.length} {isDoubles ? "teams" : "players"} and the limit is{" "}
+              {event.max_teams}. Put them on the waitlist, or add them anyway and go over
+              the limit?
+            </>
+          }
+          confirmLabel="Add to waitlist"
+          alternate={{
+            label: "Add anyway",
+            onClick: async () => {
+              await addTeam("bracket");
+              setFullPrompt(false);
+            },
+          }}
+          onCancel={() => setFullPrompt(false)}
+          onConfirm={async () => {
+            await addTeam("waitlist");
+            setFullPrompt(false);
+          }}
+        />
       )}
 
       {pendingDelete && (

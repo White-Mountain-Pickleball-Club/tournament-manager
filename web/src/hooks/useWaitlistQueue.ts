@@ -7,6 +7,7 @@ import {
 } from "../lib/registrations";
 import {
   entryName,
+  isEventFull,
   splitQueue,
   type WaitlistEntry,
   type WaitlistEvent,
@@ -38,13 +39,17 @@ export function useWaitlistQueue({
   const [takingBack, setTakingBack] = useState<{ entry: WaitlistEntry; at: ActionPlace } | null>(
     null,
   );
+  const [overLimit, setOverLimit] = useState<{ entry: WaitlistEntry; at: ActionPlace } | null>(
+    null,
+  );
   const [error, setError] = useState<{ at: ActionPlace; text: string } | null>(null);
 
-  const run = async (key: string, at: ActionPlace, fn: () => Promise<string>) => {
+  const run = async (key: string, at: ActionPlace, fn: () => Promise<string | null>) => {
     setBusyKey(key);
     setError(null);
     try {
-      onChanged(await fn(), at);
+      const msg = await fn();
+      if (msg) onChanged(msg, at);
     } catch (e) {
       setError({ at, text: (e as { message?: string })?.message ?? "Something went wrong." });
     } finally {
@@ -52,8 +57,14 @@ export function useWaitlistQueue({
     }
   };
 
-  const offer = (e: WaitlistEntry, at: ActionPlace = "queue") =>
+  // A full event asks first; `overLimit` is the organizer's yes to that. A
+  // resend already holds its spot.
+  const offer = (e: WaitlistEntry, at: ActionPlace = "queue", overLimit = false) =>
     run(e.key, at, async () => {
+      if (!overLimit && e.lead.status === "waitlisted" && (await isEventFull(event.id))) {
+        setOverLimit({ entry: e, at });
+        return null;
+      }
       const { data, error } = await supabase.functions.invoke(
         "offer-waitlist-spot",
         { body: { registrationId: e.lead.id } },
@@ -64,6 +75,8 @@ export function useWaitlistQueue({
       return d?.emailed
         ? `Spot offered to ${name} — emailed ${d.email}.`
         : `Spot reserved for ${name}, but no email went out (${d?.detail ?? "unknown reason"}). Reach them another way.`;
+    }).finally(() => {
+      if (overLimit) setOverLimit(null);
     });
 
   // Move one entry to a new index in the line, then renumber 1..n.
@@ -117,6 +130,8 @@ export function useWaitlistQueue({
     setRemoving,
     takingBack,
     setTakingBack,
+    overLimit,
+    setOverLimit,
     offer,
     moveTo,
     takeBack,

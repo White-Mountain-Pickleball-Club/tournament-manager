@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { sendLoginLink } from "../../lib/onboardPlayer";
+import { isEventFull } from "../../lib/waitlist";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { PlayerRegistrationsModal } from "../../components/PlayerRegistrationsModal";
 import {
@@ -475,7 +476,7 @@ function ContactFormFields({
       )}
 
       <div style={{ display: "flex", gap: 8 }}>
-        <button style={canSave ? ctaPrimaryStyle : ctaPrimaryDisabledStyle} disabled={!canSave} onClick={submit}>
+        <button style={canSave ? ctaPrimaryStyle : ctaPrimaryDisabledStyle} disabled={!canSave} onClick={() => submit()}>
           {saving ? "Saving…" : submitLabel}
         </button>
         <button style={ctaSecondaryStyle} onClick={onCancel} disabled={saving}>Cancel</button>
@@ -592,10 +593,21 @@ function RegisterForEventModal({
 
   const canSubmit = chosen.length > 0 && offlineAmountsValid && !submitting;
 
-  const submit = async () => {
+  // Chosen events with no room left: ask before going over their limits.
+  const [fullEvents, setFullEvents] = useState<string[]>([]);
+
+  const submit = async (overLimit = false) => {
     setSubmitting(true);
     setError(null);
     try {
+      if (!overLimit) {
+        const full = await Promise.all(chosen.map((e) => isEventFull(e.id)));
+        const names = chosen.filter((_, i) => full[i]).map((e) => e.name);
+        if (names.length > 0) {
+          setFullEvents(names);
+          return;
+        }
+      }
       const res = await adminRegisterContact({
         organizationId: orgId,
         playerId: contact.playerId,
@@ -625,6 +637,7 @@ function RegisterForEventModal({
   };
 
   return (
+    <>
     <ModalShell title={`Register ${contact.firstName} ${contact.lastName}`.trim()} onClose={onClose}>
       {loadError && <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }}>{loadError}</div>}
 
@@ -738,7 +751,7 @@ function RegisterForEventModal({
           {error && <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">{error}</div>}
 
           <div style={{ display: "flex", gap: 8 }}>
-            <button style={canSubmit ? ctaPrimaryStyle : ctaPrimaryDisabledStyle} disabled={!canSubmit} onClick={submit}>
+            <button style={canSubmit ? ctaPrimaryStyle : ctaPrimaryDisabledStyle} disabled={!canSubmit} onClick={() => submit()}>
               {submitting ? "Registering…" : `Register for ${chosen.length || "…"} event${chosen.length === 1 ? "" : "s"}`}
             </button>
             <button style={ctaSecondaryStyle} onClick={onClose} disabled={submitting}>Cancel</button>
@@ -746,6 +759,25 @@ function RegisterForEventModal({
         </>
       )}
     </ModalShell>
+    {fullEvents.length > 0 && (
+      <ConfirmModal
+        title={fullEvents.length === 1 ? `${fullEvents[0]} is full` : "These events are full"}
+        destructive={false}
+        body={
+          <>
+            Registering {contact.firstName} takes {fullEvents.join(", ")} over the limit. To
+            put them in line instead, use the event's waitlist.
+          </>
+        }
+        confirmLabel="Register anyway"
+        onCancel={() => setFullEvents([])}
+        onConfirm={async () => {
+          await submit(true);
+          setFullEvents([]);
+        }}
+      />
+    )}
+    </>
   );
 }
 

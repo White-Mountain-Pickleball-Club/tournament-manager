@@ -19,6 +19,7 @@ export function ConfirmModal({
   confirmLabel,
   cancelLabel = "Cancel",
   destructive = true,
+  alternate,
   onCancel,
   onConfirm,
 }: {
@@ -27,6 +28,8 @@ export function ConfirmModal({
   confirmLabel: string;
   cancelLabel?: string;
   destructive?: boolean;
+  // A second way to go ahead, shown between Cancel and the main button.
+  alternate?: { label: string; onClick: () => void | Promise<void> };
   onCancel: () => void;
   onConfirm: () => void | Promise<void>;
 }) {
@@ -42,10 +45,10 @@ export function ConfirmModal({
     return () => window.removeEventListener("keydown", handler);
   }, [busy, onCancel]);
 
-  const onClickConfirm = async () => {
+  const act = async (fn: () => void | Promise<void>) => {
     setBusy(true);
     try {
-      await onConfirm();
+      await fn();
     } finally {
       setBusy(false);
     }
@@ -82,6 +85,7 @@ export function ConfirmModal({
           style={{
             marginTop: 20,
             display: "flex",
+            flexWrap: "wrap",
             gap: 8,
             justifyContent: "flex-end",
           }}
@@ -93,8 +97,17 @@ export function ConfirmModal({
           >
             {cancelLabel}
           </button>
+          {alternate && (
+            <button
+              onClick={() => act(alternate.onClick)}
+              disabled={busy}
+              style={secondaryBtn(busy)}
+            >
+              {alternate.label}
+            </button>
+          )}
           <button
-            onClick={onClickConfirm}
+            onClick={() => act(onConfirm)}
             disabled={busy}
             style={
               destructive ? destructiveBtn(busy) : primaryBtn(busy)

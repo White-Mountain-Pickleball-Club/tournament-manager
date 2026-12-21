@@ -71,6 +71,16 @@ export function nextToOffer(
   return line[0] ?? null;
 }
 
+// Is there no room left? The same answer players get. Throws when it can't be
+// checked, so nothing is added on a guess.
+export async function isEventFull(eventId: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("is_event_full", { p_event_id: eventId });
+  if (error) {
+    throw new Error("Couldn't check whether this bracket is full, so nothing was changed. Try again.");
+  }
+  return data === true;
+}
+
 // A plain sentence when any of these players is already in the event, so an
 // "add" can stop before it writes anything.
 export async function alreadyInEvent(

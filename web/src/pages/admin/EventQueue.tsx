@@ -100,6 +100,8 @@ export function QueueView({
     setRemoving,
     takingBack,
     setTakingBack,
+    overLimit,
+    setOverLimit,
     offer,
     moveTo,
     takeBack,
@@ -470,6 +472,23 @@ export function QueueView({
           confirmLabel="Take back offer"
           onCancel={() => setTakingBack(null)}
           onConfirm={() => takeBack(takingBack.entry, takingBack.at)}
+        />
+      )}
+
+      {overLimit && (
+        <ConfirmModal
+          title={`${event.name} is full`}
+          destructive={false}
+          body={
+            <>
+              Offering a spot to <strong>{entryName(overLimit.entry)}</strong> takes it
+              over its limit of {event.max_teams} {isDoubles ? "teams" : "players"}.
+              The limit itself stays the same.
+            </>
+          }
+          confirmLabel="Offer anyway"
+          onCancel={() => setOverLimit(null)}
+          onConfirm={() => offer(overLimit.entry, overLimit.at, true)}
         />
       )}
 

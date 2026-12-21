@@ -14,7 +14,11 @@ on 2026-08-27 to keep this lean; nothing was lost.
   teams table, where Take back offer replaces Edit/Remove (not once the event has matches).
 - Add team / edit team now refuse someone already registered or waiting in the event, before writing anything.
 - `loadWaitlists` reports a failed `is_event_full` as unknown, so neither screen claims an open spot from an error.
-- No migration, no new email. Known, unchanged: Offer spot can still take a full bracket over its cap.
+- Ron, same day: "When I add a team to an already full bracket -- it just adds the team and overrides the
+  settings". Cause: only the player pages and the move-bracket dialog ever looked at `max_teams`; Add team, Offer
+  spot and Contacts > Register wrote straight in. All three now ask first via `isEventFull` (Add team also offers
+  the waitlist). If the check itself fails, nothing is written.
+- No migration, no new email. The database still doesn't refuse a player's own sign-up to a full event: filed.
 - PROD waits on Ron's yes.
 
 ## 2026-12-20 (late night) — Link a child to a parent from the admin (#1327): built, reviewed, handed to the lane

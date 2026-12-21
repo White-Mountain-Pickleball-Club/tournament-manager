@@ -20,6 +20,7 @@ import {
   type Team,
   type Standing,
 } from "../../lib/bracketTeams";
+import { TeamNameLinks } from "../../components/admin/PlayerNameLink";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import {
@@ -1176,6 +1177,7 @@ function TeamsSection({
   hasMatches: boolean;
   onChange: () => Promise<void>;
 }) {
+  const { org } = useCurrentOrg();
   const isDoubles = event.format === "doubles";
   const [selectionA, setSelectionA] = useState<PlayerSelection>(emptySelection);
   const [selectionB, setSelectionB] = useState<PlayerSelection>(emptySelection);
@@ -2034,7 +2036,7 @@ function TeamsSection({
                         )}
                         <td style={{ ...tdStyle, color: inkMuted }}>{i + 1}</td>
                         <td style={{ ...tdStyle, fontWeight: 500 }}>
-                          {team.label}
+                          <TeamNameLinks captain={team.captain} partner={team.partner} orgSlug={org?.slug} backLabel="Teams" />
                         </td>
                         {showPoolColumn && (
                           <td style={tdStyle}>

@@ -5,6 +5,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -445,7 +446,7 @@ export default function PairingBoardPage() {
           >
             <span>
               <strong>
-                {selectedReg.player.first_name} {selectedReg.player.last_name}
+                <PlayerNameLink playerId={selectedReg.player.id} name={`${selectedReg.player.first_name} ${selectedReg.player.last_name}`} orgSlug={org?.slug} backLabel="Pairing board" />
               </strong>{" "}
               selected — click a {sideBLabel} below to pair them.
             </span>
@@ -577,12 +578,12 @@ export default function PairingBoardPage() {
                 >
                   <td style={tdStyle}>
                     <span style={{ fontWeight: 500 }}>
-                      {pair.regA.player.first_name} {pair.regA.player.last_name}
+                      <PlayerNameLink playerId={pair.regA.player.id} name={`${pair.regA.player.first_name} ${pair.regA.player.last_name}`} orgSlug={org?.slug} backLabel="Pairing board" />
                     </span>
                   </td>
                   <td style={tdStyle}>
                     <span style={{ fontWeight: 500 }}>
-                      {pair.regB.player.first_name} {pair.regB.player.last_name}
+                      <PlayerNameLink playerId={pair.regB.player.id} name={`${pair.regB.player.first_name} ${pair.regB.player.last_name}`} orgSlug={org?.slug} backLabel="Pairing board" />
                     </span>
                   </td>
                   <td style={{ ...tdStyle, color: inkMuted, fontSize: 12 }}>

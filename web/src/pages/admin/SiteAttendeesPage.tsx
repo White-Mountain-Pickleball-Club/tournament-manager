@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { usePlatformAdmin } from "../../hooks/usePlatformAdmin";
@@ -330,12 +331,7 @@ export default function SiteAttendeesPage() {
                     style={{ borderBottom: `1px solid ${ruleSoft}` }}
                   >
                     <td style={tdStyle}>
-                      <Link
-                        to={`/admin/players/${p.id}`}
-                        style={{ color: courtBlue, textDecoration: "none", fontWeight: 500 }}
-                      >
-                        {p.first_name} {p.last_name}
-                      </Link>
+                      <PlayerNameLink playerId={p.id} name={`${p.first_name} ${p.last_name}`} />
                     </td>
                     <td style={tdStyle}>
                       {p.email ?? <span style={{ color: inkMuted }}>—</span>}

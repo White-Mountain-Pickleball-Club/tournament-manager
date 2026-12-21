@@ -5,6 +5,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -75,6 +76,7 @@ type CancelResult = {
 
 type PendingWithdrawal = {
   id: string;
+  playerId: string | null;
   playerFirstName: string | null;
   playerLastName: string | null;
   eventName: string;
@@ -180,7 +182,7 @@ export default function TournamentDetailPage() {
       supabase
         .from("event_registrations")
         .select(
-          "id, withdrawal_requested_at, withdrawal_reason, entitled_refund_cents, players!event_registrations_player_id_fkey(first_name, last_name), events!inner(name, event_fee_cents, tournament_id)",
+          "id, withdrawal_requested_at, withdrawal_reason, entitled_refund_cents, players!event_registrations_player_id_fkey(id, first_name, last_name), events!inner(name, event_fee_cents, tournament_id)",
         )
         .eq("events.tournament_id", tData.id)
         .not("withdrawal_requested_at", "is", null)
@@ -198,7 +200,7 @@ export default function TournamentDetailPage() {
       withdrawal_requested_at: string;
       withdrawal_reason: string | null;
       entitled_refund_cents: number | null;
-      players: { first_name: string | null; last_name: string | null } | null;
+      players: { id: string; first_name: string | null; last_name: string | null } | null;
       events: { name: string; event_fee_cents: number };
     };
     const wdRows = (withdrawRes.data ?? []) as unknown as WithdrawRow[];
@@ -209,6 +211,7 @@ export default function TournamentDetailPage() {
         const requestedAt = new Date(row.withdrawal_requested_at);
         return {
           id: row.id,
+          playerId: row.players?.id ?? null,
           playerFirstName: row.players?.first_name ?? null,
           playerLastName: row.players?.last_name ?? null,
           eventName: row.events.name,
@@ -949,7 +952,7 @@ export default function TournamentDetailPage() {
                 >
                   <div style={{ flex: 1, minWidth: 200 }}>
                     <div style={{ fontWeight: 600, fontSize: 14, color: ink }}>
-                      {playerName}
+                      <PlayerNameLink playerId={wd.playerId} name={playerName} backLabel="Tournament" />
                     </div>
                     <div style={{ fontSize: 13, color: inkSoft, marginTop: 2 }}>
                       {wd.eventName}

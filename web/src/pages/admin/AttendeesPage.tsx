@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -1025,7 +1026,7 @@ function ConfirmedPairRows({
                 flexShrink: 0,
               }}
             />
-            {playerFullName(primary.player)}
+            <PlayerNameLink playerId={primary.player.id} name={playerFullName(primary.player)} backLabel="Attendees" />
           </div>
         </td>
         <td style={{ ...tdStyle, paddingBottom: 3 }}>
@@ -1054,7 +1055,7 @@ function ConfirmedPairRows({
                 flexShrink: 0,
               }}
             />
-            {playerFullName(partner.player)}
+            <PlayerNameLink playerId={partner.player.id} name={playerFullName(partner.player)} backLabel="Attendees" />
           </div>
         </td>
         <td style={{ ...tdStyle, paddingTop: 3 }}>
@@ -1091,7 +1092,7 @@ function SingleEntryRow({
       }}
     >
       <td style={{ ...tdStyle, fontWeight: 500 }}>
-        {playerFullName(reg.player)}
+        <PlayerNameLink playerId={reg.player.id} name={playerFullName(reg.player)} backLabel="Attendees" />
       </td>
       <td style={tdStyle}>
         <ContactCell player={reg.player} />
@@ -1283,7 +1284,7 @@ function SeekersByDivision({
                       }}
                     >
                       <span style={{ fontWeight: 500, fontSize: 13, color: ink }}>
-                        {playerFullName(s.player)}
+                        <PlayerNameLink playerId={s.player.id} name={playerFullName(s.player)} backLabel="Attendees" />
                       </span>
                       {g && <span style={seekerPillStyle}>{g}</span>}
                       {rating && (

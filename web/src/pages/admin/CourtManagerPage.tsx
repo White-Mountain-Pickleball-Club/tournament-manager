@@ -6,6 +6,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { TeamNameLinks } from "../../components/admin/PlayerNameLink";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { assignSuggestions } from "../../lib/courtSuggestions";
@@ -57,6 +58,8 @@ type Team = {
   captainRegId: string;
   partnerRegId: string | null;
   label: string;
+  captain: { id: string; first_name: string; last_name: string };
+  partner: { id: string; first_name: string; last_name: string } | null;
 };
 
 // Court manager: dispatches pending matches onto a configurable number of
@@ -606,6 +609,10 @@ function CourtCard({
   // keys this card by `${court}:${assigned?.id ?? "empty"}` — different
   // assignment ⇒ full remount.
 
+  const teamNode = (regId: string | null) => {
+    const t = regId ? teamByAnyRegId.get(regId) : undefined;
+    return t ? <TeamNameLinks captain={t.captain} partner={t.partner} backLabel="Courts" /> : "—";
+  };
   const teamLabel = (regId: string | null) =>
     regId ? (teamByAnyRegId.get(regId)?.label ?? "—") : "—";
 
@@ -638,11 +645,11 @@ function CourtCard({
         <CardHeader court={court} status="In progress" statusColor={successFg} />
         <StageBadge label={assignedStageLabel} />
         <div style={teamRow}>
-          <span style={teamNameStyle}>{teamLabel(assigned.team_a_reg_id)}</span>
+          <span style={teamNameStyle}>{teamNode(assigned.team_a_reg_id)}</span>
         </div>
         <div style={{ ...teamRow, color: inkMuted }}>vs</div>
         <div style={teamRow}>
-          <span style={teamNameStyle}>{teamLabel(assigned.team_b_reg_id)}</span>
+          <span style={teamNameStyle}>{teamNode(assigned.team_b_reg_id)}</span>
         </div>
 
         <MatchTimer startedAt={assigned.started_at} expectedMinutes={plannedMinutesFor(assigned, event)} />
@@ -987,6 +994,8 @@ function buildTeamLookup(
       captainRegId: captainReg.id,
       partnerRegId: partnerReg?.id ?? null,
       label,
+      captain,
+      partner: partner ?? null,
     };
     lookup.set(captainReg.id, team);
     if (partnerReg) lookup.set(partnerReg.id, team);

@@ -36,3 +36,10 @@ vite.config.ts.timestamp-*
 # says not to commit them. The verdicts beside them ARE committed — the
 # pre-push gate reads them.
 .design/shots/
+
+# wmpc-managed: secrets copies (convention-sync)
+.env.*
+!.env.example
+!.env.*.example
+!.env.template
+!.env.*.template

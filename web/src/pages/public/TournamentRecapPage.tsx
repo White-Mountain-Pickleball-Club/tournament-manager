@@ -12,6 +12,7 @@ import {
 } from "../../lib/tournamentSummary";
 import { TournamentSummaryReport } from "../../components/TournamentSummaryReport";
 import {
+  isStaffView,
   captureCampaign,
   recordRecapViewEvent,
   resolveTournamentCampaign,
@@ -59,6 +60,7 @@ export default function TournamentRecapPage() {
   const { orgSlug, tournamentSlug } = useParams<{ orgSlug: string; tournamentSlug: string }>();
   const [searchParams] = useSearchParams();
   const taggedCampaign = searchParams.get("c");
+  const staffView = isStaffView(searchParams.toString());
   const [payload, setPayload] = useState<RecapPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -100,7 +102,8 @@ export default function TournamentRecapPage() {
   // names. Also stamps the tournament on the row: without it,
   // campaign_events' RLS hides the row from every org admin.
   useEffect(() => {
-    if (!orgSlug || !tournamentSlug) return;
+    // `?staff=1`: a staff open counts nothing and captures nothing.
+    if (!orgSlug || !tournamentSlug || staffView) return;
     let cancelled = false;
     (async () => {
       const resolved =

@@ -5,6 +5,22 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-21 — Waitlist on a bracket's Teams tab (#1341)
+
+- Names (#1326) and Family (#1327) are LIVE on PROD: promotion #1335, merged 2026-12-21T04:24Z.
+- Ron: "build now here". The Teams tab now carries that event's waitlist: add, offer, take back, reorder, edit,
+  remove, all through one `useWaitlistQueue` + `QueueView` shared with the Waitlist page (`EventQueue.tsx`).
+- An open spot is announced above the teams with the offer button. Offered-but-unpaid teams are marked in the
+  teams table, where Take back offer replaces Edit/Remove (not once the event has matches).
+- Add team / edit team now refuse someone already registered or waiting in the event, before writing anything.
+- `loadWaitlists` reports a failed `is_event_full` as unknown, so neither screen claims an open spot from an error.
+- Ron, same day: "When I add a team to an already full bracket -- it just adds the team and overrides the
+  settings". Cause: only the player pages and the move-bracket dialog ever looked at `max_teams`; Add team, Offer
+  spot and Contacts > Register wrote straight in. All three now ask first via `isEventFull` (Add team also offers
+  the waitlist). If the check itself fails, nothing is written.
+- No migration, no new email. The database still doesn't refuse a player's own sign-up to a full event: filed.
+- PROD waits on Ron's yes.
+
 ## 2026-12-20 (late night) — Link a child to a parent from the admin (#1327): built, reviewed, handed to the lane
 
 - ✅ #1330 (player names) merged; confirmed on test.bertanderne.com. Not on PROD: Ron's yes, asked once both are on TEST.
@@ -4564,3 +4580,6 @@ Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/publi
 - Shared `PlayerNameLink` / `TeamNameLinks` (components/admin); manage page back link returns to the originating screen ("Back to Teams"). Wired: Event console Teams, Attendees by event, pending partner invites, Check-in, Waitlist, Pairing board (banner + paired list), Court managers (both), Change requests, Withdrawal requests, Org contacts, Site attendees/unregistered.
 - Left plain on purpose: pool sheets + scorecards (print sheets), email history (email addresses only), pairing-board tiles (buttons — a link inside would break select), tournament staff contacts (not players). Schedule/standings/bracket labels are team strings with no player ids.
 - Not verified in a browser (no sign-in); typecheck + build pass, no new lint errors.
+
+## 2026-12-20 — #1331 recap ?staff=1 + campaigns.recap_url (Builder)
+Split: [DB] PR #1338 (recap_url column + both campaign reports return it; schema only, no backfill — CoS sets the Leaf Peeper value once live) and [UX] PR (?staff=1 skips recap_view + campaign capture; design critic PASS). Next: merge DB, CoS sets leaf-peeper-2026 recap_url, dashboard #1571 reads it.

@@ -190,6 +190,7 @@ export type Database = {
           display_name: string
           ends_at: string | null
           organization_id: string
+          recap_url: string | null
           report_state: string
           slug: string
           starts_at: string | null
@@ -200,6 +201,7 @@ export type Database = {
           display_name: string
           ends_at?: string | null
           organization_id: string
+          recap_url?: string | null
           report_state?: string
           slug: string
           starts_at?: string | null
@@ -209,6 +211,7 @@ export type Database = {
           display_name?: string
           ends_at?: string | null
           organization_id?: string
+          recap_url?: string | null
           report_state?: string
           slug?: string
           starts_at?: string | null

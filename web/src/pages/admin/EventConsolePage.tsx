@@ -53,7 +53,7 @@ import {
 } from "../../lib/matchGeneration";
 import { buildDoubleElim, describeSource, type Slot } from "../../lib/doubleElim";
 import { resolveScoreRules, validateScore } from "../../lib/scoreValidation";
-import { pairRegistrations } from "../../lib/registrations";
+import { nextWaitlistPosition, pairRegistrations } from "../../lib/registrations";
 import {
   seedTeams,
   divisionFromEvent,
@@ -112,7 +112,19 @@ import {
   warnFg,
   bodyFontStack,
   headingFontStack,
+  ctaSecondaryStyle,
+  statusPanelStyle,
 } from "../../lib/publicTheme";
+import { useEventWaitlist } from "../../hooks/useEventWaitlist";
+import { useWaitlistQueue, type ActionPlace } from "../../hooks/useWaitlistQueue";
+import {
+  alreadyInEvent,
+  isEventFull,
+  nextToOffer,
+  type WaitlistEntry,
+  type WaitlistReg,
+} from "../../lib/waitlist";
+import { OfferedPill, OpenSpotCallout, QueueView } from "./EventQueue";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
 import { PlayerLink, TeamLinks } from "../../components/PlayerLink";
 
@@ -1029,10 +1041,13 @@ export default function EventConsolePage() {
       )}
 
       {activeTab === "teams" && (
-        <TeamsSection
+        <BracketTeamsTab
           event={event}
           teams={teams}
+          regs={regs}
           hasMatches={matches.length > 0}
+          tournamentName={tournament.name}
+          orgId={org.id}
           onChange={reload}
         />
       )}
@@ -1174,11 +1189,27 @@ function TeamsSection({
   teams: serverTeams,
   hasMatches,
   onChange,
+  top,
+  offerShowing = false,
+  offeredRow,
+  onTakeBack,
+  onRemoved,
+  onWaitlisted,
 }: {
   event: Event;
   teams: Team[];
   hasMatches: boolean;
   onChange: () => Promise<void>;
+  // The rest is given on the Teams tab, which has the event's waitlist below.
+  top?: ReactNode;
+  // An open-spot offer is on screen and is the one filled button.
+  offerShowing?: boolean;
+  offeredRow?: (team: Team) => { pill: ReactNode; entry: WaitlistEntry | null } | null;
+  onTakeBack?: (entry: WaitlistEntry) => void;
+  onRemoved?: () => void;
+  // Says a team went to the waitlist, in the tab's own place for results, where
+  // the next action replaces it. Without it the message shows under the form.
+  onWaitlisted?: (msg: string) => void;
 }) {
   const isDoubles = event.format === "doubles";
   const [selectionA, setSelectionA] = useState<PlayerSelection>(emptySelection);
@@ -1215,9 +1246,14 @@ function TeamsSection({
   const editExcludeForB =
     editSelA.mode === "existing" ? [editSelA.player.id] : [];
 
+  // The bracket is full: ask whether the team waits or goes in over the limit.
+  const [fullPrompt, setFullPrompt] = useState(false);
+  const [addedToWaitlist, setAddedToWaitlist] = useState<string | null>(null);
+
   const onAdd = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setAddedToWaitlist(null);
     if (selectionA.mode === "empty") {
       setError("Pick or enter Player A.");
       return;
@@ -1227,6 +1263,46 @@ function TeamsSection({
       return;
     }
     setBusy(true);
+
+    const taken = await alreadyInEvent(
+      event.id,
+      [selectionA, selectionB].flatMap((s) => (s.mode === "existing" ? [s.player.id] : [])),
+    );
+    if (taken) {
+      setError(taken);
+      setBusy(false);
+      return;
+    }
+
+    try {
+      if (await isEventFull(event.id)) {
+        setFullPrompt(true);
+        setBusy(false);
+        return;
+      }
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+      return;
+    }
+    await addTeam("bracket");
+  };
+
+  // Writes the chosen team into the bracket, or as one entry at the end of its
+  // waitlist.
+  const addTeam = async (to: "bracket" | "waitlist") => {
+    setBusy(true);
+    setError(null);
+    let place: { status: "paid" | "waitlisted"; waitlist_position?: number } = { status: "paid" };
+    if (to === "waitlist") {
+      try {
+        place = { status: "waitlisted", waitlist_position: await nextWaitlistPosition(event.id) };
+      } catch (err) {
+        setError((err as Error).message);
+        setBusy(false);
+        return;
+      }
+    }
 
     const aRes = await persistPlayerSelection(selectionA);
     if (!aRes.player) {
@@ -1253,7 +1329,7 @@ function TeamsSection({
         event_id: event.id,
         player_id: playerA.id,
         event_fee_cents: 0,
-        status: "paid",
+        ...place,
         partner_status: isDoubles ? "confirmed" : "solo",
       })
       .select()
@@ -1271,7 +1347,7 @@ function TeamsSection({
           event_id: event.id,
           player_id: playerB.id,
           event_fee_cents: 0,
-          status: "paid",
+          ...place,
           partner_status: "confirmed",
           partner_registration_id: regA.id,
         })
@@ -1297,6 +1373,12 @@ function TeamsSection({
     setSelectionB(emptySelection);
     setBusy(false);
     await onChange();
+    if (to === "waitlist") {
+      const names = [playerA, playerB]
+        .flatMap((p) => (p ? [`${p.first_name} ${p.last_name ?? ""}`.trim()] : []))
+        .join(" & ");
+      (onWaitlisted ?? setAddedToWaitlist)(`${names} added to the waitlist. Nobody was emailed.`);
+    }
   };
 
   // Two-step delete: clicking Remove opens a confirm modal, the
@@ -1316,6 +1398,7 @@ function TeamsSection({
     if (!pendingDelete) return;
     setDeleting(true);
     setError(null);
+    setAddedToWaitlist(null);
     const ids = [pendingDelete.captainRegId];
     if (pendingDelete.partnerRegId) ids.push(pendingDelete.partnerRegId);
 
@@ -1368,6 +1451,7 @@ function TeamsSection({
       return;
     }
     setPendingDelete(null);
+    onRemoved?.();
     await onChange();
   };
 
@@ -1416,6 +1500,19 @@ function TeamsSection({
       return;
     }
     setBusy(true);
+
+    const own = [team.captain.id, team.partner?.id];
+    const taken = await alreadyInEvent(
+      event.id,
+      [editSelA, editSelB].flatMap((s) =>
+        s.mode === "existing" && !own.includes(s.player.id) ? [s.player.id] : [],
+      ),
+    );
+    if (taken) {
+      setError(taken);
+      setBusy(false);
+      return;
+    }
 
     const aRes = await persistPlayerSelection(editSelA);
     if (!aRes.player) {
@@ -1715,7 +1812,7 @@ function TeamsSection({
         title={`Teams (${teams.length}${event.max_teams ? ` / ${event.max_teams}` : ""})`}
         right={
           <div
-            style={{ display: "flex", alignItems: "center", gap: 12 }}
+            style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12 }}
           >
             {savingOrder && (
               <span
@@ -1737,7 +1834,7 @@ function TeamsSection({
               <button
                 onClick={() => void seedByDupr()}
                 disabled={busy || savingOrder || seeding}
-                style={tinySecondaryBtn}
+                style={{ ...tinySecondaryBtn, minHeight: 44 }}
                 title="Order every team by combined DUPR (seed 1 = strongest). Falls back to singles DUPR, then self-rating, then the division floor. Drag rows to fine-tune afterward."
               >
                 {seeding ? "Seeding…" : "Seed by DUPR"}
@@ -1748,7 +1845,7 @@ function TeamsSection({
                 <button
                   onClick={() => void randomizeSeeds()}
                   disabled={busy || savingOrder || hasMatches || teams.length < 2}
-                  style={tinySecondaryBtn}
+                  style={{ ...tinySecondaryBtn, minHeight: 44 }}
                   title={hasMatches ? "Locked — bracket already generated. Reset it first." : "Shuffle the seed order. Drag rows to fine-tune."}
                 >
                   Randomize seeds
@@ -1757,7 +1854,7 @@ function TeamsSection({
                   <button
                     onClick={() => void randomizeRemaining()}
                     disabled={busy || randomizing || hasMatches || loose.length < 2}
-                    style={tinyPrimaryBtn}
+                    style={{ ...(offerShowing ? tinySecondaryBtn : tinyPrimaryBtn), minHeight: 44 }}
                     title={loose.length < 2 ? "Everyone already has a partner." : `Pair the ${loose.length} unpaired players at random. Hand-built teams are not touched.`}
                   >
                     {randomizing ? "Pairing…" : `Randomize remaining (${loose.length})`}
@@ -1772,7 +1869,7 @@ function TeamsSection({
                   disabled={
                     busy || savingOrder || teams.length === 0 || poolsLocked
                   }
-                  style={tinyPrimaryBtn}
+                  style={{ ...(offerShowing ? tinySecondaryBtn : tinyPrimaryBtn), minHeight: 44 }}
                   title={
                     poolsLocked
                       ? "Locked — games already created. Reset all matches first to redistribute pools."
@@ -1786,7 +1883,7 @@ function TeamsSection({
                   disabled={
                     busy || savingOrder || teams.length === 0 || poolsLocked
                   }
-                  style={tinySecondaryBtn}
+                  style={{ ...tinySecondaryBtn, minHeight: 44 }}
                   title={
                     poolsLocked
                       ? "Locked — games already created. Reset all matches first to redistribute pools."
@@ -1801,10 +1898,13 @@ function TeamsSection({
         }
       />
 
+      {top}
+
       <form
         onSubmit={onAdd}
         style={{
           display: "flex",
+          flexWrap: "wrap",
           gap: 12,
           alignItems: "flex-start",
           marginBottom: 16,
@@ -1814,27 +1914,40 @@ function TeamsSection({
           borderRadius: 6,
         }}
       >
-        <PlayerPicker
-          label="Player A"
-          selection={selectionA}
-          onChange={setSelectionA}
-          excludePlayerIds={excludeForA}
-        />
-        {isDoubles && (
+        <div style={pickerCell}>
           <PlayerPicker
-            label="Player B"
-            selection={selectionB}
-            onChange={setSelectionB}
-            excludePlayerIds={excludeForB}
+            label="Player A"
+            selection={selectionA}
+            onChange={setSelectionA}
+            excludePlayerIds={excludeForA}
           />
+        </div>
+        {isDoubles && (
+          <div style={pickerCell}>
+            <PlayerPicker
+              label="Player B"
+              selection={selectionB}
+              onChange={setSelectionB}
+              excludePlayerIds={excludeForB}
+            />
+          </div>
         )}
         <div style={{ paddingTop: 18 }}>
-          <button type="submit" disabled={busy} style={primaryBtn(busy)}>
+          <button
+            type="submit"
+            disabled={busy}
+            style={{ ...primaryBtn(busy), ...(offerShowing && demoted), minHeight: 44 }}
+          >
             {busy ? "Adding…" : "Add team"}
           </button>
         </div>
       </form>
 
+      {addedToWaitlist && (
+        <div role="status" style={{ ...statusPanelStyle("success"), margin: "12px 0" }}>
+          {addedToWaitlist}
+        </div>
+      )}
       {error && <ErrorBox message={error} />}
 
       {poolsLocked && showPoolColumn && (
@@ -1891,20 +2004,21 @@ function TeamsSection({
                   <tr style={tableHeadRow}>
                     {showSeedColumn && (
                       <th
-                        style={{ ...thStyle, width: 36 }}
+                        style={{ ...thStyle, ...teamCell, width: 36 }}
                         aria-label="Drag"
                       />
                     )}
-                    <th style={{ ...thStyle, width: 40 }}>#</th>
-                    <th style={thStyle}>Team</th>
+                    <th style={{ ...thStyle, ...teamCell, width: 40 }}>#</th>
+                    <th style={{ ...thStyle, ...teamCell }}>Team</th>
                     {showPoolColumn && (
-                      <th style={{ ...thStyle, width: 110 }}>Pool</th>
+                      <th style={{ ...thStyle, ...teamCell, width: 110 }}>Pool</th>
                     )}
-                    <th style={{ ...thStyle, width: 140 }}>Actions</th>
+                    <th style={{ ...thStyle, ...teamCell, width: 150 }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {teams.map((team, i) => {
+                    const offered = offeredRow?.(team);
                     if (editingTeamId === team.captainRegId) {
                       return (
                         <tr
@@ -1920,21 +2034,25 @@ function TeamsSection({
                                 flexWrap: "wrap",
                               }}
                             >
-                              <PlayerPicker
-                                label="Player A"
-                                selection={editSelA}
-                                onChange={setEditSelA}
-                                excludePlayerIds={editExcludeForA}
-                                alwaysShowContactFields
-                              />
-                              {isDoubles && (
+                              <div style={pickerCell}>
                                 <PlayerPicker
-                                  label="Player B"
-                                  selection={editSelB}
-                                  onChange={setEditSelB}
-                                  excludePlayerIds={editExcludeForB}
+                                  label="Player A"
+                                  selection={editSelA}
+                                  onChange={setEditSelA}
+                                  excludePlayerIds={editExcludeForA}
                                   alwaysShowContactFields
                                 />
+                              </div>
+                              {isDoubles && (
+                                <div style={pickerCell}>
+                                  <PlayerPicker
+                                    label="Player B"
+                                    selection={editSelB}
+                                    onChange={setEditSelB}
+                                    excludePlayerIds={editExcludeForB}
+                                    alwaysShowContactFields
+                                  />
+                                </div>
                               )}
                               <div
                                 style={{
@@ -1946,14 +2064,14 @@ function TeamsSection({
                                 <button
                                   onClick={() => void saveEdit()}
                                   disabled={busy}
-                                  style={tinyPrimaryBtn}
+                                  style={{ ...tinyPrimaryBtn, minHeight: 44 }}
                                 >
                                   {busy ? "Saving…" : "Save"}
                                 </button>
                                 <button
                                   onClick={cancelEdit}
                                   disabled={busy}
-                                  style={tinySecondaryBtn}
+                                  style={{ ...tinySecondaryBtn, minHeight: 44 }}
                                 >
                                   Cancel
                                 </button>
@@ -2023,7 +2141,7 @@ function TeamsSection({
                         {showSeedColumn && (
                           <td
                             style={{
-                              ...tdStyle,
+                              ...tdStyle, ...teamCell,
                               color: inkMuted,
                               textAlign: "center",
                               userSelect: "none",
@@ -2036,12 +2154,13 @@ function TeamsSection({
                             ⋮⋮
                           </td>
                         )}
-                        <td style={{ ...tdStyle, color: inkMuted }}>{i + 1}</td>
-                        <td style={{ ...tdStyle, fontWeight: 500 }}>
+                        <td style={{ ...tdStyle, ...teamCell, color: inkMuted }}>{i + 1}</td>
+                        <td style={{ ...tdStyle, ...teamCell, fontWeight: 500 }}>
                           <TeamLinks team={team} />
+                          {offered && <div style={{ marginTop: 4 }}>{offered.pill}</div>}
                         </td>
                         {showPoolColumn && (
-                          <td style={tdStyle}>
+                          <td style={{ ...tdStyle, ...teamCell }}>
                             <select
                               value={team.poolIndex ?? ""}
                               disabled={poolsLocked}
@@ -2080,30 +2199,46 @@ function TeamsSection({
                             </select>
                           </td>
                         )}
-                        <td style={tdStyle}>
+                        <td style={{ ...tdStyle, ...teamCell }}>
                           <div
                             style={{
                               display: "flex",
+                              // Stacks when a pool column leaves no room for both.
+                              flexWrap: "wrap",
                               gap: 6,
                               justifyContent: "flex-end",
                             }}
                           >
-                            <button
-                              onClick={() => startEdit(team)}
-                              onMouseDown={(e) => e.stopPropagation()}
-                              disabled={editingTeamId !== null}
-                              style={tinySecondaryBtn}
-                            >
-                              Edit
-                            </button>
-                            <button
-                              onClick={() => onDelete(team)}
-                              onMouseDown={(e) => e.stopPropagation()}
-                              disabled={editingTeamId !== null}
-                              style={tinyDangerBtn}
-                            >
-                              Remove
-                            </button>
+                            {offered?.entry ? (
+                              <button
+                                type="button"
+                                onClick={() => offered.entry && onTakeBack?.(offered.entry)}
+                                onMouseDown={(e) => e.stopPropagation()}
+                                disabled={editingTeamId !== null}
+                                style={{ ...tinySecondaryBtn, minHeight: 44 }}
+                              >
+                                Take back offer
+                              </button>
+                            ) : (
+                              <>
+                                <button
+                                  onClick={() => startEdit(team)}
+                                  onMouseDown={(e) => e.stopPropagation()}
+                                  disabled={editingTeamId !== null}
+                                  style={{ ...tinySecondaryBtn, minHeight: 44 }}
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  onClick={() => onDelete(team)}
+                                  onMouseDown={(e) => e.stopPropagation()}
+                                  disabled={editingTeamId !== null}
+                                  style={{ ...tinyDangerBtn, minHeight: 44 }}
+                                >
+                                  Remove
+                                </button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -2114,6 +2249,33 @@ function TeamsSection({
             );
           })()}
         </>
+      )}
+
+      {fullPrompt && (
+        <ConfirmModal
+          title="This bracket is full"
+          destructive={false}
+          body={
+            <>
+              It has {teams.length} {isDoubles ? "teams" : "players"} and the limit is{" "}
+              {event.max_teams}. Put them on the waitlist, or add them anyway and go over
+              the limit?
+            </>
+          }
+          confirmLabel="Add to waitlist"
+          alternate={{
+            label: "Add anyway",
+            onClick: async () => {
+              await addTeam("bracket");
+              setFullPrompt(false);
+            },
+          }}
+          onCancel={() => setFullPrompt(false)}
+          onConfirm={async () => {
+            await addTeam("waitlist");
+            setFullPrompt(false);
+          }}
+        />
       )}
 
       {pendingDelete && (
@@ -2141,6 +2303,172 @@ function TeamsSection({
         />
       )}
     </section>
+  );
+}
+
+const WAITLIST_ID = "waitlist";
+const NO_REGS: WaitlistReg[] = [];
+
+// The Teams tab: the teams, and below them this event's waitlist. The offer for
+// an open spot sits above the teams, which can run to several screens.
+function BracketTeamsTab({
+  event,
+  teams,
+  regs,
+  hasMatches,
+  tournamentName,
+  orgId,
+  onChange,
+}: {
+  event: Event;
+  teams: Team[];
+  regs: EventRegistration[];
+  hasMatches: boolean;
+  tournamentName: string;
+  orgId: string;
+  onChange: () => Promise<void>;
+}) {
+  // Refetched with the registrations, so the two lists change together.
+  const { data, error, retry } = useEventWaitlist(event.id, regs);
+  const [notice, setNotice] = useState<{ at: ActionPlace; text: string } | null>(null);
+  const onChanged = (text: string, at: ActionPlace = "queue") => {
+    setNotice({ at, text });
+    void onChange();
+  };
+  const queue = useWaitlistQueue({
+    event,
+    regs: data?.regs ?? NO_REGS,
+    onStart: () => setNotice(null),
+    onChanged,
+  });
+  // One result at a time: a new one, or a change to the teams, retires the last.
+  const replaceResult = (next: { at: ActionPlace; text: string } | null) => {
+    queue.clearError();
+    setNotice(next);
+  };
+  const full = data?.full.get(event.id) ?? null;
+  const head = nextToOffer(event, full, queue, true);
+
+  // A result shown up here can be a long way from the row that was pressed.
+  const topRef = useRef<HTMLDivElement | null>(null);
+  const topFailed = queue.error?.at === "teams";
+  const topText =
+    topFailed && queue.error ? queue.error.text : notice?.at === "teams" ? notice.text : null;
+  useEffect(() => {
+    if (topText) topRef.current?.focus();
+  }, [topText]);
+  // Removing a team can open a spot; the answer arrives with the next fetch.
+  const teamRemoved = useRef(false);
+  useEffect(() => {
+    if (!teamRemoved.current) return;
+    teamRemoved.current = false;
+    if (head) topRef.current?.focus();
+  }, [data, head]);
+
+  const offeredRow = (team: Team) => {
+    const ids = [team.captainRegId, team.partnerRegId].filter(Boolean);
+    const unpaid = regs.filter(
+      (r) => ids.includes(r.id) && r.status === "waitlisted_pending_payment",
+    );
+    if (unpaid.length === 0) return null;
+    const whole = unpaid.length === ids.length;
+    const one = unpaid[0].player_id === team.captain.id ? team.captain : team.partner;
+    return {
+      pill: <OfferedPill name={whole ? undefined : (one?.first_name ?? undefined)} />,
+      // Taking a spot back leaves matches alone, so a team already in the
+      // schedule keeps Remove, which deletes them.
+      entry:
+        whole && !hasMatches
+          ? (queue.offered.find((e) => e.regs.some((r) => ids.includes(r.id))) ?? null)
+          : null,
+    };
+  };
+
+  return (
+    <>
+      <TeamsSection
+        event={event}
+        teams={teams}
+        hasMatches={hasMatches}
+        onChange={async () => {
+          replaceResult(null);
+          await onChange();
+        }}
+        offerShowing={!!head}
+        onWaitlisted={(text) => replaceResult({ at: "teams", text })}
+        onRemoved={() => {
+          teamRemoved.current = true;
+        }}
+        top={
+          <div ref={topRef} tabIndex={-1} style={{ outline: "none" }}>
+            <a
+              href={`#${WAITLIST_ID}`}
+              onClick={(e) => {
+                e.preventDefault();
+                const el = document.getElementById(WAITLIST_ID);
+                el?.scrollIntoView({ block: "start" });
+                el?.focus({ preventScroll: true });
+              }}
+              style={{ display: "inline-flex", alignItems: "center", minHeight: 44, fontSize: 13, color: courtBlue }}
+            >
+              Waitlist{data ? ` (${queue.line.length})` : ""}
+            </a>
+            {topText && (
+              <div
+                role={topFailed ? "alert" : "status"}
+                style={{ ...statusPanelStyle(topFailed ? "danger" : "success"), marginBottom: 12 }}
+              >
+                {topText}
+              </div>
+            )}
+            {head && (
+              <div style={{ marginBottom: 12 }}>
+                <OpenSpotCallout queue={queue} head={head} at="teams" />
+              </div>
+            )}
+          </div>
+        }
+        offeredRow={offeredRow}
+        onTakeBack={(entry) => queue.setTakingBack({ entry, at: "teams" })}
+      />
+      <div id={WAITLIST_ID} tabIndex={-1} style={{ marginTop: 28, outline: "none", scrollMarginTop: 16 }}>
+        {error && (
+          <div role="alert" style={{ ...statusPanelStyle("danger"), marginBottom: 12 }}>
+            Couldn't load the waitlist.
+            <button
+              type="button"
+              onClick={retry}
+              style={{ ...ctaSecondaryStyle, display: "block", minHeight: 44, marginTop: 10 }}
+            >
+              Try again
+            </button>
+          </div>
+        )}
+        {!data && !error && (
+          <>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Waitlist</h2>
+            <div style={{ fontSize: 13, color: inkSoft, marginTop: 2 }}>Loading waitlist…</div>
+          </>
+        )}
+        {data && (
+          <QueueView
+            variant="bracket"
+            queue={queue}
+            event={event}
+            regs={data.regs}
+            heldInvites={data.heldInvites}
+            full={full}
+            tournamentName={tournamentName}
+            orgId={orgId}
+            notice={notice?.at === "queue" ? notice.text : null}
+            onAdded={(msg) => {
+              queue.clearError();
+              onChanged(msg);
+            }}
+          />
+        )}
+      </div>
+    </>
   );
 }
 
@@ -3627,6 +3955,8 @@ function SectionHeader({
         display: "flex",
         justifyContent: "space-between",
         alignItems: "center",
+        flexWrap: "wrap",
+        gap: 8,
         marginBottom: 12,
       }}
     >
@@ -3700,6 +4030,12 @@ const thStyle: CSSProperties = {
   textTransform: "uppercase",
   letterSpacing: 0.5,
   fontWeight: 500,
+};
+
+// Teams table: tighter sides on a phone, where a pool column has to fit too.
+const teamCell: CSSProperties = {
+  paddingLeft: "clamp(6px, 1.5vw, 12px)",
+  paddingRight: "clamp(6px, 1.5vw, 12px)",
 };
 
 const tdStyle: CSSProperties = {
@@ -3834,6 +4170,16 @@ function primaryBtn(busy: boolean): CSSProperties {
   };
 }
 
+// Side by side where there is room, stacked on a phone.
+const pickerCell: CSSProperties = { flex: "1 1 220px", minWidth: 0 };
+
+// Over primaryBtn, while something else on the screen is the primary action.
+const demoted: CSSProperties = {
+  background: "#ffffff",
+  color: ink,
+  border: `1px solid ${ink}`,
+};
+
 const tinyPrimaryBtn: CSSProperties = {
   padding: "4px 10px",
   background: ink,
@@ -3852,7 +4198,7 @@ const tinySecondaryBtn: CSSProperties = {
   padding: "4px 10px",
   background: "#ffffff",
   color: inkSoft,
-  border: `1px solid ${rule}`,
+  border: `1px solid ${inkMuted}`,
   borderRadius: 4,
   fontSize: 12,
   fontWeight: 500,

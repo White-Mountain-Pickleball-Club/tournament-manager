@@ -159,7 +159,8 @@ function orNull(v: string | null | undefined): string | null {
 
 // Add a single contact. Mirrors the bulk importer's matching rule: if an email
 // is given and an existing (non-deleted) player already has it, reuse that
-// player (do NOT overwrite their fields); otherwise create a new player. Then
+// player (do NOT overwrite their fields), preferring the one with this name since
+// a family can share an email; otherwise create a new player. Then
 // upsert a `manual` link, restoring it if it was previously soft-deleted.
 // Returns the player id the contact resolved to.
 export async function createOrgContact(
@@ -170,16 +171,19 @@ export async function createOrgContact(
   let playerId: string | null = null;
 
   if (email) {
-    // citext column → case-insensitive match; take the earliest existing row.
+    // citext column → case-insensitive match; same name first, else the earliest.
     const { data: existing, error: lookupErr } = await supabase
       .from("players")
-      .select("id")
+      .select("id, first_name, last_name")
       .eq("email", email)
       .is("deleted_at", null)
       .order("created_at", { ascending: true })
-      .limit(1);
+      .limit(50);
     if (lookupErr) throw new Error(lookupErr.message);
-    playerId = existing?.[0]?.id ?? null;
+    const nameKey = (first: string, last: string) => `${first.trim()} ${last.trim()}`.toLowerCase();
+    const wanted = nameKey(input.firstName, input.lastName);
+    const sameName = existing?.find((p) => nameKey(p.first_name, p.last_name) === wanted);
+    playerId = (sameName ?? existing?.[0])?.id ?? null;
   }
 
   if (!playerId) {

@@ -40,7 +40,7 @@ type Person = {
 };
 
 type Role = FamilyMember["role"];
-type Outcome = { ok: true } | { ok: false; error: string; needsDob: boolean; status?: number };
+type Outcome = { ok: true } | { ok: false; error: string; needsDob: boolean; retryable: boolean; status?: number };
 
 async function callLink(body: Record<string, unknown>, fallback: string): Promise<Outcome> {
   const { error } = await supabase.functions.invoke("admin-link-guardian", { body });
@@ -50,12 +50,12 @@ async function callLink(body: Record<string, unknown>, fallback: string): Promis
   if (res && res.status >= 400 && res.status < 500) {
     try {
       const b = (await res.json()) as { error?: string; needsDob?: boolean };
-      if (b.error) return { ok: false, error: b.error, needsDob: !!b.needsDob, status: res.status };
+      if (b.error) return { ok: false, error: b.error, needsDob: !!b.needsDob, retryable: false, status: res.status };
     } catch {
       // fall through to the general sentence
     }
   }
-  return { ok: false, error: fallback, needsDob: false, status: res?.status };
+  return { ok: false, error: fallback, needsDob: false, retryable: true, status: res?.status };
 }
 
 const LINK_FAILED = "Couldn't link them. Nothing was changed. Try again.";
@@ -79,10 +79,17 @@ export function FamilyPanel({
   const [error, setError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const messageRef = useRef<HTMLDivElement | null>(null);
+  const openerRef = useRef<HTMLButtonElement | null>(null);
+  const [cancelled, setCancelled] = useState(false);
 
   useEffect(() => {
     if (message) messageRef.current?.focus();
   }, [message]);
+
+  // Cancel removes the focused button; hand focus back to what opened the form.
+  useEffect(() => {
+    if (cancelled) openerRef.current?.focus();
+  }, [cancelled]);
 
   const first = player.first_name;
 
@@ -162,10 +169,12 @@ export function FamilyPanel({
       )}
       {!adding && opener.role && (
         <button
+          ref={openerRef}
           type="button"
           onClick={() => {
             setMessage(null);
             setError(null);
+            setCancelled(false);
             setAdding(opener.role);
           }}
           style={{ ...ctaSecondaryStyle, minHeight: 44 }}
@@ -185,7 +194,10 @@ export function FamilyPanel({
           family={family}
           orgSlug={orgSlug}
           reload={reload}
-          onCancel={() => setAdding(null)}
+          onCancel={() => {
+            setAdding(null);
+            setCancelled(true);
+          }}
           onLinked={(text) => {
             setAdding(null);
             setMessage(text);
@@ -333,6 +345,12 @@ function LinkForm({
   const [dob, setDob] = useState("");
   const [needsDob, setNeedsDob] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  // A failed call can be tried again as is; a refusal needs a different answer.
+  const [retryable, setRetryable] = useState(false);
+  const formRef = useRef<HTMLFormElement | null>(null);
+  useEffect(() => {
+    formRef.current?.querySelector<HTMLElement>("input, button")?.focus();
+  }, []);
   const [checking, setChecking] = useState(false);
   const [confirming, setConfirming] = useState(false);
   // Only the latest check may speak: picks and role changes can overlap.
@@ -362,7 +380,10 @@ function LinkForm({
     setChecking(false);
     if (res.ok) return true;
     if (res.needsDob) setNeedsDob(true);
-    else setProblem(res.error);
+    else {
+      setProblem(res.error);
+      setRetryable(res.retryable);
+    }
     return false;
   };
 
@@ -391,19 +412,25 @@ function LinkForm({
     setConfirming(false);
     if (!res.ok) {
       setProblem(res.error);
+      setRetryable(res.retryable);
       if (res.status === 409) await reload();
       return;
     }
     await reload();
-    onLinked(`${parent.first_name} can now register and pay for ${child.first_name}.`);
+    onLinked(
+      parent.auth_user_id
+        ? `${parent.first_name} can now register and pay for ${child.first_name}.`
+        : `${parent.first_name} is now linked to ${child.first_name}. ${parent.first_name} has no account yet, and needs to sign up before registering or paying for ${child.first_name}.`,
+    );
   };
 
   const submitLabel = role === "parent" ? "Link parent" : "Link child";
   // A bad typed date is fixable, so the button stays live once it's edited.
-  const canSubmit = !!picked && !!role && !checking && !problem && (!needsDob || !!dob);
+  const canSubmit = !!picked && !!role && !checking && (!problem || retryable) && (!needsDob || !!dob);
 
   return (
     <form
+      ref={formRef}
       onSubmit={async (e) => {
         e.preventDefault();
         if (!canSubmit || !picked || !role) return;
@@ -463,19 +490,26 @@ function LinkForm({
           onChange={(s) => choose(s)}
           excludePlayerIds={exclude}
           existingOnly
-          noMatches={
-            <>
-              No one found. Add them from{" "}
-              {orgSlug ? (
-                <Link to={`/admin/${orgSlug}/contacts`} className="player-link">
-                  Contacts
-                </Link>
-              ) : (
-                "Contacts"
-              )}{" "}
-              first, then come back.
-            </>
-          }
+          noMatches={(excluded) => {
+            const linked = excluded.find((p) => p.id !== player.id);
+            if (linked) {
+              return `${linked.first_name} ${linked.last_name} is already linked to ${player.first_name}.`;
+            }
+            if (excluded.length > 0) return "That's the person whose page you're on.";
+            return (
+              <>
+                No one found. Add them from{" "}
+                {orgSlug ? (
+                  <Link to={`/admin/${orgSlug}/contacts`} className="player-link">
+                    Contacts
+                  </Link>
+                ) : (
+                  "Contacts"
+                )}{" "}
+                first, then come back. For a child who uses a parent's email, leave the email blank.
+              </>
+            );
+          }}
         />
       )}
 

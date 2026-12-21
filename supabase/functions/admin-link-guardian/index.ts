@@ -142,7 +142,7 @@ Deno.serve(async (req: Request) => {
   if (!childAccess || !parentAccess) {
     const outsider = (childAccess ? parent : childRow).first_name?.trim() || "This player";
     return json(
-      { error: `${outsider} isn't in your organization yet. Add them from Contacts first.` },
+      { error: `${outsider} isn't in your organization yet. Add them from Contacts first, with the same name and email.` },
       403,
     );
   }

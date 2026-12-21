@@ -86,7 +86,8 @@ const noAccountTextStyle: CSSProperties = {
 // contact info.
 //
 // `existingOnly` is for linking two people who are already in the system: no
-// "Add new player", no contact fields, and `noMatches` says what to do next.
+// "Add new player", no contact fields, and `noMatches` says what to do next. As a
+// function it is given the people who matched but were excluded.
 export function PlayerPicker({
   label,
   selection,
@@ -102,10 +103,11 @@ export function PlayerPicker({
   excludePlayerIds?: string[];
   alwaysShowContactFields?: boolean;
   existingOnly?: boolean;
-  noMatches?: ReactNode;
+  noMatches?: ReactNode | ((excluded: Player[]) => ReactNode);
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Player[]>([]);
+  const [excluded, setExcluded] = useState<Player[]>([]);
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
@@ -133,6 +135,7 @@ export function PlayerPicker({
         return;
       }
       setResults(data.filter((p) => !excludePlayerIds.includes(p.id)));
+      setExcluded(data.filter((p) => excludePlayerIds.includes(p.id)));
     }, 200);
     return () => {
       cancelled = true;
@@ -186,7 +189,7 @@ export function PlayerPicker({
             style={clearBtn}
             aria-label="Clear selection"
           >
-            ×
+            <span aria-hidden="true" style={clearGlyph}>×</span>
           </button>
         </div>
         {(showEmail || showPhone) && (
@@ -346,7 +349,11 @@ export function PlayerPicker({
             ))}
             {!searching && results.length === 0 && trimmed.length >= 2 && (
               <div style={dropdownEmptyStyle} role="status">
-                {searchFailed ? "Search didn't work. Try again." : noMatches}
+                {searchFailed
+                  ? "Search didn't work. Try again."
+                  : typeof noMatches === "function"
+                    ? noMatches(excluded)
+                    : noMatches}
               </div>
             )}
             {showCreate && (
@@ -449,7 +456,7 @@ function SlotLabel({ label }: { label: string }) {
     <div
       style={{
         fontSize: 11,
-        color: "#888",
+        color: inkSoft,
         textTransform: "uppercase",
         letterSpacing: 0.5,
         marginBottom: 4,
@@ -485,19 +492,35 @@ const miniInput: CSSProperties = {
   fontFamily: "inherit",
 };
 
+// 44px to tap, 22px of layout: two pickers sit side by side on a phone in the
+// event console, where a full-size box pushes out of its chip.
 const clearBtn: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
   width: 44,
   height: 44,
+  margin: -11,
   flexShrink: 0,
   padding: 0,
   background: "transparent",
+  border: "none",
+  cursor: "pointer",
+  fontFamily: "inherit",
+};
+
+const clearGlyph: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: 22,
+  height: 22,
+  boxSizing: "border-box",
   border: "1px solid #e2e2e2",
   borderRadius: 4,
-  cursor: "pointer",
   fontSize: 14,
   lineHeight: 1,
   color: "#666",
-  fontFamily: "inherit",
 };
 
 const clearBtnInline: CSSProperties = {

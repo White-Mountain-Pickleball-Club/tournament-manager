@@ -1952,16 +1952,16 @@ function TeamsSection({
                   <tr style={tableHeadRow}>
                     {showSeedColumn && (
                       <th
-                        style={{ ...thStyle, width: 36 }}
+                        style={{ ...thStyle, ...teamCell, width: 36 }}
                         aria-label="Drag"
                       />
                     )}
-                    <th style={{ ...thStyle, width: 40 }}>#</th>
-                    <th style={thStyle}>Team</th>
+                    <th style={{ ...thStyle, ...teamCell, width: 40 }}>#</th>
+                    <th style={{ ...thStyle, ...teamCell }}>Team</th>
                     {showPoolColumn && (
-                      <th style={{ ...thStyle, width: 110 }}>Pool</th>
+                      <th style={{ ...thStyle, ...teamCell, width: 110 }}>Pool</th>
                     )}
-                    <th style={{ ...thStyle, width: 140 }}>Actions</th>
+                    <th style={{ ...thStyle, ...teamCell, width: 150 }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2089,7 +2089,7 @@ function TeamsSection({
                         {showSeedColumn && (
                           <td
                             style={{
-                              ...tdStyle,
+                              ...tdStyle, ...teamCell,
                               color: inkMuted,
                               textAlign: "center",
                               userSelect: "none",
@@ -2102,13 +2102,13 @@ function TeamsSection({
                             ⋮⋮
                           </td>
                         )}
-                        <td style={{ ...tdStyle, color: inkMuted }}>{i + 1}</td>
-                        <td style={{ ...tdStyle, fontWeight: 500 }}>
+                        <td style={{ ...tdStyle, ...teamCell, color: inkMuted }}>{i + 1}</td>
+                        <td style={{ ...tdStyle, ...teamCell, fontWeight: 500 }}>
                           <TeamLinks team={team} />
                           {offered && <div style={{ marginTop: 4 }}>{offered.pill}</div>}
                         </td>
                         {showPoolColumn && (
-                          <td style={tdStyle}>
+                          <td style={{ ...tdStyle, ...teamCell }}>
                             <select
                               value={team.poolIndex ?? ""}
                               disabled={poolsLocked}
@@ -2147,7 +2147,7 @@ function TeamsSection({
                             </select>
                           </td>
                         )}
-                        <td style={tdStyle}>
+                        <td style={{ ...tdStyle, ...teamCell }}>
                           <div
                             style={{
                               display: "flex",
@@ -3936,6 +3936,12 @@ const thStyle: CSSProperties = {
   textTransform: "uppercase",
   letterSpacing: 0.5,
   fontWeight: 500,
+};
+
+// Teams table: tighter sides on a phone, where a pool column has to fit too.
+const teamCell: CSSProperties = {
+  paddingLeft: "clamp(6px, 1.5vw, 12px)",
+  paddingRight: "clamp(6px, 1.5vw, 12px)",
 };
 
 const tdStyle: CSSProperties = {

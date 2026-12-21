@@ -32,6 +32,8 @@ import {
   statusPanelStyle,
 } from "../../lib/publicTheme";
 import { backFromPlayer } from "../../lib/playerReturn";
+import { familySummary, type FamilyMember } from "../../lib/family";
+import { FamilyPanel } from "./FamilyPanel";
 
 // ─── Types mirroring the admin-get-player edge function payload ───────────────
 
@@ -89,6 +91,8 @@ type GetPlayerResponse = {
   account: Account | null;
   history: HistoryRow[];
   avatarUrl: string | null;
+  /** Null when it couldn't be read; missing from an older server. */
+  family?: FamilyMember[] | null;
   error?: string;
 };
 
@@ -152,7 +156,6 @@ export default function PlayerDetailPage() {
   const { playerId } = useParams<{ playerId: string }>();
   const [searchParams] = useSearchParams();
   const orgSlug = searchParams.get("org");
-  const back = backFromPlayer(searchParams.get("return"), orgSlug);
   const originTabOpen = searchParams.get("tab") === "new";
   const [closeBlocked, setCloseBlocked] = useState(false);
 
@@ -163,6 +166,7 @@ export default function PlayerDetailPage() {
   const [account, setAccount] = useState<Account | null>(null);
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [family, setFamily] = useState<FamilyMember[] | null>(null);
   const navigate = useNavigate();
   // "Log in as" — platform-admin impersonation (edge function enforces authz).
   const [signingIn, setSigningIn] = useState(false);
@@ -238,9 +242,9 @@ export default function PlayerDetailPage() {
     setOnboardBusy(null);
   };
 
-  const load = useCallback(async () => {
+  // Refreshes in place, keeping the page (and what's typed in it) up.
+  const refresh = useCallback(async () => {
     if (!playerId) return;
-    setLoading(true);
     setLoadError(null);
     const { data, error } = await supabase.functions.invoke("admin-get-player", {
       body: { playerId, orgSlug: orgSlug ?? undefined },
@@ -260,11 +264,21 @@ export default function PlayerDetailPage() {
     setAccount(res.account);
     setHistory(res.history ?? []);
     setAvatarUrl(res.avatarUrl ?? null);
+    setFamily(res.family ?? null);
   }, [playerId, orgSlug]);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    await refresh();
+  }, [refresh]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const back = backFromPlayer(searchParams.get("return"), orgSlug);
+  // Came here from a relative: call the way back by their name.
+  const cameFrom = family?.find((f) => back.to.startsWith(`/admin/players/${f.playerId}`));
 
   const isPlatform = scope === "platform";
 
@@ -298,7 +312,7 @@ export default function PlayerDetailPage() {
             state={{ restorePlace: true }}
             style={{ ...breadcrumbLinkStyle, display: "inline-flex", alignItems: "center", minHeight: 44 }}
           >
-            ← {back.label}
+            ← {cameFrom?.name ?? back.label}
           </Link>
         )}
         {closeBlocked && (
@@ -340,6 +354,10 @@ export default function PlayerDetailPage() {
             ) : (
               <span style={{ color: inkMuted }}>no account</span>
             )}
+            <br />
+            <a href="#family" className="player-link player-link-tap">
+              Family: {familySummary(family)}
+            </a>
           </p>
 
           {isPlatform && (
@@ -448,6 +466,15 @@ export default function PlayerDetailPage() {
             orgSlug={orgSlug}
             onSaved={setPlayer}
           />
+          <Section title="Family" id="family">
+            <FamilyPanel
+              key={`f-${player.id}`}
+              player={player}
+              family={family}
+              orgSlug={orgSlug}
+              reload={refresh}
+            />
+          </Section>
           {isPlatform && (
             <ImageSection
               key={`i-${player.id}`}
@@ -1065,9 +1092,10 @@ function HistorySection({
 
 // ─── Small shared bits ────────────────────────────────────────────────────────
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
     <section
+      id={id}
       style={{
         border: `1px solid ${rule}`,
         borderRadius: 10,

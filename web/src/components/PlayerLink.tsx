@@ -27,8 +27,10 @@ export function PlayerLink({
   /** Score cards only: keep the Tab key going from score to score. */
   skipTab?: boolean;
 }) {
-  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { orgSlug: routeOrg } = useParams<{ orgSlug: string }>();
   const { pathname, search } = useLocation();
+  // A person's page sits outside the org routes and carries its org as ?org=.
+  const orgSlug = routeOrg ?? new URLSearchParams(search).get("org");
   if (!playerId) return <>{name}</>;
   return (
     <Link

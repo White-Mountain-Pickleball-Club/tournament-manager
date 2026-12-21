@@ -41,6 +41,7 @@ import {
   warnFg,
 } from "../../lib/publicTheme";
 import type { Database } from "../../types/supabase";
+import { useReturnPlace } from "../../hooks/useReturnPlace";
 import { PlayerLink } from "../../components/PlayerLink";
 
 // Waitlist view for ONE tournament: every event's queue in order, with
@@ -97,6 +98,7 @@ export default function TournamentWaitlistPage() {
   // Event ids that is_event_full() says are full — the same answer players get.
   const [fullEvents, setFullEvents] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+  useReturnPlace(!loading);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState("");

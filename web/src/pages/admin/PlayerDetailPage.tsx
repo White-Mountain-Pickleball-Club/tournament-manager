@@ -156,6 +156,8 @@ export default function PlayerDetailPage() {
   const { playerId } = useParams<{ playerId: string }>();
   const [searchParams] = useSearchParams();
   const orgSlug = searchParams.get("org");
+  const originTabOpen = searchParams.get("tab") === "new";
+  const [closeBlocked, setCloseBlocked] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<{ text: string; retry: boolean } | null>(null);
@@ -283,13 +285,42 @@ export default function PlayerDetailPage() {
   return (
     <main style={{ padding: "24px 32px", maxWidth: 900, margin: "0 auto", fontFamily: bodyFontStack }}>
       <div style={{ marginBottom: 16 }}>
-        <Link
-          to={back.to}
-          state={{ restorePlace: true }}
-          style={{ ...breadcrumbLinkStyle, display: "inline-flex", alignItems: "center", minHeight: 44 }}
-        >
-          ← {cameFrom?.name ?? back.label}
-        </Link>
+        {originTabOpen ? (
+          <button
+            type="button"
+            onClick={() => {
+              window.close();
+              // Still here: the browser only closes tabs it opened for us.
+              window.setTimeout(() => setCloseBlocked(true), 300);
+            }}
+            style={{
+              ...breadcrumbLinkStyle,
+              minHeight: 44,
+              padding: 0,
+              background: "none",
+              border: "none",
+              fontFamily: "inherit",
+              textAlign: "left",
+              cursor: "pointer",
+            }}
+          >
+            ← Close this tab, back to {back.label}
+          </button>
+        ) : (
+          <Link
+            to={back.to}
+            state={{ restorePlace: true }}
+            style={{ ...breadcrumbLinkStyle, display: "inline-flex", alignItems: "center", minHeight: 44 }}
+          >
+            ← {cameFrom?.name ?? back.label}
+          </Link>
+        )}
+        {closeBlocked && (
+          <div role="status" style={{ ...statusPanelStyle("info"), marginTop: 4 }}>
+            {back.label} is still open in your other tab, just as you left it. Close this tab to
+            go back to it.
+          </div>
+        )}
       </div>
 
       {loading && (

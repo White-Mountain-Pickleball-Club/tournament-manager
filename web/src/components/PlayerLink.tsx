@@ -1,0 +1,81 @@
+import { Link, useLocation, useParams } from "react-router-dom";
+import { playerManagePath } from "../lib/playerReturn";
+import { rememberPlace } from "../hooks/useReturnPlace";
+
+// A person's name anywhere in the admin: opens their manage page, whose back
+// link returns here (#1326). The one component for this, so every name looks
+// and behaves the same. Styling is .player-link in index.css (inline styles
+// can't do hover, focus or print).
+//
+// Public pages and the TV board never use it; they print names as text.
+
+export type NamedPlayer = { id: string; first_name: string | null; last_name: string | null };
+
+export function PlayerLink({
+  playerId,
+  name,
+  newTab = false,
+  tap = false,
+  skipTab = false,
+}: {
+  /** Missing → plain text (a removed player, or one this organizer can't open). */
+  playerId: string | null | undefined;
+  name: string;
+  /** For screens holding typed, unsaved work: a score, an email draft. */
+  newTab?: boolean;
+  /** The name is on a line of its own: give it a full 44px tap height. */
+  tap?: boolean;
+  /** Score cards only: keep the Tab key going from score to score. */
+  skipTab?: boolean;
+}) {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { pathname, search } = useLocation();
+  if (!playerId) return <>{name}</>;
+  return (
+    <Link
+      to={playerManagePath(playerId, orgSlug, pathname + search)}
+      className={tap ? "player-link player-link-tap" : "player-link"}
+      // Lets a draggable row still be dragged by the name.
+      draggable={false}
+      tabIndex={skipTab ? -1 : undefined}
+      title={newTab ? `Manage ${name}. Opens in a new tab` : `Manage ${name}`}
+      onClick={(e) => {
+        if (!newTab && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+          rememberPlace(pathname, window.scrollY);
+        }
+      }}
+      {...(newTab ? { target: "_blank", rel: "noopener" } : {})}
+    >
+      {name}
+    </Link>
+  );
+}
+
+export function fullName(p: NamedPlayer): string {
+  return `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || "Unnamed player";
+}
+
+/** Both partners of a team, each their own link. */
+export function TeamLinks({
+  team,
+  empty = "TBD",
+  ...link
+}: {
+  team: { captain: NamedPlayer; partner: NamedPlayer | null } | null | undefined;
+  empty?: string;
+  newTab?: boolean;
+  skipTab?: boolean;
+}) {
+  if (!team) return <>{empty}</>;
+  return (
+    <>
+      <PlayerLink playerId={team.captain.id} name={fullName(team.captain)} {...link} />
+      {team.partner && (
+        <>
+          {" / "}
+          <PlayerLink playerId={team.partner.id} name={fullName(team.partner)} {...link} />
+        </>
+      )}
+    </>
+  );
+}

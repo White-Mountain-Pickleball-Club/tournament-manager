@@ -27,6 +27,9 @@ export type BroadcastSummary = {
 
 export type BroadcastRecipient = {
   id: string;
+  /** Null when the person's record was removed after the send. */
+  playerId: string | null;
+  playerName: string;
   email: string;
   status: string;
   deliveredAt: string | null;
@@ -109,13 +112,18 @@ export async function fetchBroadcastRecipients(
   const { data, error } = await untyped
     .from("contact_broadcast_recipients")
     .select(
-      "id, email, status, delivered_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at",
+      "id, player_id, email, status, delivered_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, players(first_name, last_name)",
     )
     .eq("broadcast_id", broadcastId)
     .order("email", { ascending: true });
   if (error) throw new Error(error.message);
-  return ((data ?? []) as Record<string, string | null>[]).map((r) => ({
+  type Row = Record<string, string | null> & {
+    players: { first_name: string | null; last_name: string | null } | null;
+  };
+  return ((data ?? []) as unknown as Row[]).map((r) => ({
     id: r.id as string,
+    playerId: r.player_id ?? null,
+    playerName: `${r.players?.first_name ?? ""} ${r.players?.last_name ?? ""}`.trim(),
     email: r.email as string,
     status: (r.status as string) ?? "sent",
     deliveredAt: r.delivered_at ?? null,

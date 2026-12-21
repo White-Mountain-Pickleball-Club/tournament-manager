@@ -113,6 +113,7 @@ import {
   bodyFontStack,
   headingFontStack,
 } from "../../lib/publicTheme";
+import { PlayerLink, TeamLinks } from "../../components/PlayerLink";
 
 type Event = Database["public"]["Tables"]["events"]["Row"];
 
@@ -1072,6 +1073,7 @@ export default function EventConsolePage() {
           tournamentName={tournament?.name ?? ""}
           standings={standings}
           medals={medals}
+          teamByAnyRegId={teamByAnyRegId}
         />
       )}
 
@@ -1107,8 +1109,8 @@ export default function EventConsolePage() {
                 }}
               >
                 {startGateMissing.map((m) => (
-                  <li key={m.playerId} style={{ fontSize: 13 }}>
-                    {m.name}
+                  <li key={m.playerId} style={{ fontSize: 13, padding: "12px 0" }}>
+                    <PlayerLink playerId={m.playerId} name={m.name} tap />
                   </li>
                 ))}
               </ul>
@@ -2034,7 +2036,7 @@ function TeamsSection({
                         )}
                         <td style={{ ...tdStyle, color: inkMuted }}>{i + 1}</td>
                         <td style={{ ...tdStyle, fontWeight: 500 }}>
-                          {team.label}
+                          <TeamLinks team={team} />
                         </td>
                         {showPoolColumn && (
                           <td style={tdStyle}>
@@ -2361,7 +2363,7 @@ function RoundRobinSection({
               </p>
               <ul style={{ margin: "0 0 12px", paddingLeft: 20, maxHeight: 200, overflowY: "auto" }}>
                 {gateBlocked.missing.map((m) => (
-                  <li key={m.playerId} style={{ fontSize: 13 }}>{m.name}</li>
+                  <li key={m.playerId} style={{ fontSize: 13, padding: "12px 0" }}><PlayerLink playerId={m.playerId} name={m.name} tap /></li>
                 ))}
               </ul>
               <p style={{ margin: 0 }}>
@@ -2498,7 +2500,7 @@ function MatchCard({
               color: teamA ? ink : inkMuted,
             }}
           >
-            {teamA?.label ?? "TBD"}
+            <TeamLinks team={teamA} newTab skipTab />
           </span>
           <input
             className="no-print"
@@ -2529,7 +2531,7 @@ function MatchCard({
               color: teamB ? ink : inkMuted,
             }}
           >
-            {teamB?.label ?? "TBD"}
+            <TeamLinks team={teamB} newTab skipTab />
           </span>
           <input
             className="no-print"
@@ -2600,11 +2602,13 @@ function StandingsSection({
   tournamentName,
   standings,
   medals,
+  teamByAnyRegId,
 }: {
   event: Event;
   tournamentName: string;
   standings: Standing[];
   medals: Medal[];
+  teamByAnyRegId: Map<string, Team>;
 }) {
   const multiPool = event.pool_count > 1;
   // Reuse the one grouping helper (lib/bracketTeams) so the console and the
@@ -2683,7 +2687,7 @@ function StandingsSection({
                 <div
                   style={{ fontSize: 16, fontWeight: 600, color: ink }}
                 >
-                  {team.label}
+                  <TeamLinks team={teamByAnyRegId.get(team.captainRegId)} empty={team.label} />
                 </div>
               </div>
             );
@@ -2726,7 +2730,7 @@ function StandingsSection({
                     <tr key={s.team.captainRegId} style={tableRow}>
                       <td style={{ ...tdStyle, color: inkMuted }}>{i + 1}</td>
                       <td style={{ ...tdStyle, fontWeight: 500 }}>
-                        {s.team.label}
+                        <TeamLinks team={s.team} />
                       </td>
                       <td style={{ ...tdStyle, textAlign: "right" }}>{s.wins}</td>
                       <td style={{ ...tdStyle, textAlign: "right" }}>
@@ -3087,7 +3091,7 @@ function PlayoffSection({
                                   fontWeight: advancing ? 700 : 400,
                                 }}
                               >
-                                {s.team.label}
+                                <TeamLinks team={s.team} />
                                 {advancing ? " ✓" : ""}
                               </td>
                               <td style={ppTd}>
@@ -3119,7 +3123,7 @@ function PlayoffSection({
                             key={s.team.captainRegId}
                             style={{ marginBottom: 3 }}
                           >
-                            <b>{s.team.label}</b> — {seedReason(s, i)}
+                            <b><TeamLinks team={s.team} /></b> — {seedReason(s, i)}
                           </li>
                         ))}
                       </ol>
@@ -3135,11 +3139,11 @@ function PlayoffSection({
                                 {pairLabel(i)}:
                               </span>{" "}
                               <b>
-                                #{previewSeeds.indexOf(a) + 1} {a.team.label}
+                                #{previewSeeds.indexOf(a) + 1} <TeamLinks team={a.team} />
                               </b>{" "}
                               vs{" "}
                               <b>
-                                #{previewSeeds.indexOf(b) + 1} {b.team.label}
+                                #{previewSeeds.indexOf(b) + 1} <TeamLinks team={b.team} />
                               </b>
                             </li>
                           ))}
@@ -3196,7 +3200,7 @@ function PlayoffSection({
                 fontWeight: 500,
               }}
             >
-              🏆 Champion: {champion.label}
+              🏆 Champion: <TeamLinks team={champion} />
             </div>
           )}
         </div>
@@ -3359,7 +3363,19 @@ function DoubleElimSection({
   const slotsByKey = useMemo(() => new Map(preview?.slots.map((x) => [x.key, x]) ?? []), [preview]);
   // Bracket picture by default; the table is the score-entry fallback. Clicking
   // a card in the picture opens that one match's row for scoring below it.
-  const [view, setView] = useState<"bracket" | "table">("bracket");
+  // In the URL so coming back from a player's page keeps the same view.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view = searchParams.get("bracket") === "table" ? "table" : "bracket";
+  const setView = (v: "bracket" | "table") =>
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (v === "table") next.set("bracket", "table");
+        else next.delete("bracket");
+        return next;
+      },
+      { replace: true },
+    );
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = rows.find((r) => r.id === selectedId) ?? null;
   const teamLabel = (regId: string) => teamByAnyRegId.get(regId)?.label ?? "TBD";
@@ -3409,7 +3425,7 @@ function DoubleElimSection({
           )}
           {medals.length > 0 && (
             <div style={{ padding: 16, background: warnBg, border: `1px solid ${courtYellow}`, borderRadius: 6, color: warnFg, fontSize: 14, fontWeight: 500 }}>
-              {medals.map((m) => `${m.place === "gold" ? "🥇" : m.place === "silver" ? "🥈" : "🥉"} ${m.team.label}`).join("   ")}
+              <MedalLine medals={medals} teamByAnyRegId={teamByAnyRegId} />
             </div>
           )}
         </div>
@@ -3440,12 +3456,31 @@ function DoubleElimSection({
           ))}
           {medals.length > 0 && (
             <div style={{ padding: 16, background: warnBg, border: `1px solid ${courtYellow}`, borderRadius: 6, color: warnFg, fontSize: 14, fontWeight: 500 }}>
-              {medals.map((m) => `${m.place === "gold" ? "🥇" : m.place === "silver" ? "🥈" : "🥉"} ${m.team.label}`).join("   ")}
+              <MedalLine medals={medals} teamByAnyRegId={teamByAnyRegId} />
             </div>
           )}
         </div>
       )}
     </section>
+  );
+}
+
+function MedalLine({
+  medals,
+  teamByAnyRegId,
+}: {
+  medals: { place: "gold" | "silver" | "bronze"; team: { captainRegId: string; label: string } }[];
+  teamByAnyRegId: Map<string, Team>;
+}) {
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 16px" }}>
+      {medals.map((m) => (
+        <span key={m.place}>
+          {m.place === "gold" ? "🥇" : m.place === "silver" ? "🥈" : "🥉"}{" "}
+          <TeamLinks team={teamByAnyRegId.get(m.team.captainRegId)} empty={m.team.label} />
+        </span>
+      ))}
+    </div>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -41,6 +41,7 @@ import {
   warnFg,
 } from "../../lib/publicTheme";
 import type { Database } from "../../types/supabase";
+import { PlayerLink } from "../../components/PlayerLink";
 
 // Waitlist view for ONE tournament: every event's queue in order, with
 // capacity, contact details, and everything an organizer does with it — add
@@ -506,7 +507,14 @@ function EventQueue({
             )}
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontWeight: 600, fontSize: 15 }}>{entryName(e)}</div>
+            <div style={{ fontWeight: 600, fontSize: 15 }}>
+              {e.regs.map((x, i) => (
+                <Fragment key={x.id}>
+                  {i > 0 && " & "}
+                  <PlayerLink playerId={x.player_id} name={playerName(x)} tap={e.regs.length === 1} />
+                </Fragment>
+              ))}
+            </div>
             <div
               style={{ fontSize: 13, color: inkSoft, wordBreak: "break-word" }}
             >

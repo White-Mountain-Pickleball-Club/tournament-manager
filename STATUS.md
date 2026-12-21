@@ -5,6 +5,15 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-20 (late night) — Link a child to a parent from the admin (#1327): built, reviewed, handed to the lane
+
+- ✅ #1330 (player names) merged; confirmed on test.bertanderne.com. Not on PROD: Ron's yes, asked once both are on TEST.
+- Branch `feature/link-child-parent`: Family section on the person page + `admin-link-guardian` edge function
+  (service-role door; caller needs access to BOTH people; `audit_log` row per change; dry run for refusals).
+  No migration. Design critic PASS `443e1225202f46c3` after one FAIL.
+- `createOrgContact` now prefers the same-named person when an email is shared. Remaining case filed: #1332.
+- Known gaps: the person page can't show or correct a saved birth date; `merge_players` drops guardian links (#1329).
+
 ## 2026-12-20 (night) — Player names open the manage page everywhere (#1326); parent/child linking next (#1327)
 
 - #1328 (Mr. Robot, #1325) landed a first version while this was being built. This PR replaces its

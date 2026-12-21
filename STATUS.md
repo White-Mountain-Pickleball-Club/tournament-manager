@@ -4535,3 +4535,10 @@ Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/publi
 - [DB] #1313 `waitlist_offers` audit table; [FN] #1314 `offer-waitlist-spot` token caller (`FLEET_WAITLIST_OFFER_TOKEN`), audit rows, partner sentence; [UX] #1315 waitlist label "invite goes out when they pay". Parent certified SPLIT COVERS ALL.
 - Not verified: function never run (no Deno in sandbox); design critic + phone check graded from code (no sign-in). Types not regenerated.
 - Next: review/merge; DB migration is merged-not-applied until the normal apply step; then regen types; daemon sets the secret on TEST/PROD.
+## 2026-12-20 — CoS: Ron chose "Build it everywhere" for clickable player names
+- Filed #1325 (Agent Ready): one shared clickable player name across every tournament admin screen (Teams list first), manage page back link returns to the screen you came from. TEST only; production release is a separate yes.
+- Next: Builder builds; PR checklist one line per screen.
+## 2026-12-20 — Builder: card #1325 player names open the manage page everywhere
+- Shared `PlayerNameLink` / `TeamNameLinks` (components/admin); manage page back link returns to the originating screen ("Back to Teams"). Wired: Event console Teams, Attendees by event, pending partner invites, Check-in, Waitlist, Pairing board (banner + paired list), Court managers (both), Change requests, Withdrawal requests, Org contacts, Site attendees/unregistered.
+- Left plain on purpose: pool sheets + scorecards (print sheets), email history (email addresses only), pairing-board tiles (buttons — a link inside would break select), tournament staff contacts (not players). Schedule/standings/bracket labels are team strings with no player ids.
+- Not verified in a browser (no sign-in); typecheck + build pass, no new lint errors.

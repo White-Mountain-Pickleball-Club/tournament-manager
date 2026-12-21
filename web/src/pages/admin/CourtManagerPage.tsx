@@ -6,7 +6,6 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { TeamNameLinks } from "../../components/admin/PlayerNameLink";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { assignSuggestions } from "../../lib/courtSuggestions";
@@ -38,13 +37,18 @@ import {
   bodyFontStack,
   headingFontStack,
 } from "../../lib/publicTheme";
+import {
+  buildTeams,
+  teamByAnyRegId as indexTeamsByRegId,
+  type EventRegistration,
+  type Player,
+  type Team,
+} from "../../lib/bracketTeams";
 import type { Database } from "../../types/supabase";
+import { TeamLinks } from "../../components/PlayerLink";
 
 type Event = Database["public"]["Tables"]["events"]["Row"];
 type Tournament = Database["public"]["Tables"]["tournaments"]["Row"];
-type Player = Database["public"]["Tables"]["players"]["Row"];
-type EventRegistration =
-  Database["public"]["Tables"]["event_registrations"]["Row"];
 // started_at / ended_at / duration_seconds are newer than the generated
 // types (migration 20261002120000); extend locally until `supabase gen
 // types` is re-run. Stamped by the DB on status change — never written here.
@@ -52,14 +56,6 @@ type Match = Database["public"]["Tables"]["matches"]["Row"] & {
   started_at?: string | null;
   ended_at?: string | null;
   duration_seconds?: number | null;
-};
-
-type Team = {
-  captainRegId: string;
-  partnerRegId: string | null;
-  label: string;
-  captain: { id: string; first_name: string; last_name: string };
-  partner: { id: string; first_name: string; last_name: string } | null;
 };
 
 // Court manager: dispatches pending matches onto a configurable number of
@@ -180,7 +176,7 @@ export default function CourtManagerPage() {
   }, [reload]);
 
   const teamByAnyRegId = useMemo(
-    () => buildTeamLookup(regs, players),
+    () => indexTeamsByRegId(buildTeams(regs, players)),
     [regs, players],
   );
 
@@ -553,8 +549,8 @@ export default function CourtManagerPage() {
                     style={{ borderBottom: `1px solid ${rule}` }}
                   >
                     <td style={{ ...tdStyle, color: inkMuted }}>{i + 1}</td>
-                    <td style={tdStyle}>{teamA?.label ?? "—"}</td>
-                    <td style={tdStyle}>{teamB?.label ?? "—"}</td>
+                    <td style={tdStyle}><TeamLinks team={teamA} empty="—" newTab /></td>
+                    <td style={tdStyle}><TeamLinks team={teamB} empty="—" newTab /></td>
                     <td style={{ ...tdStyle, color: inkMuted }}>
                       {score === 0 ? "Never" : relativeMinutes(score)}
                     </td>
@@ -609,10 +605,10 @@ function CourtCard({
   // keys this card by `${court}:${assigned?.id ?? "empty"}` — different
   // assignment ⇒ full remount.
 
-  const teamNode = (regId: string | null) => {
-    const t = regId ? teamByAnyRegId.get(regId) : undefined;
-    return t ? <TeamNameLinks captain={t.captain} partner={t.partner} backLabel="Courts" /> : "—";
-  };
+  // New tab: this is a live board and a half-typed score would be lost.
+  const teamLinks = (regId: string | null) => (
+    <TeamLinks team={regId ? teamByAnyRegId.get(regId) : null} empty="—" newTab />
+  );
   const teamLabel = (regId: string | null) =>
     regId ? (teamByAnyRegId.get(regId)?.label ?? "—") : "—";
 
@@ -645,11 +641,11 @@ function CourtCard({
         <CardHeader court={court} status="In progress" statusColor={successFg} />
         <StageBadge label={assignedStageLabel} />
         <div style={teamRow}>
-          <span style={teamNameStyle}>{teamNode(assigned.team_a_reg_id)}</span>
+          <span style={teamNameStyle}>{teamLinks(assigned.team_a_reg_id)}</span>
         </div>
         <div style={{ ...teamRow, color: inkMuted }}>vs</div>
         <div style={teamRow}>
-          <span style={teamNameStyle}>{teamNode(assigned.team_b_reg_id)}</span>
+          <span style={teamNameStyle}>{teamLinks(assigned.team_b_reg_id)}</span>
         </div>
 
         <MatchTimer startedAt={assigned.started_at} expectedMinutes={plannedMinutesFor(assigned, event)} />
@@ -770,13 +766,13 @@ function CourtCard({
         <>
           <div style={{ ...teamRow, color: inkSoft }}>
             <span style={{ ...teamNameStyle, fontWeight: 500 }}>
-              {teamLabel(suggestion.team_a_reg_id)}
+              {teamLinks(suggestion.team_a_reg_id)}
             </span>
           </div>
           <div style={{ ...teamRow, color: inkMuted }}>vs</div>
           <div style={{ ...teamRow, color: inkSoft }}>
             <span style={{ ...teamNameStyle, fontWeight: 500 }}>
-              {teamLabel(suggestion.team_b_reg_id)}
+              {teamLinks(suggestion.team_b_reg_id)}
             </span>
           </div>
           <div
@@ -955,54 +951,6 @@ function StageBadge({ label }: { label: string | null }) {
 // ─────────────────────────────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────────────────────────────
-
-function buildTeamLookup(
-  regs: EventRegistration[],
-  players: Player[],
-): Map<string, Team> {
-  const playerById = new Map(players.map((p) => [p.id, p]));
-  const regById = new Map(regs.map((r) => [r.id, r]));
-  const lookup = new Map<string, Team>();
-
-  const seen = new Set<string>();
-  for (const r of regs) {
-    if (seen.has(r.id)) continue;
-    seen.add(r.id);
-
-    let captainReg: EventRegistration = r;
-    let partnerReg: EventRegistration | null = null;
-    if (r.partner_registration_id) {
-      const pr = regById.get(r.partner_registration_id);
-      if (pr) {
-        seen.add(pr.id);
-        if (pr.id < captainReg.id) {
-          partnerReg = captainReg;
-          captainReg = pr;
-        } else {
-          partnerReg = pr;
-        }
-      }
-    }
-
-    const captain = playerById.get(captainReg.player_id);
-    if (!captain) continue;
-    const partner = partnerReg ? playerById.get(partnerReg.player_id) : null;
-    const label = partner
-      ? `${captain.first_name} ${captain.last_name} / ${partner.first_name} ${partner.last_name}`
-      : `${captain.first_name} ${captain.last_name}`;
-    const team: Team = {
-      captainRegId: captainReg.id,
-      partnerRegId: partnerReg?.id ?? null,
-      label,
-      captain,
-      partner: partner ?? null,
-    };
-    lookup.set(captainReg.id, team);
-    if (partnerReg) lookup.set(partnerReg.id, team);
-  }
-
-  return lookup;
-}
 
 function relativeMinutes(ts: number): string {
   const mins = Math.floor((Date.now() - ts) / 60000);

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
-import { Link, useParams, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import PendingPartnerInvitesPanel from "./PendingPartnerInvitesPanel";
@@ -40,6 +39,9 @@ import {
   infoFg,
   ctaSecondaryStyle,
 } from "../../lib/publicTheme";
+import { PlayerLink } from "../../components/PlayerLink";
+import { playerManagePath } from "../../lib/playerReturn";
+import { rememberPlace, useReturnPlace } from "../../hooks/useReturnPlace";
 
 type Tournament = Database["public"]["Tables"]["tournaments"]["Row"];
 type Player = Database["public"]["Tables"]["players"]["Row"];
@@ -230,12 +232,22 @@ export default function AttendeesPage() {
   const [eventGroups, setEventGroups] = useState<EventGroup[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState("");
-  const [view, setView] = useState<ViewMode>("players");
+  const place = useReturnPlace(!loading && rows.length > 0);
+  const [filter, setFilterText] = useState(place.initialQuery);
+  const setFilter = (q: string) => {
+    setFilterText(q);
+    place.rememberQuery(q);
+  };
+  // In the URL so coming back from a player's page keeps the same view.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view: ViewMode = searchParams.get("view") === "events" ? "events" : "players";
+  const setView = (v: ViewMode) =>
+    setSearchParams(v === "events" ? { view: "events" } : {}, { replace: true });
   const [editing, setEditing] = useState<EditableRegistration | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [exporting, setExporting] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     if (!org || !tournamentSlug) return;
@@ -573,7 +585,9 @@ export default function AttendeesPage() {
             // The whole person (profile, cross-tournament history) still lives
             // on the unified person page, scoped to this org (?org=) so org
             // admins are authorized there.
-            if (org) navigate(`/admin/players/${p.id}?org=${org.slug}`);
+            if (!org) return;
+            rememberPlace(location.pathname, window.scrollY);
+            navigate(playerManagePath(p.id, org.slug, location.pathname + location.search));
           }}
           onEditReg={(p, e) =>
             setEditing({
@@ -653,7 +667,7 @@ function ByPlayerView({
           {visible.map((row) => (
             <div key={row.player.id} style={attendeeCardStyle}>
               <div style={{ fontSize: 14, fontWeight: 500 }}>
-                {row.player.first_name} {row.player.last_name}
+                <PlayerLink playerId={row.player.id} name={playerFullName(row.player)} tap />
               </div>
               <PlayerSubLines
                 dob={row.player.dob}
@@ -710,7 +724,7 @@ function ByPlayerView({
                 style={{ borderBottom: `1px solid ${rule}` }}
               >
                 <td style={{ ...tdStyle, fontWeight: 500 }}>
-                  {row.player.first_name} {row.player.last_name}
+                  <PlayerLink playerId={row.player.id} name={playerFullName(row.player)} />
                   <PlayerSubLines
                     dob={row.player.dob}
                     registeredByName={row.registeredByName}
@@ -1026,7 +1040,7 @@ function ConfirmedPairRows({
                 flexShrink: 0,
               }}
             />
-            <PlayerNameLink playerId={primary.player.id} name={playerFullName(primary.player)} backLabel="Attendees" />
+            <PlayerLink playerId={primary.player.id} name={playerFullName(primary.player)} />
           </div>
         </td>
         <td style={{ ...tdStyle, paddingBottom: 3 }}>
@@ -1055,7 +1069,7 @@ function ConfirmedPairRows({
                 flexShrink: 0,
               }}
             />
-            <PlayerNameLink playerId={partner.player.id} name={playerFullName(partner.player)} backLabel="Attendees" />
+            <PlayerLink playerId={partner.player.id} name={playerFullName(partner.player)} />
           </div>
         </td>
         <td style={{ ...tdStyle, paddingTop: 3 }}>
@@ -1092,7 +1106,7 @@ function SingleEntryRow({
       }}
     >
       <td style={{ ...tdStyle, fontWeight: 500 }}>
-        <PlayerNameLink playerId={reg.player.id} name={playerFullName(reg.player)} backLabel="Attendees" />
+        <PlayerLink playerId={reg.player.id} name={playerFullName(reg.player)} />
       </td>
       <td style={tdStyle}>
         <ContactCell player={reg.player} />
@@ -1284,7 +1298,7 @@ function SeekersByDivision({
                       }}
                     >
                       <span style={{ fontWeight: 500, fontSize: 13, color: ink }}>
-                        <PlayerNameLink playerId={s.player.id} name={playerFullName(s.player)} backLabel="Attendees" />
+                        <PlayerLink playerId={s.player.id} name={playerFullName(s.player)} tap />
                       </span>
                       {g && <span style={seekerPillStyle}>{g}</span>}
                       {rating && (

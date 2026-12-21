@@ -5,7 +5,6 @@ import {
   useState,
   type CSSProperties,
 } from "react";
-import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -30,6 +29,8 @@ import {
   infoFg,
   bodyFontStack,
 } from "../../lib/publicTheme";
+import { PlayerLink } from "../../components/PlayerLink";
+import { fullName } from "../../lib/playerName";
 
 type Event = Database["public"]["Tables"]["events"]["Row"];
 type Tournament = Database["public"]["Tables"]["tournaments"]["Row"];
@@ -428,6 +429,19 @@ export default function PairingBoardPage() {
           )}
         </div>
 
+        {(unpairedA.length > 0 || unpairedB.length > 0) && (
+          <p style={{ margin: "0 0 12px", fontSize: 13, color: inkMuted }}>
+            To manage someone who isn't paired yet, open them from{" "}
+            <Link
+              to={`/admin/${org?.slug}/tournaments/${tournament.slug}/attendees`}
+              className="player-link"
+            >
+              Attendees
+            </Link>
+            .
+          </p>
+        )}
+
         {selectedReg && (
           <div
             style={{
@@ -446,7 +460,7 @@ export default function PairingBoardPage() {
           >
             <span>
               <strong>
-                <PlayerNameLink playerId={selectedReg.player.id} name={`${selectedReg.player.first_name} ${selectedReg.player.last_name}`} orgSlug={org?.slug} backLabel="Pairing board" />
+                <PlayerLink playerId={selectedReg.player.id} name={fullName(selectedReg.player)} />
               </strong>{" "}
               selected — click a {sideBLabel} below to pair them.
             </span>
@@ -578,12 +592,12 @@ export default function PairingBoardPage() {
                 >
                   <td style={tdStyle}>
                     <span style={{ fontWeight: 500 }}>
-                      <PlayerNameLink playerId={pair.regA.player.id} name={`${pair.regA.player.first_name} ${pair.regA.player.last_name}`} orgSlug={org?.slug} backLabel="Pairing board" />
+                      <PlayerLink playerId={pair.regA.player.id} name={fullName(pair.regA.player)} />
                     </span>
                   </td>
                   <td style={tdStyle}>
                     <span style={{ fontWeight: 500 }}>
-                      <PlayerNameLink playerId={pair.regB.player.id} name={`${pair.regB.player.first_name} ${pair.regB.player.last_name}`} orgSlug={org?.slug} backLabel="Pairing board" />
+                      <PlayerLink playerId={pair.regB.player.id} name={fullName(pair.regB.player)} />
                     </span>
                   </td>
                   <td style={{ ...tdStyle, color: inkMuted, fontSize: 12 }}>

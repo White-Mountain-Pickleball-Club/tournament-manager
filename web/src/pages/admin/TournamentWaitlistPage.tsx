@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
-import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -42,6 +41,8 @@ import {
   warnFg,
 } from "../../lib/publicTheme";
 import type { Database } from "../../types/supabase";
+import { useReturnPlace } from "../../hooks/useReturnPlace";
+import { PlayerLink } from "../../components/PlayerLink";
 
 // Waitlist view for ONE tournament: every event's queue in order, with
 // capacity, contact details, and everything an organizer does with it — add
@@ -97,6 +98,7 @@ export default function TournamentWaitlistPage() {
   // Event ids that is_event_full() says are full — the same answer players get.
   const [fullEvents, setFullEvents] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
+  useReturnPlace(!loading);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
@@ -508,11 +510,11 @@ function EventQueue({
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 15 }}>
-              {e.regs.map((r, i) => (
-                <span key={r.id}>
+              {e.regs.map((x, i) => (
+                <Fragment key={x.id}>
                   {i > 0 && " & "}
-                  <PlayerNameLink playerId={r.players?.id} name={playerName(r)} backLabel="Waitlist" />
-                </span>
+                  <PlayerLink playerId={x.player_id} name={playerName(x)} tap={e.regs.length === 1} />
+                </Fragment>
               ))}
             </div>
             <div

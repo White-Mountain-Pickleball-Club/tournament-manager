@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { Link, useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";
-import type { PlayerNameFrom } from "../../components/admin/PlayerNameLink";
+import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { impersonatePlayer } from "../../lib/impersonation";
 import { sendLoginLink, resendWelcome } from "../../lib/onboardPlayer";
@@ -32,6 +31,7 @@ import {
   inputStyle,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { backFromPlayer } from "../../lib/playerReturn";
 
 // ─── Types mirroring the admin-get-player edge function payload ───────────────
 
@@ -130,14 +130,34 @@ const STATUS_LABELS: Record<string, string> = {
 };
 const statusLabel = (s: string) => STATUS_LABELS[s] ?? s;
 
+// What to tell someone whose link didn't open. Refused and gone have a
+// reason they can act on; anything else is worth another try.
+function playerLoadError(status: number | undefined): { text: string; retry: boolean } {
+  if (status === 403) {
+    return {
+      text: "You can't open this person yet. They need a registration or a contact entry in your organization.",
+      retry: false,
+    };
+  }
+  if (status === 404) {
+    return {
+      text: "This person's record no longer exists. It may have been merged with another.",
+      retry: false,
+    };
+  }
+  return { text: "Couldn't load this person.", retry: true };
+}
+
 export default function PlayerDetailPage() {
   const { playerId } = useParams<{ playerId: string }>();
   const [searchParams] = useSearchParams();
   const orgSlug = searchParams.get("org");
-  const cameFrom = (useLocation().state as { from?: PlayerNameFrom } | null)?.from ?? null;
+  const back = backFromPlayer(searchParams.get("return"), orgSlug);
+  const originTabOpen = searchParams.get("tab") === "new";
+  const [closeBlocked, setCloseBlocked] = useState(false);
 
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<{ text: string; retry: boolean } | null>(null);
   const [scope, setScope] = useState<"platform" | "org" | null>(null);
   const [player, setPlayer] = useState<PlayerProfile | null>(null);
   const [account, setAccount] = useState<Account | null>(null);
@@ -227,12 +247,12 @@ export default function PlayerDetailPage() {
     });
     setLoading(false);
     if (error) {
-      setLoadError(await fnError(error));
+      setLoadError(playerLoadError((error as { context?: Response }).context?.status));
       return;
     }
     const res = data as GetPlayerResponse;
     if (!res?.ok) {
-      setLoadError(res?.error ?? "Failed to load player.");
+      setLoadError(playerLoadError(undefined));
       return;
     }
     setScope(res.scope ?? "platform");
@@ -251,21 +271,61 @@ export default function PlayerDetailPage() {
   return (
     <main style={{ padding: "24px 32px", maxWidth: 900, margin: "0 auto", fontFamily: bodyFontStack }}>
       <div style={{ marginBottom: 16 }}>
-        {cameFrom ? (
-          <Link to={cameFrom.path} style={breadcrumbLinkStyle}>
-            ← {cameFrom.label ? `Back to ${cameFrom.label}` : "Back"}
-          </Link>
+        {originTabOpen ? (
+          <button
+            type="button"
+            onClick={() => {
+              window.close();
+              // Still here: the browser only closes tabs it opened for us.
+              window.setTimeout(() => setCloseBlocked(true), 300);
+            }}
+            style={{
+              ...breadcrumbLinkStyle,
+              minHeight: 44,
+              padding: 0,
+              background: "none",
+              border: "none",
+              fontFamily: "inherit",
+              textAlign: "left",
+              cursor: "pointer",
+            }}
+          >
+            ← Close this tab, back to {back.label}
+          </button>
         ) : (
-          <Link to="/admin/attendees" style={breadcrumbLinkStyle}>
-            ← All players
+          <Link
+            to={back.to}
+            state={{ restorePlace: true }}
+            style={{ ...breadcrumbLinkStyle, display: "inline-flex", alignItems: "center", minHeight: 44 }}
+          >
+            ← {back.label}
           </Link>
+        )}
+        {closeBlocked && (
+          <div role="status" style={{ ...statusPanelStyle("info"), marginTop: 4 }}>
+            {back.label} is still open in your other tab, just as you left it. Close this tab to
+            go back to it.
+          </div>
         )}
       </div>
 
       {loading && (
         <div style={{ color: inkMuted, fontSize: 14 }}>Loading player…</div>
       )}
-      {loadError && <div style={statusPanelStyle("danger")}>{loadError}</div>}
+      {loadError && (
+        <div style={statusPanelStyle("danger")} role="alert">
+          {loadError.text}
+          {loadError.retry && (
+            <button
+              type="button"
+              onClick={() => void load()}
+              style={{ ...ctaSecondaryStyle, display: "block", minHeight: 44, marginTop: 10 }}
+            >
+              Try again
+            </button>
+          )}
+        </div>
+      )}
 
       {!loading && player && (
         <>

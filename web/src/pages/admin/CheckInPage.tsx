@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -31,6 +30,8 @@ import {
   statusPanelStyle,
   panelStyle,
 } from "../../lib/publicTheme";
+import { PlayerLink } from "../../components/PlayerLink";
+import { useReturnPlace } from "../../hooks/useReturnPlace";
 
 // Day-of front-desk check-in for ONE tournament. A player walks up, the desk
 // searches their name, and one click marks them present for EVERY event
@@ -59,9 +60,16 @@ export default function CheckInPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [query, setQuery] = useState("");
+  const place = useReturnPlace(!loading && regs.length > 0);
+  const [query, setQueryText] = useState(place.initialQuery);
+  const setQuery = (q: string) => {
+    setQueryText(q);
+    place.rememberQuery(q);
+  };
   const [busyPlayerId, setBusyPlayerId] = useState<string | null>(null);
-  const [missingOnly, setMissingOnly] = useState(false);
+  // In the URL so coming back from a player's page keeps the filter.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const missingOnly = searchParams.get("missing") === "1";
   const [showPrint, setShowPrint] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -281,7 +289,7 @@ export default function CheckInPage() {
         {total > 0 && (
           <button
             type="button"
-            onClick={() => setMissingOnly((v) => !v)}
+            onClick={() => setSearchParams(missingOnly ? {} : { missing: "1" }, { replace: true })}
             style={{
               ...ctaSecondaryStyle,
               padding: "6px 12px",
@@ -352,7 +360,7 @@ export default function CheckInPage() {
             >
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 15, fontWeight: 600 }}>
-                  <PlayerNameLink playerId={entry.playerId} name={entry.fullName} orgSlug={org?.slug} backLabel="Check-in" />
+                  <PlayerLink playerId={entry.playerId} name={entry.fullName} tap />
                   {entry.checkedIn && (
                     <span style={{ color: successFg, marginLeft: 8, fontSize: 13 }}>
                       ✓ checked in

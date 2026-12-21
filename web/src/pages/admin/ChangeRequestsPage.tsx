@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { useAuth } from "../../auth/AuthProvider";
@@ -26,6 +25,7 @@ import {
   ctaSecondaryStyle,
   bodyFontStack,
 } from "../../lib/publicTheme";
+import { PlayerLink } from "../../components/PlayerLink";
 
 type Tournament = Database["public"]["Tables"]["tournaments"]["Row"];
 type ChangeRequest =
@@ -124,7 +124,11 @@ export default function ChangeRequestsPage() {
   const [rows, setRows] = useState<RequestRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState<"open" | "all">("open");
+  // In the URL so coming back from a player's page keeps the tab.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tab = searchParams.get("tab") === "all" ? "all" : "open";
+  const setTab = (t: "open" | "all") =>
+    setSearchParams(t === "all" ? { tab: "all" } : {}, { replace: true });
 
   // Expanded row tracking + resolution form state
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -327,7 +331,13 @@ export default function ChangeRequestsPage() {
                         marginBottom: 2,
                       }}
                     >
-                      <PlayerNameLink playerId={req.player_id} name={playerName} orgSlug={org?.slug} backLabel="Requests" />
+                      <PlayerLink
+                        playerId={req.player ? req.player_id : null}
+                        name={playerName}
+                        tap
+                        // A reply being typed would be lost.
+                        newTab={expanded}
+                      />
                     </div>
                     {req.player?.email && (
                       <div style={{ fontSize: 12, color: inkMuted }}>

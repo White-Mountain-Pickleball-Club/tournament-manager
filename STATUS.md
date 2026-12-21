@@ -5,6 +5,19 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-20 (night) — Player names open the manage page everywhere (#1326); parent/child linking next (#1327)
+
+- #1328 (Mr. Robot, #1325) landed a first version while this was being built. This PR replaces its
+  `PlayerNameLink` with one `PlayerLink`/`TeamLinks` and adds standings, medals, games, up-next queues, email
+  recipients/history, the not-checked-in dialog; `return=` in the URL; scroll/search/filter restored on return.
+- Names on screens holding unsaved work (Games tab, court managers, email compose, an expanded change request)
+  open a new tab, whose back control closes it.
+- Left plain on purpose: `BracketView` cards, unpaired pairing tiles, invitees outside the org (server refuses them).
+- Local edge runtime is broken (its mounted worktree is gone); functions were served with `deno run` for testing.
+- 🔜 Family section on branch `feature/link-child-parent` (#1327), needs its design review. `merge_players` drops
+  guardian links: filed #1329.
+- PROD for both waits on Ron's yes.
+
 ## 2026-12-20 (14:40 UTC) — Waitlist tools LIVE on PROD
 
 - ✅ Promotion #1321 merged (6213b11) on Ron's pressed `ship_prod` (approval `152e7b69`). Prod migrations, edge

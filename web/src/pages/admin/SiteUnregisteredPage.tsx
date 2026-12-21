@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import { Link } from "react-router-dom";
 import { usePlatformAdmin } from "../../hooks/usePlatformAdmin";
 import { fetchUnregisteredUsers, type UnregisteredUser } from "../../lib/unregisteredUsers";
@@ -18,6 +17,7 @@ import {
   pageH1Style,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { PlayerLink } from "../../components/PlayerLink";
 
 // Platform-admin, site-level list: people who created a login account and have
 // signed in, but never registered — so you can reach out to them.
@@ -121,7 +121,7 @@ export default function SiteUnregisteredPage() {
                 {visible.map((u) => (
                   <tr key={u.playerId} style={{ borderTop: `1px solid ${ruleSoft}` }}>
                     <td style={td}>
-                      <PlayerNameLink playerId={u.playerId} name={`${u.firstName} ${u.lastName}`} />
+                      <PlayerLink playerId={u.playerId} name={`${u.firstName} ${u.lastName}`} />
                     </td>
                     <td style={{ ...td, color: u.email ? ink : inkMuted }}>
                       {u.email ? (

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -326,7 +327,7 @@ export default function ChangeRequestsPage() {
                         marginBottom: 2,
                       }}
                     >
-                      {playerName}
+                      <PlayerNameLink playerId={req.player_id} name={playerName} orgSlug={org?.slug} backLabel="Requests" />
                     </div>
                     {req.player?.email && (
                       <div style={{ fontSize: 12, color: inkMuted }}>

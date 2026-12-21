@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import { Link } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -264,7 +265,7 @@ export default function OrgContactsPage() {
               <tbody>
                 {visible.map((c) => (
                   <tr key={c.playerId} style={{ borderTop: `1px solid ${ruleSoft}` }}>
-                    <td style={tdStyle}>{c.firstName} {c.lastName}</td>
+                    <td style={tdStyle}><PlayerNameLink playerId={c.playerId} name={`${c.firstName} ${c.lastName}`} orgSlug={org.slug} backLabel="Contacts" /></td>
                     <td style={{ ...tdStyle, color: c.email ? ink : inkMuted }}>
                       {c.email ?? "—"}
                       {c.unsubscribed && (

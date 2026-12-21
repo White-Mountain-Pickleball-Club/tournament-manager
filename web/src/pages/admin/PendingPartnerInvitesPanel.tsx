@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import {
   deletePartnerInvites,
   fetchPendingPartnerInvites,
@@ -257,13 +258,13 @@ export default function PendingPartnerInvitesPanel({
                     />
                   </td>
                   <td style={td}>
-                    <div style={{ fontWeight: 500 }}>{inv.inviteeName}</div>
+                    <div style={{ fontWeight: 500 }}><PlayerNameLink playerId={inv.inviteePlayerId} name={inv.inviteeName} backLabel="Attendees" /></div>
                     <div style={{ color: hasEmail ? inkSoft : "#9c2412", fontSize: 12 }}>
                       {inv.inviteeEmail ?? "no email"}
                     </div>
                   </td>
                   <td style={td}>
-                    <div>{inv.inviterName}</div>
+                    <div><PlayerNameLink playerId={inv.inviterPlayerId} name={inv.inviterName} backLabel="Attendees" /></div>
                     <div style={{ fontSize: 11, color: inkMuted }}>
                       {inv.inviterPaid ? "Paid" : inv.inviterStatus ? labelStatus(inv.inviterStatus) : "No registration"}
                     </div>

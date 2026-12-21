@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import { Link, useParams } from "react-router-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../../supabase";
@@ -351,7 +352,7 @@ export default function CheckInPage() {
             >
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 15, fontWeight: 600 }}>
-                  {entry.fullName}
+                  <PlayerNameLink playerId={entry.playerId} name={entry.fullName} orgSlug={org?.slug} backLabel="Check-in" />
                   {entry.checkedIn && (
                     <span style={{ color: successFg, marginLeft: 8, fontSize: 13 }}>
                       ✓ checked in

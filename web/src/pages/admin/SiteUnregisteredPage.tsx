@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import { Link } from "react-router-dom";
 import { usePlatformAdmin } from "../../hooks/usePlatformAdmin";
 import { fetchUnregisteredUsers, type UnregisteredUser } from "../../lib/unregisteredUsers";
@@ -120,9 +121,7 @@ export default function SiteUnregisteredPage() {
                 {visible.map((u) => (
                   <tr key={u.playerId} style={{ borderTop: `1px solid ${ruleSoft}` }}>
                     <td style={td}>
-                      <Link to={`/admin/players/${u.playerId}`} style={{ color: courtBlue, textDecoration: "none", fontWeight: 500 }}>
-                        {u.firstName} {u.lastName}
-                      </Link>
+                      <PlayerNameLink playerId={u.playerId} name={`${u.firstName} ${u.lastName}`} />
                     </td>
                     <td style={{ ...td, color: u.email ? ink : inkMuted }}>
                       {u.email ? (

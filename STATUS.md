@@ -4538,3 +4538,7 @@ Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/publi
 ## 2026-12-20 — CoS: Ron chose "Build it everywhere" for clickable player names
 - Filed #1325 (Agent Ready): one shared clickable player name across every tournament admin screen (Teams list first), manage page back link returns to the screen you came from. TEST only; production release is a separate yes.
 - Next: Builder builds; PR checklist one line per screen.
+## 2026-12-20 — Builder: card #1325 player names open the manage page everywhere
+- Shared `PlayerNameLink` / `TeamNameLinks` (components/admin); manage page back link returns to the originating screen ("Back to Teams"). Wired: Event console Teams, Attendees by event, pending partner invites, Check-in, Waitlist, Pairing board (banner + paired list), Court managers (both), Change requests, Withdrawal requests, Org contacts, Site attendees/unregistered.
+- Left plain on purpose: pool sheets + scorecards (print sheets), email history (email addresses only), pairing-board tiles (buttons — a link inside would break select), tournament staff contacts (not players). Schedule/standings/bracket labels are team strings with no player ids.
+- Not verified in a browser (no sign-in); typecheck + build pass, no new lint errors.

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
-import { Link, useParams, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useParams, useNavigate, useSearchParams, useLocation } from "react-router-dom";
+import type { PlayerNameFrom } from "../../components/admin/PlayerNameLink";
 import { supabase } from "../../supabase";
 import { impersonatePlayer } from "../../lib/impersonation";
 import { sendLoginLink, resendWelcome } from "../../lib/onboardPlayer";
@@ -133,6 +134,7 @@ export default function PlayerDetailPage() {
   const { playerId } = useParams<{ playerId: string }>();
   const [searchParams] = useSearchParams();
   const orgSlug = searchParams.get("org");
+  const cameFrom = (useLocation().state as { from?: PlayerNameFrom } | null)?.from ?? null;
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -249,9 +251,15 @@ export default function PlayerDetailPage() {
   return (
     <main style={{ padding: "24px 32px", maxWidth: 900, margin: "0 auto", fontFamily: bodyFontStack }}>
       <div style={{ marginBottom: 16 }}>
-        <Link to="/admin/attendees" style={breadcrumbLinkStyle}>
-          ← All players
-        </Link>
+        {cameFrom ? (
+          <Link to={cameFrom.path} style={breadcrumbLinkStyle}>
+            ← {cameFrom.label ? `Back to ${cameFrom.label}` : "Back"}
+          </Link>
+        ) : (
+          <Link to="/admin/attendees" style={breadcrumbLinkStyle}>
+            ← All players
+          </Link>
+        )}
       </div>
 
       {loading && (

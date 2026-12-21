@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { PlayerNameLink } from "../../components/admin/PlayerNameLink";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -506,7 +507,14 @@ function EventQueue({
             )}
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontWeight: 600, fontSize: 15 }}>{entryName(e)}</div>
+            <div style={{ fontWeight: 600, fontSize: 15 }}>
+              {e.regs.map((r, i) => (
+                <span key={r.id}>
+                  {i > 0 && " & "}
+                  <PlayerNameLink playerId={r.players?.id} name={playerName(r)} backLabel="Waitlist" />
+                </span>
+              ))}
+            </div>
             <div
               style={{ fontSize: 13, color: inkSoft, wordBreak: "break-word" }}
             >

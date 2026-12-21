@@ -232,12 +232,10 @@ textarea {
 
 /* A person's name that opens their manage page (#1326, PlayerLink.tsx).
    Deep blue plus an underline: the plain link blue falls under 4.5:1 on the
-   green and cream rows these names sit on. inline-block so a name wraps as a
-   unit and partners stack one per line on a phone. */
+   green and cream rows these names sit on. Inline, so the padding widens the
+   target without making a dense row taller. */
 .player-link {
-  display: inline-block;
-  max-width: 100%;
-  padding: 3px 0;
+  padding: 5px 0;
   color: #1651a8;
   text-decoration: underline;
   text-decoration-thickness: 1px;
@@ -245,6 +243,7 @@ textarea {
   border-radius: 3px;
 }
 .player-link-tap {
+  display: inline-block;
   padding: 12px 0;
   margin: -12px 0;
 }

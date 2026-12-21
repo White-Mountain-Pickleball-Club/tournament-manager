@@ -47,7 +47,22 @@ export function useReturnPlace(ready: boolean) {
     } catch {
       // nothing to clear
     }
-    if (place) requestAnimationFrame(() => window.scrollTo(0, place.scrollY));
+    if (!place) return;
+    // Panels above the list can finish loading after the rows and push the
+    // spot down, so hold it until the page settles or the person takes over.
+    const restore = () => window.scrollTo(0, place.scrollY);
+    const observer = new ResizeObserver(restore);
+    const events = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const stop = () => {
+      observer.disconnect();
+      events.forEach((e) => window.removeEventListener(e, stop));
+      window.clearTimeout(timer);
+    };
+    const timer = window.setTimeout(stop, 2500);
+    events.forEach((e) => window.addEventListener(e, stop, { passive: true }));
+    observer.observe(document.body);
+    restore();
+    return stop;
   }, [ready, place, pathname]);
 
   return {

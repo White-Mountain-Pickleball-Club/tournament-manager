@@ -1,5 +1,6 @@
 import { Link, useLocation, useParams } from "react-router-dom";
 import { playerManagePath } from "../lib/playerReturn";
+import { fullName, type NamedPlayer } from "../lib/playerName";
 import { rememberPlace } from "../hooks/useReturnPlace";
 
 // A person's name anywhere in the admin: opens their manage page, whose back
@@ -8,8 +9,6 @@ import { rememberPlace } from "../hooks/useReturnPlace";
 // can't do hover, focus or print).
 //
 // Public pages and the TV board never use it; they print names as text.
-
-export type NamedPlayer = { id: string; first_name: string | null; last_name: string | null };
 
 export function PlayerLink({
   playerId,
@@ -51,10 +50,6 @@ export function PlayerLink({
   );
 }
 
-export function fullName(p: NamedPlayer): string {
-  return `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() || "Unnamed player";
-}
-
 /** Both partners of a team, each their own link. */
 export function TeamLinks({
   team,
@@ -67,15 +62,24 @@ export function TeamLinks({
   skipTab?: boolean;
 }) {
   if (!team) return <>{empty}</>;
+  // Each partner is an inline-block, so on a phone they stack one per line and
+  // the slash stays with the first name.
   return (
     <>
-      <PlayerLink playerId={team.captain.id} name={fullName(team.captain)} {...link} />
+      <span style={partnerStyle}>
+        <PlayerLink playerId={team.captain.id} name={fullName(team.captain)} {...link} />
+        {team.partner && " /"}
+      </span>
       {team.partner && (
         <>
-          {" / "}
-          <PlayerLink playerId={team.partner.id} name={fullName(team.partner)} {...link} />
+          {" "}
+          <span style={partnerStyle}>
+            <PlayerLink playerId={team.partner.id} name={fullName(team.partner)} {...link} />
+          </span>
         </>
       )}
     </>
   );
 }
+
+const partnerStyle = { display: "inline-block", maxWidth: "100%" } as const;

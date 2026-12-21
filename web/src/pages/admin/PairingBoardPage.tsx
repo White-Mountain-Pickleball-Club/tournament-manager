@@ -29,7 +29,8 @@ import {
   infoFg,
   bodyFontStack,
 } from "../../lib/publicTheme";
-import { PlayerLink, fullName } from "../../components/PlayerLink";
+import { PlayerLink } from "../../components/PlayerLink";
+import { fullName } from "../../lib/playerName";
 
 type Event = Database["public"]["Tables"]["events"]["Row"];
 type Tournament = Database["public"]["Tables"]["tournaments"]["Row"];

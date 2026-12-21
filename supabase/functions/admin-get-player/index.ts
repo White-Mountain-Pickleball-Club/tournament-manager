@@ -11,7 +11,7 @@
 //
 // POST { playerId }
 //
-// Returns { ok: true, player, account, history } or { error: string }.
+// Returns { ok: true, player, account, history, family } or { error: string }.
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -220,6 +220,57 @@ Deno.serve(async (req: Request) => {
       ? historyAll.filter((h) => h.tournament?.orgSlug === access.orgSlug)
       : historyAll;
 
+  // ── Family (parent ↔ child links, #1327) ────────────────────────
+  // canOpen: an organizer can only open people in their own organization, so
+  // a relative outside it is named but not linked.
+  const { data: links, error: linksErr } = await admin
+    .from("player_guardians")
+    .select("id, guardian_player_id, dependent_player_id")
+    .or(`guardian_player_id.eq.${player.id},dependent_player_id.eq.${player.id}`)
+    .is("deleted_at", null);
+  if (linksErr) {
+    return jsonResp({ error: `Failed to load family: ${linksErr.message}` }, 500);
+  }
+  type LinkRow = { id: string; guardian_player_id: string; dependent_player_id: string };
+  const linkRows = (links ?? []) as LinkRow[];
+  const relativeId = (l: LinkRow) =>
+    l.guardian_player_id === player.id ? l.dependent_player_id : l.guardian_player_id;
+  const { data: relatives, error: relErr } = linkRows.length
+    ? await admin
+        .from("players")
+        .select("id, first_name, last_name, auth_user_id")
+        .in("id", linkRows.map(relativeId))
+        .is("deleted_at", null)
+    : { data: [], error: null };
+  if (relErr) {
+    return jsonResp({ error: `Failed to load family: ${relErr.message}` }, 500);
+  }
+  type Relative = {
+    id: string;
+    first_name: string;
+    last_name: string;
+    auth_user_id: string | null;
+  };
+  const relativeById = new Map(((relatives ?? []) as Relative[]).map((r) => [r.id, r]));
+  const family = (
+    await Promise.all(
+      linkRows.map(async (l) => {
+        const r = relativeById.get(relativeId(l));
+        if (!r) return null;
+        return {
+          linkId: l.id,
+          role: l.guardian_player_id === player.id ? "child" : "parent",
+          playerId: r.id,
+          name: `${r.first_name} ${r.last_name}`.trim(),
+          hasLogin: !!r.auth_user_id,
+          canOpen:
+            access.scope === "platform" ||
+            !!(await resolvePlayerAccess(admin, callerUser.id, r.id, orgSlug)),
+        };
+      }),
+    )
+  ).filter((f) => f !== null);
+
   // Public review URL for the avatar (the bucket is public-read). Admins
   // need to SEE the image to decide whether to hide it — so we return it
   // regardless of avatar_hidden.
@@ -230,7 +281,7 @@ Deno.serve(async (req: Request) => {
         .join("/")}`
     : null;
 
-  return jsonResp({ ok: true, scope: access.scope, player, account, history, avatarUrl });
+  return jsonResp({ ok: true, scope: access.scope, player, account, history, avatarUrl, family });
 });
 
 function jsonResp(body: unknown, status = 200): Response {

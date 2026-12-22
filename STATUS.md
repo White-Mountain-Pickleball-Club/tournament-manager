@@ -4671,3 +4671,6 @@ Merged main into ux/org-users-and-roles, added the page to the nightly 390px aud
 
 ## 2026-12-22 — #1349 setup wizard + Schedule fit a phone
 Layout-only: wizard rail stacks above form and Schedule rows stack as label/value blocks below 768px (CSS classes in index.css); Schedule buttons/links get a 44px floor at phone width. Unchanged at ≥768px. Not run: phone e2e needs a seeded Supabase; pin state still shown by opacity only (pre-existing). Next: Ron validates on the PR preview.
+## 2026-12-22 — #1352 Schedule: a failed save keeps the page
+- Load failures still show the full-page error; save failures no longer do. Start-time and order failures show on that event's row (order is rolled back); court failures show on the row even with Details & setup closed; other save errors show in a banner above the table. Calendar shows an empty-state message when nothing is scheduled.
+- Next: none.

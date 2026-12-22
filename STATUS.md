@@ -4703,3 +4703,6 @@ Public tournament page now shows a grey page-shaped skeleton (header band, tab b
 - New: `lib/tournamentStage.ts` (stage rules + one shared tool list), `StageHome`, `ActionMenu`; `SectionTabs` got a `compact` variant; `PublicPageLink` got `tall`.
 - Phone spec `mock-admin-stage-home.spec.ts` green on Pixel 5; critic PASS committed.
 - Next: reviewer. Not rendered: Build/Sign-ups/Set up/Wrap up bodies with real data.
+
+## 2026-12-22 — #1365 nightly E2E red after #1344 (Builder)
+Not a product bug — two test-side causes. (1) Seed tournament had no venue, so Schedule showed the "set a court count" notice and `.sched-table` never rendered (specs from #1349 landed after the last green run). Seed now creates "E2E Venue" (4 courts) and links it. (2) Users and Roles audit looked for the "Add a person" heading, which only exists after the button opens the panel; the test now clicks it first. Next: nightly re-run on `main` after merge.

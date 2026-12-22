@@ -1,12 +1,10 @@
-import { useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { useRef, type KeyboardEvent } from "react";
 import {
   ink,
   inkSoft,
   bg,
-  cream,
-  rule,
-  headingFontStack,
 } from "../lib/publicTheme";
+import { trackStyle, segmentStyle } from "./sectionTabsStyles";
 
 // Segmented-control section tabs for the public tournament page. Replaces the
 // old underlined text tabs, which read as inert grey copy — a visitor could
@@ -109,28 +107,3 @@ export function SectionTabs<K extends string>({
 // flush against the top edge of the viewport.
 const ANCHOR_OFFSET = 12;
 
-// Capped rather than full-bleed: at 1280px an uncapped control stretched to
-// ~1000px and read as slack. Below the cap it stays full width, so mobile is
-// unaffected and no media query is needed.
-const trackStyle: CSSProperties = {
-  display: "flex",
-  gap: 4,
-  maxWidth: 440,
-  background: cream,
-  border: `1px solid ${rule}`,
-  borderRadius: 12,
-  padding: 4,
-  marginBottom: 24,
-};
-
-const segmentStyle: CSSProperties = {
-  flex: 1,
-  minHeight: 46,
-  border: "none",
-  borderRadius: 9,
-  cursor: "pointer",
-  fontFamily: headingFontStack,
-  fontSize: 15,
-  textTransform: "uppercase",
-  letterSpacing: "0.06em",
-};

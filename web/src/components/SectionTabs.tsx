@@ -27,6 +27,7 @@ export function SectionTabs<K extends string>({
   onChange,
   idPrefix,
   ariaLabel,
+  compact = false,
 }: {
   tabs: readonly SectionTabDef<K>[];
   value: K;
@@ -34,6 +35,8 @@ export function SectionTabs<K extends string>({
   /** Prefix for the tab/panel ids that wire aria-controls ↔ aria-labelledby. */
   idPrefix: string;
   ariaLabel: string;
+  /** Five or more short labels on one phone-width line: smaller type, wider track. */
+  compact?: boolean;
 }) {
   const refs = useRef<Partial<Record<K, HTMLButtonElement | null>>>({});
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -73,7 +76,7 @@ export function SectionTabs<K extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
-      style={trackStyle}
+      style={compact ? { ...trackStyle, maxWidth: 560, gap: 2 } : trackStyle}
     >
       {tabs.map(({ key, label }) => {
         const active = value === key;
@@ -93,6 +96,7 @@ export function SectionTabs<K extends string>({
             onClick={() => select(key)}
             style={{
               ...segmentStyle,
+              ...(compact ? compactSegmentStyle : null),
               background: active ? ink : "transparent",
               color: active ? bg : inkSoft,
             }}
@@ -133,4 +137,12 @@ const segmentStyle: CSSProperties = {
   fontSize: 15,
   textTransform: "uppercase",
   letterSpacing: "0.06em",
+};
+
+const compactSegmentStyle: CSSProperties = {
+  flex: "1 1 auto",
+  padding: "0 6px",
+  fontSize: 14,
+  letterSpacing: "0.03em",
+  whiteSpace: "nowrap",
 };

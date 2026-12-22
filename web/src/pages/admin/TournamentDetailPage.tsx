@@ -1,15 +1,33 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { PublicPageLink } from "../../components/PublicPageLink";
+import { SectionTabs } from "../../components/SectionTabs";
+import { TournamentToolsMenu } from "../../components/TournamentToolsMenu";
+import {
+  TOURNAMENT_STAGES,
+  currentStage,
+  isLiveEvent,
+  parseStage,
+  type TournamentStage,
+} from "../../lib/tournamentStage";
+import {
+  STAGE_TOOL_ROWS,
+  tournamentTools,
+  type TournamentTool,
+  type TournamentToolKey,
+} from "../../lib/tournamentTools";
 import { eligibilityChips } from "../../lib/eligibility";
 import { estimateEvent } from "../../lib/estimator";
 import { teamCountFor, SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
@@ -47,6 +65,10 @@ import {
   infoBg,
   infoFg,
   breadcrumbLinkStyle,
+  ctaPrimaryStyle,
+  ctaSecondaryStyle,
+  inlineActionStyle,
+  panelMutedStyle,
 } from "../../lib/publicTheme";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
 import { PlayerLink } from "../../components/PlayerLink";
@@ -106,6 +128,11 @@ export default function TournamentDetailPage() {
   const [loading, setLoading] = useState(true);
   useReturnPlace(!loading);
   const [error, setError] = useState<string | null>(null);
+  // A failed action, shown next to what was pressed: an event id, "status",
+  // or "refunds". Load failures use `error`.
+  const [failure, setFailure] = useState<{ where: string; message: string } | null>(null);
+  const [showAllRefunds, setShowAllRefunds] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [pendingDeleteEvent, setPendingDeleteEvent] = useState<EventSummary | null>(null);
   const [deletingEvent, setDeletingEvent] = useState(false);
@@ -340,6 +367,7 @@ export default function TournamentDetailPage() {
   // Perform the status write. Kept separate from the gate so the override
   // confirm can call it directly.
   const applyEventStatus = async (eventId: string, status: EventStatus) => {
+    setFailure(null);
     setBusyAction(`status:${eventId}`);
     const { error: updErr } = await supabase
       .from("events")
@@ -347,7 +375,7 @@ export default function TournamentDetailPage() {
       .eq("id", eventId);
     setBusyAction(null);
     if (updErr) {
-      setError(updErr.message);
+      setFailure({ where: eventId, message: updErr.message });
       return;
     }
     await reload();
@@ -401,7 +429,7 @@ export default function TournamentDetailPage() {
   // columns without enumerating each field.
   const copyEvent = async (eventId: string) => {
     setBusyAction(`copy:${eventId}`);
-    setError(null);
+    setFailure(null);
     const { data: src, error: fErr } = await supabase
       .from("events")
       .select("*")
@@ -409,7 +437,7 @@ export default function TournamentDetailPage() {
       .single();
     if (fErr || !src) {
       setBusyAction(null);
-      setError(fErr?.message ?? "Couldn't load the event to copy.");
+      setFailure({ where: eventId, message: fErr?.message ?? "Couldn't load the event to copy." });
       return;
     }
     // Drop identity/timestamps; keep every other column as-is.
@@ -422,7 +450,7 @@ export default function TournamentDetailPage() {
     });
     setBusyAction(null);
     if (insErr) {
-      setError(insErr.message);
+      setFailure({ where: eventId, message: insErr.message });
       return;
     }
     await reload();
@@ -436,14 +464,15 @@ export default function TournamentDetailPage() {
   const confirmDeleteEvent = async () => {
     if (!pendingDeleteEvent) return;
     setDeletingEvent(true);
-    setError(null);
+    setFailure(null);
     const { error: updErr } = await supabase
       .from("events")
       .update({ deleted_at: new Date().toISOString() })
       .eq("id", pendingDeleteEvent.event.id);
     setDeletingEvent(false);
     if (updErr) {
-      setError(updErr.message);
+      setPendingDeleteEvent(null);
+      setFailure({ where: pendingDeleteEvent.event.id, message: updErr.message });
       return;
     }
     setPendingDeleteEvent(null);
@@ -455,6 +484,7 @@ export default function TournamentDetailPage() {
   // in the header (Publish, Close registration, Cancel, Reopen, etc.).
   const setTournamentStatus = async (status: TournamentStatus) => {
     if (!t) return;
+    setFailure(null);
     setBusyAction("tstatus");
     const { error: updErr } = await supabase
       .from("tournaments")
@@ -462,7 +492,7 @@ export default function TournamentDetailPage() {
       .eq("id", t.id);
     setBusyAction(null);
     if (updErr) {
-      setError(updErr.message);
+      setFailure({ where: "status", message: updErr.message });
       return;
     }
     await reload();
@@ -491,6 +521,7 @@ export default function TournamentDetailPage() {
 
   const retryFailedRefunds = async () => {
     if (!t) return;
+    setFailure(null);
     setRetryBusy(true);
     const { data, error: fnErr } = await supabase.functions.invoke(
       "cancel-tournament",
@@ -498,7 +529,7 @@ export default function TournamentDetailPage() {
     );
     setRetryBusy(false);
     if (fnErr) {
-      setError(await extractFnError(fnErr));
+      setFailure({ where: "cancel", message: await extractFnError(fnErr) });
       return;
     }
     setCancelResult(data as CancelResult);
@@ -550,6 +581,7 @@ export default function TournamentDetailPage() {
 
   const submitDeny = async () => {
     if (!denyingWithdrawal) return;
+    setFailure(null);
     setDenyBusy(true);
     const { error: fnErr } = await supabase.functions.invoke("stripe-refund", {
       body: {
@@ -561,13 +593,14 @@ export default function TournamentDetailPage() {
     });
     setDenyBusy(false);
     if (fnErr) {
-      setError(await extractFnError(fnErr));
+      setFailure({ where: "refunds", message: await extractFnError(fnErr) });
     }
     setDenyingWithdrawal(null);
     await reload();
   };
 
   const toggleCourt = async (eventId: string, courtNumber: number) => {
+    setFailure(null);
     setBusyAction(`court:${eventId}:${courtNumber}`);
     const existing = eventCourts.find(
       (c) => c.event_id === eventId && c.court_number === courtNumber,
@@ -580,7 +613,7 @@ export default function TournamentDetailPage() {
         .eq("court_number", courtNumber);
       setBusyAction(null);
       if (delErr) {
-        setError(delErr.message);
+        setFailure({ where: eventId, message: delErr.message });
         return;
       }
     } else {
@@ -589,7 +622,7 @@ export default function TournamentDetailPage() {
         .insert({ event_id: eventId, court_number: courtNumber });
       setBusyAction(null);
       if (insErr) {
-        setError(insErr.message);
+        setFailure({ where: eventId, message: insErr.message });
         return;
       }
     }
@@ -599,7 +632,15 @@ export default function TournamentDetailPage() {
   if (!org) return null;
   if (loading)
     return <div style={{ color: inkMuted, fontSize: 14, fontFamily: bodyFontStack }}>Loading…</div>;
-  if (error) return <ErrorBox message={error} />;
+  if (error && !t)
+    return (
+      <div>
+        <ErrorBox message={`Couldn't load this tournament. ${error}`} />
+        <button onClick={() => void reload()} style={{ ...outlineBtn, marginTop: 12 }}>
+          Try again
+        </button>
+      </div>
+    );
   if (!t) return null;
 
   const venueCourtCount = t.locations?.court_count ?? null;
@@ -608,170 +649,92 @@ export default function TournamentDetailPage() {
     (_, i) => i + 1,
   );
 
+  const base = `/admin/${org.slug}/tournaments/${t.slug}`;
+  const canManageMoney = role === "owner" || role === "admin";
+  const stageNow = currentStage(t, events.map((s) => s.event.status), new Date());
+  // The organizer's own tap wins, and lives in the address so reload, Back and
+  // a shared link keep it.
+  const stage = parseStage(searchParams.get("stage")) ?? stageNow;
+  const openStage = (next: TournamentStage) => {
+    setSearchParams(
+      (prev) => {
+        const params = new URLSearchParams(prev);
+        params.set("stage", next);
+        return params;
+      },
+      { replace: true },
+    );
+  };
+
+  const tools = tournamentTools({ orgSlug: org.slug, tournament: t, role, eventCount: events.length });
+  const anyLive = events.some((s) => isLiveEvent(s.event.status));
+  const hasVenue = !!(t.location_id || t.location_name);
+  const primary = stagePrimary(stage, {
+    base,
+    status: t.status,
+    readyToReview: hasVenue && events.length > 0,
+    anyLive,
+  });
+  const rows = STAGE_TOOL_ROWS[stage]
+    .map((key) => tools.find((tool) => tool.key === key))
+    .filter((tool): tool is TournamentTool => !!tool && tool.to !== primary?.to);
+  const toolCount: Partial<Record<TournamentToolKey, number | null>> = {
+    attendees: totalPlayers,
+    waitlist: waitlisted,
+    changeRequests: openChangeRequestCount,
+  };
+  const orderedEvents = orderEvents(events, stage);
+  const refunds = canManageMoney ? pendingWithdrawals : [];
+  const openRequests = openChangeRequestCount ?? 0;
+  const isPublic = t.status === "published" || t.status === "closed" || t.status === "completed";
+  const stageLabel = (key: TournamentStage) => TOURNAMENT_STAGES.find((s) => s.key === key)!.label;
+
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <Link
-        to={`/admin/${org.slug}/tournaments`}
-        style={breadcrumbLinkStyle}
-      >
-        ← Tournaments
-      </Link>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+        <Link
+          to={`/admin/${org.slug}/tournaments`}
+          style={{ ...breadcrumbLinkStyle, display: "inline-flex", alignItems: "center", minHeight: 44 }}
+        >
+          ← Tournaments
+        </Link>
+        <TournamentToolsMenu tools={tools} />
+      </div>
 
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
-          alignItems: "end",
-          gap: 16,
+          alignItems: "center",
+          gap: "8px 16px",
           flexWrap: "wrap",
-          marginTop: 12,
+          margin: "8px 0 16px",
         }}
       >
-        <div>
-          <div
-            style={{ display: "flex", alignItems: "center", gap: 10 }}
-          >
-            <h1 style={pageH1Style}>{t.name}</h1>
-            <TournamentStatusBadge status={t.status} />
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "4px 10px", flexWrap: "wrap" }}>
+            <h1 style={{ ...pageH1Style, overflowWrap: "anywhere" }}>{t.name}</h1>
+            <a
+              href="#tournament-status"
+              aria-label={`Status: ${t.status}. Change it`}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 44, textDecoration: "none", color: courtBlue, fontSize: 13 }}
+            >
+              <TournamentStatusBadge status={t.status} /> Change
+            </a>
           </div>
-          <p style={{ color: inkSoft, margin: "4px 0 0", fontSize: 14, lineHeight: 1.5 }}>
-            {t.description || "No description."}
-          </p>
+          <div style={{ color: inkSoft, fontSize: 14, lineHeight: 1.5 }}>
+            {fmtDateRange(t.starts_at, t.ends_at)}
+            {(t.locations?.name || t.location_name) && ` · ${t.locations?.name || t.location_name}`}
+          </div>
         </div>
-        <div
-          style={{
-            display: "flex",
-            gap: 8,
-            flexWrap: "wrap",
-            alignItems: "center",
-          }}
-        >
-          <TournamentStatusActions
-            status={t.status}
-            busy={busyAction === "tstatus"}
-            onSetStatus={setTournamentStatus}
-            onRequestCancel={() => {
-              setCancelReason("");
-              setCancelError(null);
-              setShowCancelModal(true);
-            }}
-          />
-          {/* Edit tournament details — name, dates, description,
-              location, registration window, entry fee, court count.
-              Status transitions stay on this page (the buttons just
-              to the left of this) because they have public-visibility
-              side effects worth surfacing in context. */}
-          <Link
-            to={`/admin/${org.slug}/tournaments/${t.slug}/wizard`}
-            style={secondaryLinkBtn}
-          >
-            Edit
-          </Link>
-          {/* Resume wizard — only surfaced for draft tournaments so
-              the organizer has a clear path back into the setup flow. */}
-          {t.status === "draft" && (
-            <Link
-              to={`/admin/${org.slug}/tournaments/${t.slug}/wizard`}
-              style={primaryLinkBtn}
-            >
-              Continue setup →
-            </Link>
-          )}
-          {/* Public-facing tournament page. Available once the
-              tournament is in a publicly-readable status (published,
-              closed, or completed) — drafts have nothing to show on
-              the public route. */}
-          {(t.status === "published" ||
-            t.status === "closed" ||
-            t.status === "completed") && (
-            <PublicPageLink path={`/t/${org.slug}/${t.slug}`} />
-          )}
-          {/* Schedule view — time estimates for every event based on
-              registered teams + format. Useful during planning AND
-              live (e.g. "are we tracking ahead of plan?"). */}
-          <Link
-            to={`/admin/${org.slug}/tournaments/${t.slug}/schedule`}
-            style={secondaryLinkBtn}
-          >
-            Schedule
-          </Link>
-          {/* Day-of front-desk check-in. Prominent because it's the first
-              thing an organizer reaches for on tournament morning. */}
-          <Link
-            to={`/admin/${org.slug}/tournaments/${t.slug}/checkin`}
-            style={secondaryLinkBtn}
-          >
-            Check-in
-          </Link>
-          {/* Player briefing — email every registrant their start times +
-              what to do before they arrive (waiver, warm-ups, what to bring). */}
-          <Link
-            to={`/admin/${org.slug}/tournaments/${t.slug}/briefing`}
-            style={secondaryLinkBtn}
-          >
-            Player briefing
-          </Link>
-          {/* End-of-tournament summary report — brackets + winners + the
-              numbers, printable / save-as-PDF for the client. */}
-          <Link
-            to={`/admin/${org.slug}/tournaments/${t.slug}/summary`}
-            style={secondaryLinkBtn}
-          >
-            Summary report
-          </Link>
-          <Link
-            to={`/admin/${org.slug}/tournaments/${t.slug}/offline-field`}
-            style={secondaryLinkBtn}
-          >
-            Offline field
-          </Link>
-          {/* Pull registrations + divisions from a PickleballBrackets.com export
-              (D-0045 / #981): org registers on PB.com, runs the event here. */}
-          <Link
-            to={`/admin/${org.slug}/tournaments/${t.slug}/import-pb`}
-            style={secondaryLinkBtn}
-          >
-            Import from PickleballBrackets
-          </Link>
-          <Link
-            to={`/admin/${org.slug}/tournaments/${t.slug}/wizard/contacts`}
-            style={secondaryLinkBtn}
-          >
-            Tournament Contacts
-          </Link>
-          {(role === "owner" || role === "admin") && (
-            <Link
-              to={`/admin/${org.slug}/tournaments/${t.slug}/wizard/coupons`}
-              style={{
-                ...primaryLinkBtn,
-                background: "#fff",
-                color: "#2563eb",
-                border: "1px solid #2563eb",
-              }}
-            >
-              Coupons
-            </Link>
-          )}
-          {t.accepts_donations && (
-            <Link
-              to={`/admin/${org.slug}/tournaments/${t.slug}/donations`}
-              style={secondaryLinkBtn}
-            >
-              Donations
-            </Link>
-          )}
-          {/* Court manager is always reachable from the tournament home —
-              users want it to peek at the queue / setup courts even
-              before an event is active. The page itself handles the
-              empty state. */}
-          <Link
-            to={`/admin/${org.slug}/tournaments/${t.slug}/courts`}
-            style={primaryLinkBtn}
-          >
-            Court manager →
-          </Link>
-        </div>
+        {isPublic && <PublicPageLink path={`/t/${org.slug}/${t.slug}`} />}
       </div>
+
+      {error && (
+        <div style={{ marginBottom: 16 }}>
+          <ErrorBox message={`Couldn't refresh this page. ${error}`} />
+        </div>
+      )}
 
       {/* Cancellation result — shown after a successful cancel or retry */}
       {cancelResult && (
@@ -803,7 +766,8 @@ export default function TournamentDetailPage() {
                 disabled={retryBusy}
                 style={{
                   marginTop: 6,
-                  padding: "6px 14px",
+                  padding: "0 14px",
+                  minHeight: 44,
                   background: dangerBg,
                   color: dangerFg,
                   border: `1px solid ${dangerFg}`,
@@ -816,128 +780,89 @@ export default function TournamentDetailPage() {
               >
                 {retryBusy ? "Retrying…" : "Retry failed refunds"}
               </button>
+              {failure?.where === "cancel" && <ErrorBox message={failure.message} />}
             </div>
           )}
         </div>
       )}
 
-      {/* Stats strip */}
-      <div
-        style={{
-          marginTop: 24,
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
-          gap: 12,
-        }}
-      >
-        <Stat
-          label="Players registered"
-          value={totalPlayers ?? "…"}
-          to={
-            totalPlayers && totalPlayers > 0
-              ? `/admin/${org.slug}/tournaments/${t.slug}/attendees`
-              : undefined
-          }
-        />
-        <Stat label="Events" value={events.length} />
-        <Stat
-          label="Waitlisted"
-          value={waitlisted}
-          to={`/admin/${org.slug}/tournaments/${t.slug}/waitlist`}
-        />
-        <Stat
-          label="Change requests"
-          value={
-            openChangeRequestCount === null
-              ? "…"
-              : openChangeRequestCount > 0
-                ? `${openChangeRequestCount} open`
-                : "none open"
-          }
-          to={`/admin/${org.slug}/tournaments/${t.slug}/change-requests`}
-        />
-        {/* Status moved out of the stats grid into the header
-            badge, next to the action buttons that mutate it. */}
-        <Stat
-          label="Dates"
-          value={`${fmtDate(t.starts_at)} – ${fmtDate(t.ends_at)}`}
-        />
-      </div>
+      <SectionTabs
+        tabs={TOURNAMENT_STAGES}
+        value={stage}
+        onChange={openStage}
+        idPrefix="stage"
+        ariaLabel="Tournament stage"
+        compact
+      />
 
-      {/* Tournament details */}
-      <dl
-        style={{
-          marginTop: 24,
-          display: "grid",
-          gridTemplateColumns: "max-content 1fr",
-          rowGap: 6,
-          columnGap: 16,
-          fontSize: 13,
-          color: inkSoft,
-          maxWidth: 600,
-        }}
-      >
-        <DtDd
-          label="Entry fee"
-          value={compactTierPriceLabel(tiers)}
-        />
-        <DtDd
-          label="Venue"
-          value={t.locations?.name || t.location_name || "—"}
-        />
-        <DtDd
-          label="Address"
-          value={t.locations?.address || t.location_address || "—"}
-        />
-        <dt style={{ color: inkMuted }}>Courts at venue</dt>
-        <dd style={{ margin: 0 }}>
-          {venueCourtCount != null ? (
-            <span style={{ fontSize: 13, color: inkSoft }}>
-              {venueCourtCount} court{venueCourtCount === 1 ? "" : "s"}
-            </span>
-          ) : (
-            <span style={{ fontSize: 13, color: inkMuted }}>
-              {t.location_id != null ? (
-                <>
-                  Not set —{" "}
-                  <Link
-                    to={`/admin/${org.slug}/locations`}
-                    style={{ color: courtBlue, textDecoration: "none" }}
-                  >
-                    add it on the venue
-                  </Link>
-                </>
-              ) : (
-                <>
-                  No venue —{" "}
-                  <Link
-                    to={`/admin/${org.slug}/tournaments/${t.slug}/wizard`}
-                    style={{ color: courtBlue, textDecoration: "none" }}
-                  >
-                    choose one
-                  </Link>
-                </>
-              )}
-            </span>
-          )}
-        </dd>
-      </dl>
-
-      {/* Pending refund requests — admin/owner only */}
-      {(role === "owner" || role === "admin") && pendingWithdrawals.length > 0 && (
-        <section style={{ marginTop: 32 }}>
-          <h2 style={{ ...sectionH2Style, marginBottom: 12 }}>
-            Pending refund requests ({pendingWithdrawals.length})
-          </h2>
+      {TOURNAMENT_STAGES.filter(({ key }) => key !== stage).map(({ key }) => (
+        <div key={key} role="tabpanel" id={`stage-panel-${key}`} aria-labelledby={`stage-tab-${key}`} hidden />
+      ))}
+      <div role="tabpanel" id={`stage-panel-${stage}`} aria-labelledby={`stage-tab-${stage}`}>
+        {t.status === "cancelled" && stage === "wrapup" ? (
+          <div style={{ ...panelMutedStyle, marginBottom: 20 }}>
+            <div style={{ fontWeight: 600, fontSize: 15 }}>This tournament is cancelled.</div>
+            <p style={{ margin: "4px 0 12px", fontSize: 14, color: inkSoft }}>
+              Reactivating returns it to draft so you can change it and publish again.
+            </p>
+            <button
+              onClick={() => void setTournamentStatus("draft")}
+              disabled={busyAction === "tstatus"}
+              style={outlineBtn}
+            >
+              Reactivate
+            </button>
+            {failure?.where === "status" && <ErrorBox message={failure.message} />}
+          </div>
+        ) : (
           <div
             style={{
-              border: `1px solid ${warnFg}`,
-              borderRadius: 8,
-              overflow: "hidden",
-              background: warnBg,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px 16px",
+              flexWrap: "wrap",
+              marginBottom: 20,
             }}
           >
-            {pendingWithdrawals.map((wd, i) => {
+            <div style={{ flex: "1 1 220px" }}>
+              <h2 style={{ ...sectionH2Style, textTransform: "none", letterSpacing: 0, fontFamily: bodyFontStack, fontWeight: 600 }}>
+                {STAGE_PURPOSE[stage]}
+              </h2>
+              {stage !== stageNow && (
+                <button type="button" onClick={() => openStage(stageNow)} style={inlineActionStyle}>
+                  This tournament is at {stageLabel(stageNow)} now
+                </button>
+              )}
+            </div>
+            {primary && (
+              <Link to={primary.to} className="stage-primary" style={stagePrimaryStyle}>
+                {primary.label}
+              </Link>
+            )}
+          </div>
+        )}
+
+        {(refunds.length > 0 || openRequests > 0) && (
+          <section aria-labelledby="needs-you" style={{ marginBottom: 20 }}>
+            <h2 id="needs-you" style={{ ...sectionH2Style, marginBottom: 8 }}>
+              Needs you
+            </h2>
+            <div style={{ border: `1px solid ${creamDeep}`, borderRadius: 10, overflow: "hidden", background: warnBg }}>
+              {openRequests > 0 && (
+                <Link to={`${base}/change-requests`} style={{ ...toolRowStyle, borderTop: "none" }}>
+                  <span style={{ flex: 1, fontWeight: 600 }}>
+                    {openRequests} change {openRequests === 1 ? "request" : "requests"} to answer
+                  </span>
+                  <ChevronRight size={18} aria-hidden="true" />
+                </Link>
+              )}
+              {refunds.length > 0 && (
+                <div style={{ borderTop: openRequests > 0 ? `1px solid ${creamDeep}` : "none" }}>
+                  <div style={{ padding: "12px 16px 0", fontSize: 13, fontWeight: 600, color: warnFg }}>
+                    {refunds.length} refund {refunds.length === 1 ? "request" : "requests"}
+                  </div>
+            {(showAllRefunds ? pendingWithdrawals : pendingWithdrawals.slice(0, 2)).map((wd, i) => {
               const playerName =
                 [wd.playerFirstName, wd.playerLastName].filter(Boolean).join(" ") ||
                 "Unknown player";
@@ -946,7 +871,7 @@ export default function TournamentDetailPage() {
                   key={wd.id}
                   style={{
                     padding: "14px 16px",
-                    borderTop: i === 0 ? "none" : `1px solid ${warnFg}`,
+                    borderTop: i === 0 ? "none" : `1px solid ${creamDeep}`,
                     display: "flex",
                     gap: 12,
                     alignItems: "start",
@@ -1014,12 +939,12 @@ export default function TournamentDetailPage() {
                       alignItems: "center",
                     }}
                   >
-                    <button onClick={() => openApproveModal(wd)} style={primaryBtn(false)}>
+                    <button onClick={() => openApproveModal(wd)} style={outlineBtn}>
                       Approve
                     </button>
                     <button
                       onClick={() => setDenyingWithdrawal(wd)}
-                      style={secondaryBtn}
+                      style={quietBtn}
                     >
                       Deny
                     </button>
@@ -1027,75 +952,173 @@ export default function TournamentDetailPage() {
                 </div>
               );
             })}
-          </div>
-        </section>
-      )}
+                  {refunds.length > 2 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowAllRefunds((v) => !v)}
+                      style={{ ...inlineActionStyle, padding: "0 16px" }}
+                    >
+                      {showAllRefunds ? "Show fewer" : `Show all ${refunds.length}`}
+                    </button>
+                  )}
+                  {failure?.where === "refunds" && <ErrorBox message={failure.message} />}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
-      {/* Events list */}
-      <section style={{ marginTop: 32 }}>
-        <header
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            marginBottom: 12,
-          }}
-        >
-          <h2 style={sectionH2Style}>
-            Events ({events.length})
-          </h2>
-          <div style={{ display: "flex", gap: 8 }}>
-            {/* Bulk edit — name, status, scheduled start, max teams,
-                event fee for every event at once. Per-event detail
-                edits still live on the per-event edit page. */}
-            {events.length > 0 && (
-              <Link
-                to={`/admin/${org.slug}/tournaments/${t.slug}/events/edit`}
-                style={secondaryLinkBtnSmall}
-              >
-                Edit all
-              </Link>
-            )}
-            {/* Merge two thin brackets into one — every team moves, the
-                kept event can be renamed, the other disappears. */}
-            {events.length > 1 && (
-              <Link
-                to={`/admin/${org.slug}/tournaments/${t.slug}/events/merge`}
-                style={secondaryLinkBtnSmall}
-              >
-                Merge
-              </Link>
-            )}
-            <Link
-              to={`/admin/${org.slug}/tournaments/${t.slug}/events/new`}
-              style={primaryLinkBtnSmall}
-            >
-              + New event
-            </Link>
-          </div>
-        </header>
-
-        {events.length === 0 ? (
-          <Empty>No events yet. Add one to start registering teams.</Empty>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {events.map((s) => (
-              <EventCard
-                key={s.event.id}
-                summary={s}
-                courts={courts}
-                activeOwnerByCourt={activeOwnerByCourt}
-                orgSlug={org.slug}
-                tournamentSlug={t.slug}
-                busyAction={busyAction}
-                onSetStatus={setEventStatus}
-                onToggleCourt={toggleCourt}
-                onDelete={() => setPendingDeleteEvent(s)}
-                onCopy={() => copyEvent(s.event.id)}
-              />
-            ))}
+        {rows.length > 0 && (
+          <div style={{ border: `1px solid ${rule}`, borderRadius: 10, overflow: "hidden", background: "#ffffff" }}>
+            {rows.map((tool, i) => {
+              const count = toolCount[tool.key];
+              return (
+                <Link
+                  key={tool.key}
+                  to={tool.to}
+                  style={{ ...toolRowStyle, borderTop: i === 0 ? "none" : `1px solid ${ruleSoft}` }}
+                >
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <span style={{ display: "block", fontWeight: 600, fontSize: 15 }}>{tool.label}</span>
+                    <span style={{ display: "block", color: inkSoft, fontSize: 13, marginTop: 2 }}>
+                      {tool.description}
+                    </span>
+                  </span>
+                  {count != null && <span style={{ fontWeight: 600, fontSize: 15 }}>{count}</span>}
+                  <ChevronRight size={18} color={inkMuted} aria-hidden="true" />
+                </Link>
+              );
+            })}
           </div>
         )}
+
+        {/* Events, on every stage; the card shows what this stage needs. */}
+        <section style={{ marginTop: 28 }}>
+          <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12 }}>
+            <h2 style={sectionH2Style}>Events ({events.length})</h2>
+            {stage === "build" && (
+              <Link to={`${base}/events/new`} style={outlineBtn}>
+                + New event
+              </Link>
+            )}
+          </header>
+          {events.length === 0 ? (
+            <Empty>
+              {stage === "build"
+                ? "No events yet. Add one to start registering teams."
+                : "No events yet. Add them under Build."}
+            </Empty>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {stage === "run" && !anyLive && (
+                <p style={hintStyle}>Nothing is live yet. Start an event below when its players are in.</p>
+              )}
+              {stage === "signups" && totalPlayers === 0 && (
+                <p style={hintStyle}>No one has registered yet. Copy the public page link above to share it.</p>
+              )}
+              {stage === "setup" && events.every((s) => !s.event.scheduled_start_at) && (
+                <p style={hintStyle}>No start times yet. Set them in Schedule.</p>
+              )}
+              {orderedEvents.map((s) => (
+                <EventCard
+                  key={s.event.id}
+                  summary={s}
+                  stage={stage}
+                  courts={courts}
+                  activeOwnerByCourt={activeOwnerByCourt}
+                  orgSlug={org.slug}
+                  tournamentSlug={t.slug}
+                  busyAction={busyAction}
+                  failure={failure?.where === s.event.id ? failure.message : null}
+                  onSetStatus={setEventStatus}
+                  onToggleCourt={toggleCourt}
+                  onDelete={() => setPendingDeleteEvent(s)}
+                  onCopy={() => copyEvent(s.event.id)}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {stage === "build" && (
+          <section style={{ marginTop: 28 }}>
+            <h2 style={{ ...sectionH2Style, marginBottom: 12 }}>Details</h2>
+            <dl
+              style={{
+                margin: 0,
+                display: "grid",
+                gridTemplateColumns: "max-content 1fr",
+                rowGap: 6,
+                columnGap: 16,
+                fontSize: 14,
+                color: inkSoft,
+                maxWidth: 640,
+              }}
+            >
+              <DtDd label="Description" value={t.description || "No description."} />
+              <DtDd label="Entry fee" value={compactTierPriceLabel(tiers)} />
+              <DtDd label="Venue" value={t.locations?.name || t.location_name || "—"} />
+              <DtDd label="Address" value={t.locations?.address || t.location_address || "—"} />
+        <dt style={{ color: inkMuted }}>Courts at venue</dt>
+        <dd style={{ margin: 0 }}>
+          {venueCourtCount != null ? (
+            <span style={{ fontSize: 13, color: inkSoft }}>
+              {venueCourtCount} court{venueCourtCount === 1 ? "" : "s"}
+            </span>
+          ) : (
+            <span style={{ fontSize: 13, color: inkMuted }}>
+              {t.location_id != null ? (
+                <>
+                  Not set —{" "}
+                  <Link
+                    to={`/admin/${org.slug}/locations`}
+                    style={{ color: courtBlue, textDecoration: "none" }}
+                  >
+                    add it on the venue
+                  </Link>
+                </>
+              ) : (
+                <>
+                  No venue —{" "}
+                  <Link
+                    to={`/admin/${org.slug}/tournaments/${t.slug}/wizard`}
+                    style={{ color: courtBlue, textDecoration: "none" }}
+                  >
+                    choose one
+                  </Link>
+                </>
+              )}
+            </span>
+          )}
+        </dd>
+            </dl>
+          </section>
+        )}
+      </div>
+
+      {/* Status changes: one place, the same at every stage. */}
+      <section
+        id="tournament-status"
+        aria-labelledby="tournament-status-h"
+        style={{ marginTop: 36, paddingTop: 20, borderTop: `1px solid ${rule}`, scrollMarginTop: 12 }}
+      >
+        <h2 id="tournament-status-h" style={{ ...sectionH2Style, marginBottom: 4 }}>
+          Tournament status
+        </h2>
+        <p style={{ margin: "0 0 12px", fontSize: 14, color: inkSoft }}>{STATUS_MEANING[t.status]}</p>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <TournamentStatusActions
+            status={t.status}
+            busy={busyAction === "tstatus"}
+            onSetStatus={setTournamentStatus}
+            onRequestCancel={() => {
+              setCancelReason("");
+              setCancelError(null);
+              setShowCancelModal(true);
+            }}
+          />
+        </div>
+        {failure?.where === "status" && <ErrorBox message={failure.message} />}
       </section>
 
       {pendingDeleteEvent && (
@@ -1222,22 +1245,26 @@ export default function TournamentDetailPage() {
 
 function EventCard({
   summary,
+  stage,
   courts,
   activeOwnerByCourt,
   orgSlug,
   tournamentSlug,
   busyAction,
+  failure,
   onSetStatus,
   onToggleCourt,
   onDelete,
   onCopy,
 }: {
   summary: EventSummary;
+  stage: TournamentStage;
   courts: number[];
   activeOwnerByCourt: Map<number, string>;
   orgSlug: string;
   tournamentSlug: string;
   busyAction: string | null;
+  failure: string | null;
   onSetStatus: (eventId: string, status: EventStatus) => Promise<void>;
   onToggleCourt: (eventId: string, courtNumber: number) => Promise<void>;
   onDelete: () => void;
@@ -1245,6 +1272,77 @@ function EventCard({
 }) {
   const { event, teamCount, courtNumbers } = summary;
   const claimed = new Set(courtNumbers);
+  const [open, setOpen] = useState<"more" | "courts" | null>(null);
+  // Before the field is locked the card is about the bracket itself; after
+  // that it is about running it.
+  const planning = stage === "build" || stage === "signups";
+  const eventBase = `/admin/${orgSlug}/tournaments/${tournamentSlug}/events/${event.id}`;
+  const statusBusy = busyAction === `status:${event.id}`;
+  const statusButton = (label: string, next: EventStatus, style = outlineBtn) => (
+    <button key={label} type="button" onClick={() => void onSetStatus(event.id, next)} disabled={statusBusy} style={style}>
+      {label}
+    </button>
+  );
+
+  // Setting up and starting happens in the guided setup on the event page,
+  // which has the same check-in gate as every other start.
+  const lead: ReactNode =
+    event.status === "draft" || event.status === "ready" ? (
+      teamCount < 2 ? (
+        <span key="lead" style={{ alignSelf: "center", color: inkSoft, fontSize: 13 }}>
+          Needs 2 teams to start
+        </span>
+      ) : (
+        <Link key="lead" to={`${eventBase}?wizard=1`} style={outlineBtn}>
+          Set up &amp; start
+        </Link>
+      )
+    ) : event.status === "on_hold" ? (
+      statusButton("Resume", "active")
+    ) : event.status === "complete" ? (
+      statusButton("Verify", "verified")
+    ) : null;
+  const edit = (
+    <Link key="edit" to={`${eventBase}/edit`} style={planning ? outlineBtn : quietBtn}>
+      Edit
+    </Link>
+  );
+
+  const more: { name: string; node: ReactNode }[] = [];
+  const startable = teamCount >= 2 || (event.status !== "draft" && event.status !== "ready");
+  if (planning && lead && startable) {
+    more.push({ name: event.status === "on_hold" ? "resume" : event.status === "complete" ? "verify" : "start", node: lead });
+  }
+  if (event.status === "active" || event.status === "medal_round") {
+    more.push({ name: "pause", node: statusButton("Pause", "on_hold", quietBtn) });
+    more.push({ name: "mark complete", node: statusButton("Mark complete", "complete", quietBtn) });
+  }
+  if (event.status === "complete") more.push({ name: "reopen", node: statusButton("Reopen", "active", quietBtn) });
+  if (event.status === "verified") more.push({ name: "unverify", node: statusButton("Unverify", "complete", quietBtn) });
+  if (!planning) more.push({ name: "edit", node: edit });
+  more.push({
+    name: "copy",
+    node: (
+      <button
+        key="copy"
+        type="button"
+        onClick={onCopy}
+        disabled={busyAction === `copy:${event.id}`}
+        style={quietBtn}
+        title="Duplicate this event's settings as a new draft. Registrations and results are not copied."
+      >
+        {busyAction === `copy:${event.id}` ? "Copying…" : "Copy"}
+      </button>
+    ),
+  });
+  more.push({
+    name: "delete",
+    node: (
+      <button key="delete" type="button" onClick={onDelete} style={{ ...dangerBtn(false), marginLeft: "auto" }}>
+        Delete
+      </button>
+    ),
+  });
 
   // If the event has a scheduled start, derive the end from the same
   // estimator math the schedule page uses, so the two views agree.
@@ -1260,7 +1358,7 @@ function EventCard({
   return (
     <div
       style={{
-        padding: 16,
+        padding: "14px 16px 8px",
         background: "#ffffff",
         border: `1px solid ${rule}`,
         borderRadius: 8,
@@ -1300,7 +1398,7 @@ function EventCard({
               {fmtScheduledRange(scheduledStart, scheduledEnd)}
             </div>
           )}
-          {eligibilityChips(event).length > 0 && (
+          {planning && eligibilityChips(event).length > 0 && (
             <div
               style={{
                 display: "flex",
@@ -1333,131 +1431,45 @@ function EventCard({
         </div>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {/* Lifecycle: draft → ready → active. The standalone
-              "Mark ready" and "Start event" buttons were retired in
-              #1005 — both actions now happen inside the Bracket Setup
-              wizard, launched here with "Set up & start" (deep-links to
-              the console with ?wizard=1). The wizard marks the event
-              ready, confirms teams & settings, builds the bracket, and
-              starts the event, with the same check-in gate. */}
-          {(event.status === "draft" || event.status === "ready") &&
-            (teamCount < 2 ? (
-              <button
-                type="button"
-                disabled
-                title="Add at least 2 teams first."
-                style={primaryBtn(true)}
-              >
-                Set up &amp; start
-              </button>
-            ) : (
-              <Link
-                to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/events/${event.id}?wizard=1`}
-                title="Guided setup: mark ready, confirm teams & settings, build the bracket, and start the event."
-                style={primaryLinkBtnSmall}
-              >
-                Set up &amp; start
-              </Link>
-            ))}
-          {(event.status === "active" || event.status === "medal_round") && (
-            <>
-              <button
-                onClick={() => onSetStatus(event.id, "on_hold")}
-                disabled={busyAction === `status:${event.id}`}
-                style={secondaryBtn}
-              >
-                Pause
-              </button>
-              <button
-                onClick={() => onSetStatus(event.id, "complete")}
-                disabled={busyAction === `status:${event.id}`}
-                style={secondaryBtn}
-              >
-                Mark complete
-              </button>
-            </>
-          )}
-          {event.status === "on_hold" && (
-            <button
-              onClick={() => onSetStatus(event.id, "active")}
-              disabled={busyAction === `status:${event.id}`}
-              style={primaryBtn(busyAction === `status:${event.id}`)}
-            >
-              Resume
-            </button>
-          )}
-          {event.status === "complete" && (
-            <>
-              <button
-                onClick={() => onSetStatus(event.id, "verified")}
-                disabled={busyAction === `status:${event.id}`}
-                style={primaryBtn(busyAction === `status:${event.id}`)}
-              >
-                Verify
-              </button>
-              <button
-                onClick={() => onSetStatus(event.id, "active")}
-                disabled={busyAction === `status:${event.id}`}
-                style={secondaryBtn}
-              >
-                Reopen
-              </button>
-            </>
-          )}
-          {event.status === "verified" && (
-            <button
-              onClick={() => onSetStatus(event.id, "complete")}
-              disabled={busyAction === `status:${event.id}`}
-              style={secondaryBtn}
-            >
-              Unverify
-            </button>
-          )}
-          <Link
-            to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/events/${event.id}/edit`}
-            style={secondaryLinkBtnSmall}
-          >
-            Edit
-          </Link>
-          <Link
-            to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/events/${event.id}`}
-            style={secondaryLinkBtnSmall}
-          >
+          {planning ? edit : lead}
+          <Link to={eventBase} style={outlineBtn}>
             Open →
           </Link>
-          <button
-            onClick={onCopy}
-            disabled={busyAction === `copy:${event.id}`}
-            style={secondaryBtn}
-            title="Duplicate this event's settings as a new draft. Registrations and results are not copied."
-          >
-            {busyAction === `copy:${event.id}` ? "Copying…" : "Copy"}
-          </button>
-          <button
-            onClick={onDelete}
-            style={dangerBtn(false)}
-            title="Hide this event from the dashboard. Match history and registrations stay in the database for recovery."
-          >
-            Delete
-          </button>
         </div>
       </div>
 
-      {/* Court allocation chips */}
-      <div style={{ marginTop: 12 }}>
-        <div
-          style={{
-            fontSize: 11,
-            color: inkMuted,
-            textTransform: "uppercase",
-            letterSpacing: "0.06em",
-            fontFamily: headingFontStack,
-            marginBottom: 6,
-          }}
+      {failure && <ErrorBox message={failure} />}
+
+      <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20, marginTop: 4 }}>
+        {!planning && (
+          <DisclosureButton
+            open={open === "courts"}
+            controls={`courts-${event.id}`}
+            onClick={() => setOpen(open === "courts" ? null : "courts")}
+          >
+            {courtNumbers.length > 0 ? `Courts: ${courtNumbers.join(", ")}` : "Courts: none yet"}
+          </DisclosureButton>
+        )}
+        <DisclosureButton
+          open={open === "more"}
+          controls={`more-${event.id}`}
+          onClick={() => setOpen(open === "more" ? null : "more")}
         >
-          Courts assigned
+          More: {more.slice(0, 3).map((m) => m.name).join(", ")}
+        </DisclosureButton>
+      </div>
+      {planning && courtNumbers.length > 0 && (
+        <div style={{ color: inkSoft, fontSize: 13 }}>Courts: {courtNumbers.join(", ")}</div>
+      )}
+      <div id={`more-${event.id}`} hidden={open !== "more"}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: "4px 0 8px" }}>
+          {more.map((m) => (
+            <Fragment key={m.name}>{m.node}</Fragment>
+          ))}
         </div>
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      </div>
+      <div id={`courts-${event.id}`} hidden={open !== "courts"}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", padding: "4px 0 8px" }}>
           {courts.length === 0 ? (
             <span style={{ color: inkMuted, fontSize: 13 }}>
               Set a court count on this tournament's venue to assign courts.
@@ -1474,6 +1486,8 @@ function EventCard({
               return (
                 <button
                   key={n}
+                  type="button"
+                  aria-pressed={mine}
                   onClick={() => onToggleCourt(event.id, n)}
                   disabled={busy || ownedByOther}
                   title={
@@ -1493,6 +1507,81 @@ function EventCard({
     </div>
   );
 }
+
+function DisclosureButton({
+  open,
+  controls,
+  onClick,
+  children,
+}: {
+  open: boolean;
+  controls: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={open}
+      aria-controls={controls}
+      onClick={onClick}
+      style={{ ...inlineActionStyle, gap: 4, padding: 0 }}
+    >
+      {children}
+      <ChevronDown size={16} aria-hidden="true" style={{ transform: open ? "rotate(180deg)" : "none" }} />
+    </button>
+  );
+}
+
+const STAGE_PURPOSE: Record<TournamentStage, string> = {
+  build: "Get it ready to publish",
+  signups: "Get everyone in, with a partner",
+  setup: "Get ready for the day",
+  run: "Keep the courts full",
+  wrapup: "Close it out",
+};
+
+const STATUS_MEANING: Record<TournamentStatus, string> = {
+  draft: "Draft. Only your team can see it.",
+  published: "Published. Players can see it and register until the deadline.",
+  closed: "Closed. Players can see it, and new sign-ups are blocked.",
+  completed: "Completed. Every event has finished.",
+  cancelled: "Cancelled. Players can no longer register.",
+};
+
+// The one filled button on the page.
+function stagePrimary(
+  stage: TournamentStage,
+  o: { base: string; status: TournamentStatus; readyToReview: boolean; anyLive: boolean },
+): { label: string; to: string } | null {
+  switch (stage) {
+    case "build":
+      if (o.status !== "draft") return { label: "Edit setup", to: `${o.base}/wizard` };
+      return o.readyToReview
+        ? { label: "Review & publish", to: `${o.base}/wizard/review` }
+        : { label: "Continue setup", to: `${o.base}/wizard` };
+    case "signups":
+      return { label: "Attendees", to: `${o.base}/attendees` };
+    case "setup":
+      return { label: "Schedule", to: `${o.base}/schedule` };
+    case "run":
+      return o.anyLive
+        ? { label: "Court manager", to: `${o.base}/courts` }
+        : { label: "Check-in", to: `${o.base}/checkin` };
+    case "wrapup":
+      return { label: "Summary report", to: `${o.base}/summary` };
+  }
+}
+
+function orderEvents(events: EventSummary[], stage: TournamentStage): EventSummary[] {
+  if (stage === "build" || stage === "signups") return events;
+  const rank = (s: EventSummary) =>
+    stage === "run" ? (isLiveEvent(s.event.status) ? 0 : 1) : stage === "wrapup" ? (s.event.status === "verified" ? 1 : 0) : 0;
+  const time = (s: EventSummary) =>
+    s.event.scheduled_start_at ? new Date(s.event.scheduled_start_at).getTime() : Number.MAX_SAFE_INTEGER;
+  return [...events].sort((a, b) => rank(a) - rank(b) || time(a) - time(b));
+}
+
 
 // Tournament-status auto-transition rules. Returns the status the
 // tournament SHOULD have given current data, or null if no change.
@@ -1562,10 +1651,10 @@ function TournamentStatusActions({
       key="cancel"
       onClick={onRequestCancel}
       disabled={busy}
-      style={dangerStatusBtn(busy)}
-      title="Cancel the tournament. All paid registrations will be refunded per the cancellation policy."
+      style={dangerBtn(busy)}
+      title="All paid registrations are refunded per the cancellation policy."
     >
-      Cancel
+      Cancel tournament
     </button>
   );
   switch (status) {
@@ -1575,7 +1664,7 @@ function TournamentStatusActions({
           <button
             onClick={() => void onSetStatus("published")}
             disabled={busy}
-            style={primaryStatusBtn(busy)}
+            style={outlineBtn}
             title="Open the tournament for registration. Public tournament page becomes visible."
           >
             Publish
@@ -1589,7 +1678,7 @@ function TournamentStatusActions({
           <button
             onClick={() => void onSetStatus("closed")}
             disabled={busy}
-            style={secondaryStatusBtn}
+            style={outlineBtn}
             title="Close registration. Tournament keeps running; new sign-ups blocked."
           >
             Close registration
@@ -1603,7 +1692,7 @@ function TournamentStatusActions({
           <button
             onClick={() => void onSetStatus("published")}
             disabled={busy}
-            style={secondaryStatusBtn}
+            style={outlineBtn}
             title="Reopen registration."
           >
             Reopen registration
@@ -1611,7 +1700,7 @@ function TournamentStatusActions({
           <button
             onClick={() => void onSetStatus("completed")}
             disabled={busy}
-            style={primaryStatusBtn(busy)}
+            style={outlineBtn}
             title="Mark the tournament complete. Auto-fires when every event is complete/verified."
           >
             Mark complete
@@ -1624,7 +1713,7 @@ function TournamentStatusActions({
         <button
           onClick={() => void onSetStatus("closed")}
           disabled={busy}
-          style={secondaryStatusBtn}
+          style={outlineBtn}
           title="Reopen the tournament — drops back to closed so events can be unverified or replayed."
         >
           Reopen
@@ -1635,7 +1724,7 @@ function TournamentStatusActions({
         <button
           onClick={() => void onSetStatus("draft")}
           disabled={busy}
-          style={secondaryStatusBtn}
+          style={outlineBtn}
           title="Restore the tournament to draft so it can be reconfigured + republished."
         >
           Reactivate
@@ -1711,70 +1800,6 @@ function EventStatusBadge({ status }: { status: EventStatus }) {
 // Bits
 // ─────────────────────────────────────────────────────────────────────
 
-function Stat({
-  label,
-  value,
-  to,
-}: {
-  label: string;
-  value: string | number;
-  to?: string;
-}) {
-  const content = (
-    <>
-      <div
-        style={{
-          fontSize: 11,
-          color: inkMuted,
-          textTransform: "uppercase",
-          letterSpacing: "0.06em",
-          fontFamily: headingFontStack,
-        }}
-      >
-        {label}
-      </div>
-      <div
-        style={{
-          fontSize: 18,
-          fontWeight: 600,
-          marginTop: 4,
-          color: to ? courtBlue : ink,
-          fontFamily: bodyFontStack,
-        }}
-      >
-        {value}
-        {to && (
-          <span
-            style={{
-              fontSize: 11,
-              fontWeight: 400,
-              marginLeft: 6,
-              color: inkMuted,
-            }}
-          >
-            view →
-          </span>
-        )}
-      </div>
-    </>
-  );
-  const baseStyle: CSSProperties = {
-    padding: 12,
-    background: bg,
-    border: `1px solid ${rule}`,
-    borderRadius: 8,
-    display: "block",
-  };
-  if (to) {
-    return (
-      <Link to={to} style={{ ...baseStyle, textDecoration: "none" }}>
-        {content}
-      </Link>
-    );
-  }
-  return <div style={baseStyle}>{content}</div>;
-}
-
 function DtDd({ label, value }: { label: string; value: string }) {
   return (
     <>
@@ -1806,7 +1831,9 @@ function Empty({ children }: { children: React.ReactNode }) {
 function ErrorBox({ message }: { message: string }) {
   return (
     <div
+      role="alert"
       style={{
+        marginTop: 8,
         padding: "10px 14px",
         background: dangerBg,
         border: `1px solid ${dangerFg}`,
@@ -1819,6 +1846,13 @@ function ErrorBox({ message }: { message: string }) {
       {message}
     </div>
   );
+}
+
+function fmtDateRange(start: string | null, end: string | null): string {
+  if (!start) return "No dates yet";
+  const from = fmtDate(start);
+  const to = end ? fmtDate(end) : from;
+  return from === to ? from : `${from} – ${to}`;
 }
 
 function fmtDate(iso: string): string {
@@ -1872,137 +1906,62 @@ const sectionH2Style: CSSProperties = {
   color: ink,
 };
 
-const primaryLinkBtn: CSSProperties = {
-  padding: "8px 16px",
-  background: ink,
-  color: bg,
-  textDecoration: "none",
-  borderRadius: 6,
-  fontSize: 13,
-  fontWeight: 600,
-  fontFamily: headingFontStack,
-  letterSpacing: "0.04em",
-  textTransform: "uppercase",
+// Every button here is at least 44px tall (tap target rule).
+const outlineBtn: CSSProperties = {
+  ...ctaSecondaryStyle,
+  display: "inline-flex",
+  alignItems: "center",
+  minHeight: 44,
+  padding: "0 14px",
   whiteSpace: "nowrap",
-  display: "inline-block",
 };
 
-const primaryLinkBtnSmall: CSSProperties = {
-  ...primaryLinkBtn,
-  padding: "6px 12px",
-  fontSize: 12,
-};
-
-const secondaryLinkBtn: CSSProperties = {
-  padding: "8px 14px",
+const quietBtn: CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  minHeight: 44,
+  padding: "0 14px",
   background: "transparent",
   color: ink,
-  textDecoration: "none",
-  border: `2px solid ${ink}`,
-  borderRadius: 6,
-  fontSize: 13,
-  fontWeight: 600,
-  fontFamily: headingFontStack,
-  letterSpacing: "0.04em",
-  textTransform: "uppercase",
-  whiteSpace: "nowrap",
-  display: "inline-block",
-};
-
-const secondaryLinkBtnSmall: CSSProperties = {
-  ...secondaryLinkBtn,
-  padding: "6px 10px",
-  fontSize: 12,
-};
-
-function primaryBtn(busy: boolean): CSSProperties {
-  return {
-    padding: "6px 12px",
-    background: busy ? inkMuted : ink,
-    color: bg,
-    border: "none",
-    borderRadius: 6,
-    fontSize: 13,
-    fontWeight: 600,
-    fontFamily: headingFontStack,
-    letterSpacing: "0.03em",
-    textTransform: "uppercase",
-    cursor: busy ? "not-allowed" : "pointer",
-    opacity: busy ? 0.7 : 1,
-  };
-}
-
-const secondaryBtn: CSSProperties = {
-  padding: "6px 12px",
-  background: "transparent",
-  color: ink,
-  border: `1px solid ${rule}`,
-  borderRadius: 6,
-  fontSize: 13,
-  cursor: "pointer",
-  fontFamily: bodyFontStack,
-};
-
-// Tournament-status header buttons share a slightly larger size
-// than the per-event row buttons so they read as page-level
-// actions next to the page heading.
-function primaryStatusBtn(busy: boolean): CSSProperties {
-  return {
-    padding: "8px 14px",
-    background: busy ? inkMuted : ink,
-    color: bg,
-    border: "none",
-    borderRadius: 6,
-    fontSize: 13,
-    fontWeight: 600,
-    fontFamily: headingFontStack,
-    letterSpacing: "0.03em",
-    textTransform: "uppercase",
-    cursor: busy ? "not-allowed" : "pointer",
-    opacity: busy ? 0.7 : 1,
-    whiteSpace: "nowrap",
-  };
-}
-
-const secondaryStatusBtn: CSSProperties = {
-  padding: "8px 14px",
-  background: "transparent",
-  color: ink,
-  border: `1px solid ${rule}`,
-  borderRadius: 6,
-  fontSize: 13,
+  border: `1px solid ${inkMuted}`,
+  borderRadius: 8,
+  fontSize: 14,
   fontWeight: 500,
   cursor: "pointer",
   fontFamily: bodyFontStack,
+  textDecoration: "none",
   whiteSpace: "nowrap",
 };
 
-function dangerStatusBtn(busy: boolean): CSSProperties {
-  return {
-    padding: "8px 14px",
-    background: dangerBg,
-    color: dangerFg,
-    border: `1px solid ${dangerFg}`,
-    borderRadius: 6,
-    fontSize: 13,
-    fontWeight: 500,
-    cursor: busy ? "not-allowed" : "pointer",
-    fontFamily: bodyFontStack,
-    whiteSpace: "nowrap",
-  };
-}
+const stagePrimaryStyle: CSSProperties = {
+  ...ctaPrimaryStyle,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  minHeight: 48,
+  flex: "0 1 auto",
+};
+
+const toolRowStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 12,
+  minHeight: 44,
+  padding: "12px 16px",
+  color: ink,
+  fontSize: 14,
+  textDecoration: "none",
+};
+
+const hintStyle: CSSProperties = { margin: 0, fontSize: 14, color: inkSoft };
 
 function dangerBtn(busy: boolean): CSSProperties {
   return {
-    padding: "6px 12px",
+    ...quietBtn,
     background: dangerBg,
     color: dangerFg,
     border: `1px solid ${dangerFg}`,
-    borderRadius: 6,
-    fontSize: 13,
-    fontWeight: 500,
     cursor: busy ? "not-allowed" : "pointer",
-    fontFamily: bodyFontStack,
   };
 }
 
@@ -2372,12 +2331,14 @@ function courtChip(
       ? rule
       : creamDeep;
   return {
-    padding: "4px 10px",
+    minHeight: 44,
+    minWidth: 44,
+    padding: "0 12px",
     background: chipBg,
     color: fg,
     border: `1px solid ${border}`,
-    borderRadius: 4,
-    fontSize: 12,
+    borderRadius: 8,
+    fontSize: 14,
     fontWeight: 500,
     cursor: busy || ownedByOther ? "not-allowed" : "pointer",
     fontFamily: bodyFontStack,

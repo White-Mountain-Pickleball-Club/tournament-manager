@@ -49,7 +49,10 @@ export function PublicPageLink({
         rel="noreferrer"
         title={`Open ${fullUrl}`}
         style={{
-          padding: "8px 14px",
+          display: "inline-flex",
+          alignItems: "center",
+          minHeight: 44,
+          padding: "0 14px",
           background: "transparent",
           color: ink,
           textDecoration: "none",
@@ -61,7 +64,6 @@ export function PublicPageLink({
           letterSpacing: "0.04em",
           textTransform: "uppercase",
           whiteSpace: "nowrap",
-          display: "inline-block",
         }}
       >
         {label}
@@ -70,7 +72,8 @@ export function PublicPageLink({
         onClick={onCopy}
         title={`Copy ${fullUrl}`}
         style={{
-          padding: "8px 12px",
+          minHeight: 44,
+          padding: "0 12px",
           background: copied ? successBg : bg,
           color: copied ? successFg : inkSoft,
           border: `1px solid ${copied ? successFg : rule}`,

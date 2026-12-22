@@ -7,7 +7,7 @@ import { test, expect, type Page } from "@playwright/test";
 const DAY = 86_400_000;
 const at = (days: number) => new Date(Date.now() + days * DAY).toISOString();
 const T0 = "2026-12-14T00:00:00Z";
-const ORG = { id: "org-1", name: "Demo Club", slug: "demo", created_at: T0, updated_at: T0, deleted_at: null };
+const ORG = { id: "org-1", name: "Demo Club", slug: "demo", stripe_account_status: "not_connected", stripe_account_id: null, created_at: T0, updated_at: T0, deleted_at: null };
 
 async function open(page: Page, tournament: object, eventStatus: string, query = "") {
   const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
@@ -229,27 +229,57 @@ test("a saved status shows even when the refresh after it fails", async ({ page 
 test("a status change that would be undone is explained, not offered", async ({ page }) => {
   await open(page, { status: "closed", registration_closes_at: at(-1) }, "draft");
   await expect(page.getByRole("button", { name: "Reopen registration" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Move the deadline" })).toHaveAttribute("href", /\/wizard\/basics$/);
+  await expect(page.getByRole("link", { name: "Move the deadline" })).toHaveAttribute("href", /\/wizard\/basics#registration-closes$/);
   await open(page, { status: "completed" }, "verified");
   await expect(page.getByText("unverify an event, then reopen it")).toBeVisible();
   await expect(page.locator("#tournament-status").getByRole("button")).toHaveCount(0);
 });
 
-// Build's and Set up's main buttons open these, so they have to fit a phone.
-for (const path of ["wizard/basics", "wizard/events", "wizard/pricing", "wizard/review", "schedule"]) {
-  test(`${path} fits a phone`, async ({ page }) => {
+// Build's and Set up's main buttons open these, so they have to fit a phone
+// with every form and fold-out open.
+for (const path of [
+  "wizard/basics", "wizard/events", "wizard/pricing", "wizard/coupons", "wizard/contacts", "wizard/cancellation",
+  "wizard/sponsors", "wizard/content", "wizard/faqs", "wizard/payment", "wizard/review", "coupons", "contacts", "schedule",
+]) {
+  test(`${path} fits a phone with everything open`, async ({ page }) => {
     const locations = { name: "Demo Courts", address: null, court_count: 4 };
     await open(page, { status: "draft", locations }, "draft");
-    await page.goto(`/admin/demo/tournaments/winter-open/${path}`);
-    await expect(page.locator(path === "schedule" ? ".tm-stack-table" : ".tm-wizard-pane")).toBeVisible();
-    const cutOff = await page.locator(".admin-main").evaluate((main) =>
-      [...main.querySelectorAll("*")]
-        .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1)
-        .map((e) => e.textContent?.trim().slice(0, 30)),
-    );
-    expect(cutOff).toEqual([]);
+    for (const width of [390, 360]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`/admin/demo/tournaments/winter-open/${path}`);
+      const main = page.locator(".admin-main");
+      await expect(main.locator(".tm-taps").first()).toBeVisible();
+      for (const opener of [/^\+ (New|Add)/, /^Details & setup/]) {
+        const button = main.getByRole("button", { name: opener }).first();
+        if (await button.count()) await button.click();
+      }
+      await main.locator("summary").evaluateAll((all) => all.forEach((s) => ((s.parentElement as HTMLDetailsElement).open = true)));
+      const problems = await main.evaluate((root) => {
+        const found: string[] = [];
+        const name = (e: Element) => `${e.tagName} ${e.textContent?.trim().slice(0, 30)}`;
+        for (const e of root.querySelectorAll<HTMLElement>("*")) {
+          const box = e.getBoundingClientRect();
+          if (box.width && box.right > window.innerWidth + 1) found.push(`cut off: ${name(e)}`);
+        }
+        for (const e of root.querySelectorAll<HTMLElement>("button, a, select, summary, input")) {
+          const tick = e instanceof HTMLInputElement && ["checkbox", "radio"].includes(e.type);
+          const target = tick ? (e.closest("label") ?? e) : e;
+          const box = target.getBoundingClientRect();
+          if (box.height && box.height < 43.5) found.push(`${Math.round(box.height)}px tall: ${name(target)}`);
+        }
+        return found;
+      });
+      expect(problems, `at ${width}px`).toEqual([]);
+    }
   });
 }
+
+test("the deadline link lands on the deadline field", async ({ page }) => {
+  await open(page, { status: "closed", registration_closes_at: at(-1) }, "draft");
+  await page.getByRole("link", { name: "Move the deadline" }).click();
+  await expect(page.getByLabel("Registration closes")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel("Registration closes")).toBeFocused();
+});
 
 test("on a phone the setup sections fold into one button", async ({ page }) => {
   await open(page, { status: "draft" }, "draft");

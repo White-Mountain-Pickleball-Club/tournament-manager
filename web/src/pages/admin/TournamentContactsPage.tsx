@@ -200,11 +200,11 @@ export default function TournamentContactsPage({
   };
 
   if (!org || loading) return <div style={{ ...outerStyle, color: inkSoft }}>Loading…</div>;
-  if (error) return <div style={outerStyle}><div style={{ color: courtRed, fontSize: 13 }}>{error}</div></div>;
+  if (error) return <div className="tm-taps" style={outerStyle}><div style={{ color: courtRed, fontSize: 13 }}>{error}</div></div>;
   if (!tournament) return null;
 
   return (
-    <div style={outerStyle}>
+    <div className="tm-taps" style={outerStyle}>
       {!embedded && (
         <nav style={{ fontSize: 13, color: inkMuted, marginBottom: 16 }}>
           <Link
@@ -319,7 +319,7 @@ function ContactForm({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {error && <div style={statusPanelStyle("danger")}>{error}</div>}
-      <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+      <div className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Name *</label>
         <input
           style={inputStyle}
@@ -329,7 +329,7 @@ function ContactForm({
           autoFocus
         />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+      <div className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Role</label>
         <input
           style={inputStyle}
@@ -338,7 +338,7 @@ function ContactForm({
           placeholder="e.g. Registration, On-site contact"
         />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+      <div className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Phone</label>
         <input
           style={inputStyle}
@@ -348,7 +348,7 @@ function ContactForm({
           type="tel"
         />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+      <div className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Email</label>
         <input
           style={inputStyle}

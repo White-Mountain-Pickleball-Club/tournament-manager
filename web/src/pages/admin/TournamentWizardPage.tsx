@@ -1,11 +1,12 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -338,6 +339,24 @@ export default function TournamentWizardPage() {
     },
     [tournament, routeSlug, org, navigate]
   );
+
+  // Picking a section on a phone hides the button that was pressed, so move
+  // focus to the section. A link can also name one field, like
+  // #registration-closes, to land on it.
+  const paneRef = useRef<HTMLElement>(null);
+  const shownStep = useRef(currentStep);
+  const { hash } = useLocation();
+  useEffect(() => {
+    if (loadingDraft) return;
+    const field = hash ? document.getElementById(hash.slice(1)) : null;
+    if (field) {
+      field.scrollIntoView({ block: "center" });
+      field.focus({ preventScroll: true });
+    } else if (shownStep.current !== currentStep) {
+      paneRef.current?.focus({ preventScroll: true });
+    }
+    shownStep.current = currentStep;
+  }, [loadingDraft, currentStep, hash]);
 
   if (!org) return null;
   if (loadingDraft) {
@@ -791,7 +810,7 @@ export default function TournamentWizardPage() {
   // ── Render ──────────────────────────────────────────────────────
 
   return (
-    <div className="tm-wizard" style={shellStyle}>
+    <div className="tm-wizard tm-taps" style={shellStyle}>
       <Rail
         steps={STEPS}
         current={currentStep}
@@ -806,7 +825,7 @@ export default function TournamentWizardPage() {
         sectionMeta={sectionMeta}
       />
 
-      <main className="tm-wizard-pane" style={paneStyle}>
+      <main ref={paneRef} tabIndex={-1} className="tm-wizard-pane" style={paneStyle}>
         {currentStep === "basics" && (
           <BasicsStep
             orgId={org.id}
@@ -1461,6 +1480,7 @@ function BasicsStep(props: {
         </Field>
         <Field label="Registration closes">
           <input
+            id="registration-closes"
             type="datetime-local"
             value={props.registrationClosesAt}
             onChange={(e) => props.setRegistrationClosesAt(e.target.value)}

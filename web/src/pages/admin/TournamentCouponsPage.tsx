@@ -193,12 +193,12 @@ export default function TournamentCouponsPage({
     void load();
   };
 
-  if (!org || loading) return <div style={outerStyle}>Loading…</div>;
-  if (error) return <div style={outerStyle}><div style={errorStyle}>{error}</div></div>;
+  if (!org || loading) return <div className="tm-taps" style={outerStyle}>Loading…</div>;
+  if (error) return <div className="tm-taps" style={outerStyle}><div style={errorStyle}>{error}</div></div>;
   if (!tournament) return null;
 
   return (
-    <div style={outerStyle}>
+    <div className="tm-taps" style={outerStyle}>
       {!embedded && (
         <nav style={{ fontSize: 13, color: "#888", marginBottom: 16 }}>
           <Link
@@ -319,7 +319,7 @@ function CouponForm({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {error && <div style={inlineErrorStyle}>{error}</div>}
-      <div style={fieldRowStyle}>
+      <div className="tm-field-row" style={fieldRowStyle}>
         <label style={labelStyle}>Code *</label>
         <input
           style={inputStyle}
@@ -329,7 +329,7 @@ function CouponForm({
           autoFocus
         />
       </div>
-      <div style={fieldRowStyle}>
+      <div className="tm-field-row" style={fieldRowStyle}>
         <label style={labelStyle}>Type *</label>
         <select
           style={inputStyle}
@@ -340,7 +340,7 @@ function CouponForm({
           <option value="fixed_amount">Fixed amount ($)</option>
         </select>
       </div>
-      <div style={fieldRowStyle}>
+      <div className="tm-field-row" style={fieldRowStyle}>
         <label style={labelStyle}>
           {draft.discount_type === "percent" ? "% off *" : "$ off *"}
         </label>
@@ -355,7 +355,7 @@ function CouponForm({
           placeholder={draft.discount_type === "percent" ? "1–100" : "e.g. 10.00"}
         />
       </div>
-      <div style={fieldRowStyle}>
+      <div className="tm-field-row" style={fieldRowStyle}>
         <label style={labelStyle}>Max uses</label>
         <input
           style={inputStyle}
@@ -367,7 +367,7 @@ function CouponForm({
           placeholder="Unlimited"
         />
       </div>
-      <div style={fieldRowStyle}>
+      <div className="tm-field-row" style={fieldRowStyle}>
         <label style={labelStyle}>Starts at</label>
         <input
           style={inputStyle}
@@ -376,7 +376,7 @@ function CouponForm({
           onChange={(e) => onChange({ ...draft, starts_at: e.target.value })}
         />
       </div>
-      <div style={fieldRowStyle}>
+      <div className="tm-field-row" style={fieldRowStyle}>
         <label style={labelStyle}>Expires at</label>
         <input
           style={inputStyle}
@@ -428,7 +428,7 @@ function CouponRow({
       : `${coupon.uses_count} uses`;
 
   return (
-    <div style={rowCardStyle}>
+    <div className="tm-row-card" style={rowCardStyle}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ fontWeight: 700, fontSize: 14, fontFamily: "monospace", letterSpacing: "0.05em" }}>

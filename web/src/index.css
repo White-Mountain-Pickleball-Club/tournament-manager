@@ -267,11 +267,11 @@ textarea {
 }
 
 /* Tournament setup: section list beside the form on a wide screen; on a phone
-   it folds to one button above the form. */
+   or small tablet it folds to one button above the form. */
 .tm-wizard-toggle {
   display: none;
 }
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .tm-wizard {
     grid-template-columns: minmax(0, 1fr) !important;
     gap: 16px !important;
@@ -285,15 +285,9 @@ textarea {
     min-width: 0;
     padding: 18px 16px !important;
   }
-  .tm-wizard button {
-    min-height: 44px;
-  }
   .tm-division-table th,
   .tm-division-table td {
     padding: 8px 6px !important;
-  }
-  .tm-division-table label {
-    min-height: 44px;
   }
   .tm-wizard-toggle {
     display: block;
@@ -305,7 +299,7 @@ textarea {
 
 /* A table whose rows become stacked blocks on a phone; each cell carries its
    column name in data-label. */
-@media (max-width: 767px) {
+@media (max-width: 1023px) {
   .tm-stack-table,
   .tm-stack-table > tbody {
     display: block;
@@ -350,14 +344,6 @@ textarea {
   .tm-stack-table > tbody > tr > [colspan] {
     grid-column: 1 / -1;
   }
-  .tm-taps button {
-    min-height: 44px !important;
-  }
-  .tm-taps > a {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-  }
   .tm-stack-table button,
   .tm-stack-table > tbody > tr > td a {
     min-height: 44px !important;
@@ -366,5 +352,35 @@ textarea {
   .tm-stack-table > tbody > tr > td a {
     display: inline-flex;
     align-items: center;
+  }
+}
+
+/* Setup, coupons, contacts and Schedule: everything you tap is at least 44px,
+   and a label sits above its field instead of beside it. */
+@media (max-width: 1023px) {
+  .tm-taps button,
+  .tm-taps select,
+  .tm-taps summary,
+  .tm-taps a,
+  .tm-taps label:has(> input[type="checkbox"]),
+  .tm-taps label:has(> input[type="radio"]) {
+    min-height: 44px !important;
+  }
+  .tm-taps a {
+    display: inline-flex;
+    align-items: center;
+  }
+  .tm-taps summary {
+    line-height: 44px;
+  }
+  .tm-field-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 4px !important;
+  }
+  .tm-row-card {
+    flex-wrap: wrap;
+  }
+  .tm-row-card > :first-child {
+    flex-basis: 100% !important;
   }
 }

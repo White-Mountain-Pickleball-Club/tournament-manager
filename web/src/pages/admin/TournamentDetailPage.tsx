@@ -871,7 +871,7 @@ export default function TournamentDetailPage() {
               deadlinePassed={deadlinePassed}
               allFinished={allFinished}
               allVerified={events.every((s) => s.event.status === "verified")}
-              deadlineHref={`${base}/wizard/basics`}
+              deadlineHref={`${base}/wizard/basics#registration-closes`}
               onSetStatus={setTournamentStatus}
               onRequestCancel={() => setShowCancelModal(true)}
             />
@@ -1197,7 +1197,7 @@ export default function TournamentDetailPage() {
               deadlinePassed={deadlinePassed}
               allFinished={allFinished}
               allVerified={events.every((s) => s.event.status === "verified")}
-              deadlineHref={`${base}/wizard/basics`}
+              deadlineHref={`${base}/wizard/basics#registration-closes`}
               onSetStatus={setTournamentStatus}
               onRequestCancel={() => {
                 setCancelReason("");

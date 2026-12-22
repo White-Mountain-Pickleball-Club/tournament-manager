@@ -17,6 +17,7 @@ export function NoCourtCountNotice({
 }) {
   return (
     <div
+      className="tm-taps"
       style={{
         padding: "20px 24px",
         background: "#fffbeb",
@@ -47,7 +48,7 @@ export function NoCourtCountNotice({
         </p>
       )}
       <Link
-        to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/edit`}
+        to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/wizard/basics`}
         style={linkStyle}
       >
         {hasVenue ? "Edit tournament" : "Choose a venue"}

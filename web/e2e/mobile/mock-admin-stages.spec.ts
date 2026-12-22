@@ -1,0 +1,81 @@
+import { test, expect, type Page } from "@playwright/test";
+
+// Phone check for the tournament home (#1347): it opens on the stage the
+// tournament is at, shows one filled button, fits 390px, and the All tools
+// menu still reaches the last group. Same network mock as the waitlist spec.
+
+const DAY = 86_400_000;
+const at = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+const T0 = "2026-12-14T00:00:00Z";
+const ORG = { id: "org-1", name: "Demo Club", slug: "demo", created_at: T0, updated_at: T0, deleted_at: null };
+
+async function open(page: Page, tournament: object, eventStatus: string, query = "") {
+  const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  const user = { id: "u-1", aud: "authenticated", role: "authenticated", email: "org@example.com", app_metadata: {}, user_metadata: {}, created_at: T0 };
+  const session = { access_token: "mock", refresh_token: "mock", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user };
+  const host = new URL(process.env.E2E_SUPABASE_URL || "http://127.0.0.1:54321").hostname;
+  await page.addInitScript(([k, s]) => localStorage.setItem(k, JSON.stringify(s)), [`sb-${host.split(".")[0]}-auth-token`, session] as const);
+  await page.route("**/rest/v1/**", async (route) => {
+    const u = route.request().url();
+    const single = (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object");
+    const pick = (rows: unknown[]) => route.fulfill(json(single ? (rows[0] ?? null) : rows));
+    if (u.includes("/rpc/")) return route.fulfill(json([]));
+    if (u.includes("/organizations")) return pick([ORG]);
+    if (u.includes("/organization_members")) return pick([{ role: "owner" }]);
+    if (u.includes("/tournaments")) {
+      return pick([{
+        id: "t-1", name: "Winter Open", slug: "winter-open", location_name: "Demo Courts", locations: null,
+        starts_at: at(20), ends_at: at(21), registration_opens_at: at(-5), registration_closes_at: at(10),
+        accepts_donations: true, ...tournament,
+      }]);
+    }
+    if (u.includes("/events")) {
+      return pick(["e-1", "e-2"].map((id) => ({
+        id, name: `Mixed Doubles ${id}`, format: "doubles", gender: "mixed", bracket_type: "round_robin",
+        status: eventStatus, max_teams: 8, scheduled_start_at: null,
+      })));
+    }
+    return pick([]);
+  });
+  await page.route("**/auth/v1/**", (r) => r.fulfill(json({ user })));
+  await page.goto(`/admin/demo/tournaments/winter-open${query}`);
+  await expect(page.getByRole("tablist", { name: "Tournament stage" })).toBeVisible();
+}
+
+const CASES = [
+  { stage: "Build", tournament: { status: "draft" }, event: "draft", main: "Review & publish" },
+  { stage: "Sign-ups", tournament: { status: "published" }, event: "draft", main: "Attendees" },
+  { stage: "Set up", tournament: { status: "closed" }, event: "draft", main: "Schedule" },
+  { stage: "Run", tournament: { status: "closed" }, event: "active", main: "Court manager" },
+  { stage: "Wrap up", tournament: { status: "completed" }, event: "verified", main: "Summary report" },
+] as const;
+
+for (const c of CASES) {
+  test(`opens on ${c.stage} with ${c.main} as the one filled button`, async ({ page }) => {
+    await open(page, c.tournament, c.event);
+    await expect(page.getByRole("tab", { name: c.stage, selected: true })).toBeVisible();
+    const filled = await page.locator(".admin-main").evaluate((main) =>
+      [...main.querySelectorAll("a, button")]
+        .filter((e) => e.getAttribute("role") !== "tab" && getComputedStyle(e).backgroundColor === "rgb(20, 24, 31)")
+        .map((e) => e.textContent?.trim()),
+    );
+    expect(filled).toEqual([c.main]);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow, "no horizontal overflow").toBeLessThanOrEqual(0);
+  });
+}
+
+test("a chosen stage survives reload, and All tools reaches the last tool", async ({ page }) => {
+  await open(page, { status: "closed" }, "active");
+  await page.getByRole("tab", { name: "Build" }).click();
+  await page.reload();
+  await expect(page.getByRole("tab", { name: "Build", selected: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "All tools" }).click();
+  const menu = page.getByRole("navigation", { name: "Tournament tools" });
+  await menu.getByRole("link", { name: "Summary report" }).scrollIntoViewIfNeeded();
+  await expect(menu.getByRole("link", { name: "Summary report" })).toBeInViewport();
+  expect(await menu.evaluate((n) => n.scrollWidth - n.clientWidth), "menu never scrolls sideways").toBeLessThanOrEqual(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+});

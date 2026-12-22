@@ -593,7 +593,9 @@ export default function TournamentDetailPage() {
     });
     setDenyBusy(false);
     if (fnErr) {
+      // Stay in the dialog, where the button was pressed (same as Approve).
       setFailure({ where: "refunds", message: await extractFnError(fnErr) });
+      return;
     }
     setDenyingWithdrawal(null);
     await reload();
@@ -636,7 +638,14 @@ export default function TournamentDetailPage() {
     return (
       <div>
         <ErrorBox message={`Couldn't load this tournament. ${error}`} />
-        <button onClick={() => void reload()} style={{ ...outlineBtn, marginTop: 12 }}>
+        <button
+          onClick={() => {
+            // Back to "Loading…" until the reply lands, never a blank page.
+            setLoading(true);
+            void reload();
+          }}
+          style={{ ...outlineBtn, marginTop: 12 }}
+        >
           Try again
         </button>
       </div>
@@ -674,6 +683,7 @@ export default function TournamentDetailPage() {
     status: t.status,
     readyToReview: hasVenue && events.length > 0,
     anyLive,
+    players: totalPlayers ?? 0,
   });
   const rows = STAGE_TOOL_ROWS[stage]
     .map((key) => tools.find((tool) => tool.key === key))
@@ -827,8 +837,13 @@ export default function TournamentDetailPage() {
           >
             <div style={{ flex: "1 1 220px" }}>
               <h2 style={{ ...sectionH2Style, textTransform: "none", letterSpacing: 0, fontFamily: bodyFontStack, fontWeight: 600 }}>
-                {STAGE_PURPOSE[stage]}
+                {stage === "build" && t.status !== "draft" ? "Change what you've set up" : STAGE_PURPOSE[stage]}
               </h2>
+              {events.length > 0 && (
+                <a href="#events" style={{ ...inlineActionStyle, display: "flex" }}>
+                  {events.length} {events.length === 1 ? "event" : "events"}: {STAGE_EVENT_ACTIONS[stage]}
+                </a>
+              )}
               {stage !== stageNow && (
                 <button type="button" onClick={() => openStage(stageNow)} style={inlineActionStyle}>
                   This tournament is at {stageLabel(stageNow)} now
@@ -888,7 +903,7 @@ export default function TournamentDetailPage() {
                     <div
                       style={{
                         fontSize: 12,
-                        color: inkMuted,
+                        color: inkSoft,
                         marginTop: 4,
                         display: "flex",
                         gap: 12,
@@ -943,7 +958,10 @@ export default function TournamentDetailPage() {
                       Approve
                     </button>
                     <button
-                      onClick={() => setDenyingWithdrawal(wd)}
+                      onClick={() => {
+                        setFailure(null);
+                        setDenyingWithdrawal(wd);
+                      }}
                       style={quietBtn}
                     >
                       Deny
@@ -961,7 +979,6 @@ export default function TournamentDetailPage() {
                       {showAllRefunds ? "Show fewer" : `Show all ${refunds.length}`}
                     </button>
                   )}
-                  {failure?.where === "refunds" && <ErrorBox message={failure.message} />}
                 </div>
               )}
             </div>
@@ -993,7 +1010,7 @@ export default function TournamentDetailPage() {
         )}
 
         {/* Events, on every stage; the card shows what this stage needs. */}
-        <section style={{ marginTop: 28 }}>
+        <section id="events" style={{ marginTop: 28, scrollMarginTop: 12 }}>
           <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12 }}>
             <h2 style={sectionH2Style}>Events ({events.length})</h2>
             {stage === "build" && (
@@ -1106,19 +1123,24 @@ export default function TournamentDetailPage() {
           Tournament status
         </h2>
         <p style={{ margin: "0 0 12px", fontSize: 14, color: inkSoft }}>{STATUS_MEANING[t.status]}</p>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <TournamentStatusActions
-            status={t.status}
-            busy={busyAction === "tstatus"}
-            onSetStatus={setTournamentStatus}
-            onRequestCancel={() => {
-              setCancelReason("");
-              setCancelError(null);
-              setShowCancelModal(true);
-            }}
-          />
-        </div>
-        {failure?.where === "status" && <ErrorBox message={failure.message} />}
+        {/* Wrap up already offers Reactivate at the top of a cancelled tournament. */}
+        {!(t.status === "cancelled" && stage === "wrapup") && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <TournamentStatusActions
+              status={t.status}
+              busy={busyAction === "tstatus"}
+              onSetStatus={setTournamentStatus}
+              onRequestCancel={() => {
+                setCancelReason("");
+                setCancelError(null);
+                setShowCancelModal(true);
+              }}
+            />
+          </div>
+        )}
+        {failure?.where === "status" && !(t.status === "cancelled" && stage === "wrapup") && (
+          <ErrorBox message={failure.message} />
+        )}
       </section>
 
       {pendingDeleteEvent && (
@@ -1228,6 +1250,7 @@ export default function TournamentDetailPage() {
               {denyBusy && (
                 <p style={{ margin: 0, color: inkMuted }}>Processing…</p>
               )}
+              {failure?.where === "refunds" && <ErrorBox message={failure.message} />}
             </div>
           }
           confirmLabel={denyBusy ? "Denying…" : "Deny refund"}
@@ -1272,6 +1295,10 @@ function EventCard({
 }) {
   const { event, teamCount, courtNumbers } = summary;
   const claimed = new Set(courtNumbers);
+  const takenCourts = courts.filter((n) => {
+    const owner = activeOwnerByCourt.get(n);
+    return !claimed.has(n) && owner !== undefined && owner !== event.id;
+  });
   const [open, setOpen] = useState<"more" | "courts" | null>(null);
   // Before the field is locked the card is about the bracket itself; after
   // that it is about running it.
@@ -1477,10 +1504,7 @@ function EventCard({
           ) : (
             courts.map((n) => {
               const mine = claimed.has(n);
-              const ownedByOther =
-                !mine &&
-                activeOwnerByCourt.has(n) &&
-                activeOwnerByCourt.get(n) !== event.id;
+              const ownedByOther = takenCourts.includes(n);
               const busy =
                 busyAction === `court:${event.id}:${n}`;
               return (
@@ -1490,11 +1514,6 @@ function EventCard({
                   aria-pressed={mine}
                   onClick={() => onToggleCourt(event.id, n)}
                   disabled={busy || ownedByOther}
-                  title={
-                    ownedByOther
-                      ? "Already claimed by another active event."
-                      : ""
-                  }
                   style={courtChip(mine, ownedByOther, busy)}
                 >
                   Court {n}
@@ -1503,6 +1522,12 @@ function EventCard({
             })
           )}
         </div>
+        {takenCourts.length > 0 && (
+          <p style={{ margin: "0 0 8px", fontSize: 13, color: inkSoft }}>
+            {takenCourts.length === 1 ? "Court" : "Courts"} {takenCourts.join(", ")}{" "}
+            {takenCourts.length === 1 ? "is" : "are"} in use by another event being played.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -1541,6 +1566,15 @@ const STAGE_PURPOSE: Record<TournamentStage, string> = {
   wrapup: "Close it out",
 };
 
+// What the event cards further down let you do, named near the top.
+const STAGE_EVENT_ACTIONS: Record<TournamentStage, string> = {
+  build: "edit or open",
+  signups: "edit or open",
+  setup: "set up, start or open",
+  run: "start, pause or open",
+  wrapup: "verify or open",
+};
+
 const STATUS_MEANING: Record<TournamentStatus, string> = {
   draft: "Draft. Only your team can see it.",
   published: "Published. Players can see it and register until the deadline.",
@@ -1552,7 +1586,7 @@ const STATUS_MEANING: Record<TournamentStatus, string> = {
 // The one filled button on the page.
 function stagePrimary(
   stage: TournamentStage,
-  o: { base: string; status: TournamentStatus; readyToReview: boolean; anyLive: boolean },
+  o: { base: string; status: TournamentStatus; readyToReview: boolean; anyLive: boolean; players: number },
 ): { label: string; to: string } | null {
   switch (stage) {
     case "build":
@@ -1561,7 +1595,7 @@ function stagePrimary(
         ? { label: "Review & publish", to: `${o.base}/wizard/review` }
         : { label: "Continue setup", to: `${o.base}/wizard` };
     case "signups":
-      return { label: "Attendees", to: `${o.base}/attendees` };
+      return { label: o.players > 0 ? `Attendees (${o.players})` : "Attendees", to: `${o.base}/attendees` };
     case "setup":
       return { label: "Schedule", to: `${o.base}/schedule` };
     case "run":
@@ -2077,8 +2111,9 @@ function ApproveWithdrawalModal({
               disabled={busy}
               style={{
                 width: "100%",
+                minHeight: 44,
                 padding: "8px 10px",
-                border: `1px solid ${error ? "#dc2626" : "#d1d5db"}`,
+                border: `1px solid ${error ? "#dc2626" : inkMuted}`,
                 borderRadius: 6,
                 fontSize: 14,
                 fontFamily: "inherit",
@@ -2115,10 +2150,11 @@ function ApproveWithdrawalModal({
             onClick={onCancel}
             disabled={busy}
             style={{
-              padding: "8px 16px",
+              minHeight: 44,
+              padding: "0 16px",
               background: "var(--surface)",
               color: "var(--text-muted)",
-              border: "1px solid var(--border)",
+              border: `1px solid ${inkMuted}`,
               borderRadius: 6,
               fontSize: 13,
               cursor: busy ? "not-allowed" : "pointer",
@@ -2132,7 +2168,8 @@ function ApproveWithdrawalModal({
             onClick={onConfirm}
             disabled={busy}
             style={{
-              padding: "8px 16px",
+              minHeight: 44,
+              padding: "0 16px",
               background: busy ? inkMuted : ink,
               color: bg,
               border: "none",
@@ -2247,7 +2284,7 @@ function CancelTournamentModal({
               style={{
                 width: "100%",
                 padding: "8px 10px",
-                border: "1px solid #d1d5db",
+                border: `1px solid ${inkMuted}`,
                 borderRadius: 6,
                 fontSize: 13,
                 fontFamily: "inherit",
@@ -2269,10 +2306,11 @@ function CancelTournamentModal({
             onClick={onCancel}
             disabled={busy}
             style={{
-              padding: "8px 16px",
+              minHeight: 44,
+              padding: "0 16px",
               background: "var(--surface)",
               color: "var(--text-muted)",
-              border: "1px solid var(--border)",
+              border: `1px solid ${inkMuted}`,
               borderRadius: 6,
               fontSize: 13,
               cursor: busy ? "not-allowed" : "pointer",
@@ -2286,7 +2324,8 @@ function CancelTournamentModal({
             onClick={onConfirm}
             disabled={busy || !reason.trim()}
             style={{
-              padding: "8px 16px",
+              minHeight: 44,
+              padding: "0 16px",
               background: busy || !reason.trim() ? "var(--text-subtle)" : "var(--danger)",
               color: "var(--primary-contrast)",
               border: "none",
@@ -2329,7 +2368,7 @@ function courtChip(
     ? ink
     : ownedByOther
       ? rule
-      : creamDeep;
+      : inkMuted;
   return {
     minHeight: 44,
     minWidth: 44,

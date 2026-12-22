@@ -4,8 +4,8 @@ import {
   bodyFontStack,
   headingFontStack,
   ink,
+  inkMuted,
   inkSoft,
-  rule,
   successBg,
   successFg,
 } from "../lib/publicTheme";
@@ -76,7 +76,7 @@ export function PublicPageLink({
           padding: "0 12px",
           background: copied ? successBg : bg,
           color: copied ? successFg : inkSoft,
-          border: `1px solid ${copied ? successFg : rule}`,
+          border: `1px solid ${copied ? successFg : inkMuted}`,
           borderRadius: 6,
           fontSize: 13,
           fontWeight: 500,

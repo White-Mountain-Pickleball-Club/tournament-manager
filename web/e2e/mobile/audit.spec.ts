@@ -80,6 +80,39 @@ async function assertColumnNotCollapsed(
 }
 
 test.describe("mobile audit — layout assertions", () => {
+  // ── Organizer landing (#1266): signed-out /organizers CTA + the /login Cancel
+  //    must fit 390px, be reachable and ≥44px; no sideways scroll.
+  test("organizers landing + login cancel usable", async ({ page }, ti) => {
+    await page.goto("/organizers");
+    await assertCtaUsable(
+      page,
+      page.getByRole("link", { name: /sign in to run a tournament/i }),
+      "Organizers sign-in CTA",
+    );
+    await assertNoPageOverflow(page, "organizers");
+    await snap(page, ti, "organizers");
+    await page.goto("/login");
+    await assertCtaUsable(page, page.getByRole("button", { name: /^cancel$/i }), "Login Cancel");
+    await assertNoPageOverflow(page, "login");
+  });
+
+  // ── Platform fee screen (#1197): the Organizers tab with a row editor open.
+  //    "Save fee" sat below the fold at 390 once; it must be reachable, on-screen
+  //    and a ≥44px target, and the page must not scroll sideways.
+  test("platform fees — Organizers row editor usable", async ({ page }, ti) => {
+    await loginAs(page, SEED.platformAdminEmail);
+    await page.goto("/admin/platform");
+    await page.locator("#platform-fee-tab-orgs").click();
+    const setFee = page.getByRole("button", { name: "Set fee" }).first();
+    await expect(setFee, "an organizer row is listed").toBeVisible();
+    await assertCtaUsable(page, setFee, "Set fee");
+    await setFee.click();
+    await snap(page, ti, "platform-fees-organizers-editor");
+
+    await assertNoPageOverflow(page, "platform fees");
+    await assertCtaUsable(page, page.getByRole("button", { name: /^(Save fee|Use )/ }), "Save fee");
+  });
+
   // ── Populated checkout: the 1fr/320px grid must stack, and the pay button
   //    must not be clipped off the right edge. This is the spec that fails on
   //    the pre-fix checkout layout and passes after the responsive fix.
@@ -128,7 +161,7 @@ test.describe("mobile audit — layout assertions", () => {
     await gotoRegister(page);
     await snap(page, ti, "tournament-register-tab");
 
-    const register = page.getByRole("button", { name: /^register$/i }).first();
+    const register = page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }).first();
     await assertCtaUsable(page, register, "event Register CTA");
   });
 
@@ -146,7 +179,11 @@ test.describe("mobile audit — layout assertions", () => {
       "LastName,FirstName,Email,AttendeeHeaderID,ActivityID,TeamID,Event 1,ServiceFee_Total",
       "Rivera,Alex,mobile-audit-alex@example.com,mobile-audit-header-1,mobile-audit-act-1,,Mens Doubles Skill: (3.0 To 3.49),65.00",
     ].join("\n");
-    await page.locator('input[type="file"]').setInputFiles({
+    // The input is disabled until the tournament row loads, and onFile ignores
+    // a file chosen before that — WebKit (iphone) won it the race too often.
+    const fileInput = page.locator('input[type="file"]');
+    await expect(fileInput).toBeEnabled();
+    await fileInput.setInputFiles({
       name: "pb-mobile-audit.csv",
       mimeType: "text/csv",
       buffer: Buffer.from(csv, "utf-8"),
@@ -183,16 +220,16 @@ test.describe("mobile audit — layout assertions", () => {
   });
 
   // ── Public recap page (#1108), signed out: the summary report must render
-  //    (not the "isn't available" empty state) and the "Create your account"
-  //    CTA at the foot of the page must be reachable and tappable — this is
-  //    the surface the thank-you email link actually opens on a phone.
-  test("recap page — Create your account CTA usable", async ({ page }, ti) => {
+  //    (not the "isn't available" empty state) and fit the phone viewport. The
+  //    "Learn More" offer banner was removed on purpose (#1251), so the test
+  //    no longer looks for it.
+  test("recap page — report renders and fits the viewport", async ({ page }, ti) => {
     await page.goto(`/t/${SEED.orgSlug}/${SEED.recap.tournamentSlug}/recap`);
     await snap(page, ti, "tournament-recap");
 
     await expect(page.getByText(/this recap isn't available/i)).not.toBeVisible();
-    const cta = page.getByRole("link", { name: /create your account/i });
-    await assertCtaUsable(page, cta, "recap page — Create your account CTA");
+    await expect(page.getByRole("link", { name: /learn more/i })).toHaveCount(0);
+    await assertNoPageOverflow(page, "Recap page");
   });
 
   // ── Guardian surfaces (#1169), populated: Gwen has one dependent (Kit) with
@@ -215,8 +252,9 @@ test.describe("mobile audit — layout assertions", () => {
   test("register tab — Registering-for chooser populated", async ({ page }, ti) => {
     await loginAs(page, SEED.family.guardianEmail);
     await gotoRegister(page, SEED.orgSlug, SEED.family.tournamentSlug);
-    await tapClear(page.getByRole("button", { name: /^register$/i }).first());
-    const chooser = page.getByLabel("Registering for");
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }).first());
+    // exact: the open card is also a dialog labelled "Registering for <event>".
+    const chooser = page.getByLabel("Registering for", { exact: true });
     await expect(chooser).toBeVisible();
     await snap(page, ti, "registering-for-chooser");
     await assertNoPageOverflow(page, "Registering-for chooser");
@@ -289,7 +327,7 @@ test.describe("mobile audit — screenshots", () => {
   test.fixme("register form + partner sheet", async ({ page }, ti) => {
     await loginAs(page, SEED.existingPartner.registrantEmail);
     await gotoRegister(page, SEED.orgSlug, SEED.existingPartner.tournamentSlug);
-    await tapClear(page.getByRole("button", { name: /^register$/i }));
+    await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }));
     await snap(page, ti, "register-form");
     const trigger = page.getByRole("button", {
       name: /choose a doubles partner/i,

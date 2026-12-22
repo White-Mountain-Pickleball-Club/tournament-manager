@@ -31,6 +31,11 @@ export type PlayerReg = {
 // withdrawn regs (they've been pulled from the event).
 const INACTIVE_STATUSES = "(cancelled,refunded,withdrawn)";
 
+const WAITLIST_STATUSES: RegistrationStatus[] = [
+  "waitlisted",
+  "waitlisted_pending_payment",
+];
+
 // Every non-deleted event_registration a player holds across an org's
 // non-deleted tournaments/events. Walk org → tournaments → events (same shape
 // as orgContacts.fetchRegistrantPlayerIds) then read the player's regs joined
@@ -104,7 +109,7 @@ export async function fetchPlayerRegistrations(
   if (partnerRegIds.length > 0) {
     const { data: partnerRegs, error: pErr } = await supabase
       .from("event_registrations")
-      .select("id, players(first_name, last_name)")
+      .select("id, players!event_registrations_player_id_fkey(first_name, last_name)")
       .in("id", partnerRegIds);
     if (pErr) throw new Error(pErr.message);
     type RawPartner = {
@@ -225,6 +230,7 @@ export async function withdrawRegistration(reg: {
       status: newStatus,
       partner_status: "solo",
       partner_registration_id: null,
+      waitlist_position: null,
     })
     .eq("id", reg.regId);
   if (selfErr) throw new Error(selfErr.message);
@@ -290,18 +296,26 @@ export async function unpairRegistration(
 // the event — an admin comp add. Mirrors EventConsolePage TeamsSection.onAdd's
 // doubles insert: event_fee_cents 0 (comped — NO charge), status 'paid',
 // partner_status 'confirmed'. Returns the new reg id for the caller to pair.
+//
+// From a WAITLIST registration the partner joins the waitlist beside them
+// (same status, same position) instead — a comp 'paid' add would push a full
+// event over capacity.
 export async function createPartnerRegistration(
   eventId: string,
   playerId: string,
+  alongside?: { status: RegistrationStatus; waitlistPosition: number | null },
 ): Promise<string> {
+  const waiting =
+    alongside != null && WAITLIST_STATUSES.includes(alongside.status);
   const { data, error } = await supabase
     .from("event_registrations")
     .insert({
       event_id: eventId,
       player_id: playerId,
       event_fee_cents: 0,
-      status: "paid",
+      status: waiting ? alongside.status : "paid",
       partner_status: "confirmed",
+      waitlist_position: waiting ? alongside.waitlistPosition : null,
     })
     .select("id")
     .single();
@@ -418,7 +432,7 @@ export async function fetchEventRegistrants(eventId: string): Promise<
 > {
   const { data, error } = await supabase
     .from("event_registrations")
-    .select("id, player_id, partner_status, players(first_name, last_name)")
+    .select("id, player_id, partner_status, players!event_registrations_player_id_fkey(first_name, last_name)")
     .eq("event_id", eventId)
     .is("deleted_at", null)
     .not("status", "in", INACTIVE_STATUSES);
@@ -547,12 +561,24 @@ export async function fetchMoveTargets(
 // Point the registration at a different event. Any confirmed partner is
 // unpaired first — a team can't straddle two events — which leaves them
 // 'seeking' in the original event rather than silently dragging them along.
+//
+// A WAITING registration joins the END of the target event's waitlist (its old
+// position meant nothing there). An offered (unpaid) spot can't move — the
+// offer and its pay link are for the original event; take it back first.
 export async function moveRegistrationToEvent(args: {
   regId: string;
   targetEventId: string;
   targetFormat: EventFormat;
   partnerRegId: string | null;
+  status?: RegistrationStatus;
 }): Promise<void> {
+  if (args.status === "waitlisted_pending_payment") {
+    throw new Error(
+      "This player has an open offer for their current event. Take the offer back on the Waitlist page before moving them.",
+    );
+  }
+  const waiting = args.status === "waitlisted";
+
   if (args.partnerRegId) {
     await unpairRegistration(args.regId, args.partnerRegId);
   }
@@ -564,6 +590,9 @@ export async function moveRegistrationToEvent(args: {
       // Doubles needs a partner again; singles has none to need.
       partner_status: args.targetFormat === "doubles" ? "seeking" : "solo",
       partner_registration_id: null,
+      ...(waiting
+        ? { waitlist_position: await nextWaitlistPosition(args.targetEventId) }
+        : {}),
     })
     .eq("id", args.regId);
   // Surfaces the active-unique violation verbatim if two admins race.
@@ -612,4 +641,82 @@ export async function notifyRegistrationChange(args: {
     throw new Error(detail ?? (error as { message?: string })?.message ?? "Email failed.");
   }
   return (data as NotifyResult) ?? { emailed: [], skipped: [] };
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Waitlist management (organizer). All direct UPDATEs on event_registrations
+// under org-staff RLS — no money moves and nobody is emailed from here.
+// ─────────────────────────────────────────────────────────────────────
+
+// The position after the last one in this event's queue (gap-tolerant, same
+// rule as join_waitlist).
+export async function nextWaitlistPosition(eventId: string): Promise<number> {
+  const { data, error } = await supabase
+    .from("event_registrations")
+    .select("waitlist_position")
+    .eq("event_id", eventId)
+    .in("status", WAITLIST_STATUSES)
+    .is("deleted_at", null)
+    .not("waitlist_position", "is", null)
+    .order("waitlist_position", { ascending: false })
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return (data?.[0]?.waitlist_position ?? 0) + 1;
+}
+
+// Rewrite an event's waiting queue as 1..n in the given order. Each entry is a
+// list of registration ids that share a place (a waiting doubles pair shares
+// one number, so promote_from_waitlist carries them together). Only rows whose
+// number changes are written.
+export async function renumberWaitlist(
+  entries: { regIds: string[]; position: number | null }[],
+): Promise<void> {
+  const writes: PromiseLike<{ error: { message: string } | null }>[] = [];
+  entries.forEach((entry, i) => {
+    const want = i + 1;
+    if (entry.position === want) return;
+    writes.push(
+      supabase
+        .from("event_registrations")
+        .update({ waitlist_position: want })
+        .in("id", entry.regIds)
+        .eq("status", "waitlisted"),
+    );
+  });
+  const results = await Promise.all(writes);
+  const err = results.find((r) => r.error)?.error;
+  if (err) throw new Error(err.message);
+}
+
+// True while this registration has a checkout started but not finished. A
+// payment in flight must not have its spot pulled out from under it — the
+// webhook only marks unpaid statuses as paid, so the card would be charged
+// for nothing.
+export async function hasPaymentInFlight(regIds: string[]): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("payment_line_items")
+    .select("id, payments!inner(status)")
+    .in("event_registration_id", regIds)
+    .eq("payments.status", "pending")
+    .limit(1);
+  if (error) throw new Error(error.message);
+  return (data ?? []).length > 0;
+}
+
+// Undo an offer: the player (and a partner offered with them) goes back to
+// waiting at the FRONT of the line. Refused while a payment is in flight.
+export async function takeBackWaitlistOffer(
+  regIds: string[],
+): Promise<void> {
+  if (await hasPaymentInFlight(regIds)) {
+    throw new Error(
+      "This player has started paying for the spot. Wait a few minutes and refresh; if the payment finishes they're in.",
+    );
+  }
+  const { error } = await supabase
+    .from("event_registrations")
+    .update({ status: "waitlisted", waitlist_position: 0 })
+    .in("id", regIds)
+    .eq("status", "waitlisted_pending_payment");
+  if (error) throw new Error(error.message);
 }

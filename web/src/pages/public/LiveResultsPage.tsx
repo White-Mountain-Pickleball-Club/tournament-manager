@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { fetchPublicResults, type PublicEvent, type PublicResultsPayload } from "../../lib/publicResults";
 import SiteFooter from "../../components/SiteFooter";
+import { Podium } from "../../components/Podium";
 import { StandingsTable } from "../../components/StandingsTable";
 import {
   buildTeams,
@@ -286,7 +287,7 @@ export default function LiveResultsPage() {
 
         <div style={{ display: "flex", flexDirection: "column", gap: 28 }}>
           {results.map((r) => (
-            <EventResultCard key={r.event.id} result={r} />
+            <EventResultCard key={r.event.id} result={r} orgSlug={orgSlug!} tournamentSlug={tournamentSlug!} />
           ))}
         </div>
       </div>
@@ -295,7 +296,15 @@ export default function LiveResultsPage() {
   );
 }
 
-function EventResultCard({ result }: { result: EventResult }) {
+function EventResultCard({
+  result,
+  orgSlug,
+  tournamentSlug,
+}: {
+  result: EventResult;
+  orgSlug: string;
+  tournamentSlug: string;
+}) {
   const { event, groups, medals, gamesPlayed, gamesTotal, phase } = result;
   const empty = groups.every((g) => g.rows.length === 0);
   return (
@@ -303,7 +312,7 @@ function EventResultCard({ result }: { result: EventResult }) {
       <div
         style={{
           display: "flex",
-          alignItems: "baseline",
+          alignItems: "center",
           justifyContent: "space-between",
           gap: 12,
           flexWrap: "wrap",
@@ -322,6 +331,22 @@ function EventResultCard({ result }: { result: EventResult }) {
             </span>
           )}
           <PhaseChip phase={phase} />
+          <Link
+            to={`/t/${orgSlug}/${tournamentSlug}/tv/${event.id}`}
+            aria-label={`Show ${event.name} on TV`}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              minHeight: 44,
+              fontSize: 13,
+              fontWeight: 600,
+              color: ink,
+              textDecoration: "underline",
+              whiteSpace: "nowrap",
+            }}
+          >
+            Show on TV
+          </Link>
         </div>
       </div>
 
@@ -355,61 +380,6 @@ function EventResultCard({ result }: { result: EventResult }) {
         </div>
       )}
     </section>
-  );
-}
-
-function Podium({ medals }: { medals: Medal[] }) {
-  const order: Medal["place"][] = ["gold", "silver", "bronze"];
-  const byPlace = new Map(medals.map((m) => [m.place, m]));
-  const palette: Record<Medal["place"], { bg: string; fg: string; label: string }> = {
-    gold: { bg: "#fbf3d0", fg: "#8a6500", label: "1st" },
-    silver: { bg: "#eceef1", fg: "#5b6672", label: "2nd" },
-    bronze: { bg: "#f4e6da", fg: "#8a5a2b", label: "3rd" },
-  };
-  return (
-    <div
-      style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
-        gap: 10,
-        margin: "0 0 14px",
-      }}
-    >
-      {order
-        .filter((p) => byPlace.has(p))
-        .map((p) => {
-          const m = byPlace.get(p)!;
-          const c = palette[p];
-          return (
-            <div
-              key={p}
-              style={{
-                padding: "12px 14px",
-                background: c.bg,
-                borderRadius: 8,
-                border: `1px solid ${ruleSoft}`,
-              }}
-            >
-              <div
-                style={{
-                  fontSize: 10,
-                  color: c.fg,
-                  textTransform: "uppercase",
-                  letterSpacing: 1,
-                  fontWeight: 700,
-                  fontFamily: monoFontStack,
-                  marginBottom: 4,
-                }}
-              >
-                {c.label}
-              </div>
-              <div style={{ fontSize: 14, fontWeight: 600, color: ink, fontFamily: bodyFontStack }}>
-                {m.team.label}
-              </div>
-            </div>
-          );
-        })}
-    </div>
   );
 }
 

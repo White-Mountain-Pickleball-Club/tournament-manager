@@ -3,8 +3,11 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import { supabase } from "../supabase";
+import { searchPlayers } from "../lib/playerSearch";
+import { inkMuted, inkSoft, rule, successFg } from "../lib/publicTheme";
 import type { Database } from "../types/supabase";
 
 type Player = Database["public"]["Tables"]["players"]["Row"];
@@ -34,6 +37,39 @@ export type PlayerSelection =
 
 export const emptySelection: PlayerSelection = { mode: "empty" };
 
+// ─── "Which record is this?" mark (#1258) ───────────────────────────
+//
+// Shared by every picker's result rows and selected chip (this component and
+// PartnerSearch); the matching shared query is lib/playerSearch.ts.
+// The mark shown on its own line under a player's name, in result rows and on
+// the selected chip. The WORDS carry the difference, not the colour.
+export function AccountMark({ player }: { player: Player }) {
+  if (player.auth_user_id) {
+    return <span style={accountTagStyle}>Has an account</span>;
+  }
+  return <span style={noAccountTextStyle}>No account yet</span>;
+}
+
+// Same pill shape as the "linked" badge on the site attendees page.
+const accountTagStyle: CSSProperties = {
+  display: "inline-block",
+  fontSize: 11,
+  fontWeight: 500,
+  padding: "2px 8px",
+  borderRadius: 10,
+  color: successFg,
+  background: "#fff",
+  border: `1px solid ${rule}`,
+  whiteSpace: "nowrap",
+};
+
+// inkSoft, not inkMuted: at 11px the muted grey falls under 4.5:1 on the
+// tinted selected-partner chip.
+const noAccountTextStyle: CSSProperties = {
+  fontSize: 11,
+  color: inkSoft,
+};
+
 // Player picker: typeahead search over the global players table.
 //   - Type a name / email / phone → live results.
 //   - Click a result → switches to "existing" mode with editable
@@ -48,23 +84,33 @@ export const emptySelection: PlayerSelection = { mode: "empty" };
 // even when the existing player already has values — useful for
 // "edit team" flows where the organizer may want to correct stored
 // contact info.
+//
+// `existingOnly` is for linking two people who are already in the system: no
+// "Add new player", no contact fields, and `noMatches` says what to do next. As a
+// function it is given the people who matched but were excluded.
 export function PlayerPicker({
   label,
   selection,
   onChange,
   excludePlayerIds = [],
   alwaysShowContactFields = false,
+  existingOnly = false,
+  noMatches = "No matches.",
 }: {
   label: string;
   selection: PlayerSelection;
   onChange: (s: PlayerSelection) => void;
   excludePlayerIds?: string[];
   alwaysShowContactFields?: boolean;
+  existingOnly?: boolean;
+  noMatches?: ReactNode | ((excluded: Player[]) => ReactNode);
 }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Player[]>([]);
+  const [excluded, setExcluded] = useState<Player[]>([]);
   const [open, setOpen] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   // Debounced typeahead. Each space-separated token must match SOME
@@ -80,28 +126,16 @@ export function PlayerPicker({
     let cancelled = false;
     setSearching(true);
     const handle = setTimeout(async () => {
-      const parts = q.split(/\s+/).filter(Boolean).slice(0, 4);
-      let req = supabase
-        .from("players")
-        .select("*")
-        .is("deleted_at", null);
-      for (const part of parts) {
-        const safe = part.replace(/[%,()]/g, "");
-        if (!safe) continue;
-        req = req.or(
-          `first_name.ilike.%${safe}%,last_name.ilike.%${safe}%,email.ilike.%${safe}%,phone.ilike.%${safe}%`,
-        );
-      }
-      const { data, error } = await req.limit(8);
+      const { players: data, error } = await searchPlayers(q, 8);
       if (cancelled) return;
       setSearching(false);
+      setSearchFailed(!!error);
       if (error) {
         setResults([]);
         return;
       }
-      setResults(
-        (data ?? []).filter((p) => !excludePlayerIds.includes(p.id)),
-      );
+      setResults(data.filter((p) => !excludePlayerIds.includes(p.id)));
+      setExcluded(data.filter((p) => excludePlayerIds.includes(p.id)));
     }, 200);
     return () => {
       cancelled = true;
@@ -127,18 +161,21 @@ export function PlayerPicker({
   // ─── EXISTING / NEW modes: collapsed chip + contact fields ─────────
   if (selection.mode === "existing") {
     const p = selection.player;
-    const showEmail = alwaysShowContactFields || !p.email;
-    const showPhone = alwaysShowContactFields || !p.phone;
+    const showEmail = !existingOnly && (alwaysShowContactFields || !p.email);
+    const showPhone = !existingOnly && (alwaysShowContactFields || !p.phone);
     return (
       <div style={slotStyle}>
         <SlotLabel label={label} />
         <div style={chipRow}>
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
             <div style={{ fontWeight: 500, fontSize: 13 }}>
               {p.first_name} {p.last_name}
             </div>
+            <div style={{ marginTop: 2 }}>
+              <AccountMark player={p} />
+            </div>
             {!alwaysShowContactFields && (p.email || p.phone) && (
-              <div style={{ fontSize: 11, color: "#888", marginTop: 2 }}>
+              <div style={{ fontSize: 11, color: inkMuted, marginTop: 2, overflowWrap: "anywhere" }}>
                 {[p.email, p.phone].filter(Boolean).join(" · ")}
               </div>
             )}
@@ -152,7 +189,7 @@ export function PlayerPicker({
             style={clearBtn}
             aria-label="Clear selection"
           >
-            ×
+            <span aria-hidden="true" style={clearGlyph}>×</span>
           </button>
         </div>
         {(showEmail || showPhone) && (
@@ -247,13 +284,15 @@ export function PlayerPicker({
 
   // ─── EMPTY mode: search input + dropdown ──────────────────────────
   const trimmed = query.trim();
-  const showCreate = trimmed.length >= 2;
+  const canSearch = trimmed.length >= 2;
+  const showCreate = canSearch && !existingOnly;
   return (
     <div style={slotStyle} ref={containerRef}>
       <SlotLabel label={label} />
       <div style={{ position: "relative" }}>
         <input
           type="text"
+          aria-label={`${label}: search by name, email, or phone`}
           placeholder="Search by name, email, or phone…"
           value={query}
           onChange={(e) => {
@@ -263,7 +302,7 @@ export function PlayerPicker({
           onFocus={() => setOpen(true)}
           style={miniInput}
         />
-        {open && (results.length > 0 || showCreate) && (
+        {open && (results.length > 0 || canSearch) && (
           <div style={dropdownStyle}>
             {searching && results.length === 0 && (
               <div style={dropdownEmptyStyle}>Searching…</div>
@@ -291,12 +330,16 @@ export function PlayerPicker({
                 <div style={{ fontSize: 13, fontWeight: 500 }}>
                   {p.first_name} {p.last_name}
                 </div>
+                <div style={{ marginTop: 2 }}>
+                  <AccountMark player={p} />
+                </div>
                 {(p.email || p.phone) && (
                   <div
                     style={{
                       fontSize: 11,
-                      color: "#888",
-                      marginTop: 1,
+                      color: inkMuted,
+                      marginTop: 2,
+                      overflowWrap: "anywhere",
                     }}
                   >
                     {[p.email, p.phone].filter(Boolean).join(" · ")}
@@ -305,7 +348,13 @@ export function PlayerPicker({
               </button>
             ))}
             {!searching && results.length === 0 && trimmed.length >= 2 && (
-              <div style={dropdownEmptyStyle}>No matches.</div>
+              <div style={dropdownEmptyStyle} role="status">
+                {searchFailed
+                  ? "Search didn't work. Try again."
+                  : typeof noMatches === "function"
+                    ? noMatches(excluded)
+                    : noMatches}
+              </div>
             )}
             {showCreate && (
               <button
@@ -407,7 +456,7 @@ function SlotLabel({ label }: { label: string }) {
     <div
       style={{
         fontSize: 11,
-        color: "#888",
+        color: inkSoft,
         textTransform: "uppercase",
         letterSpacing: 0.5,
         marginBottom: 4,
@@ -443,18 +492,35 @@ const miniInput: CSSProperties = {
   fontFamily: "inherit",
 };
 
+// 44px to tap, 22px of layout: two pickers sit side by side on a phone in the
+// event console, where a full-size box pushes out of its chip.
 const clearBtn: CSSProperties = {
-  width: 22,
-  height: 22,
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: 44,
+  height: 44,
+  margin: -11,
+  flexShrink: 0,
   padding: 0,
   background: "transparent",
+  border: "none",
+  cursor: "pointer",
+  fontFamily: "inherit",
+};
+
+const clearGlyph: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  width: 22,
+  height: 22,
+  boxSizing: "border-box",
   border: "1px solid #e2e2e2",
   borderRadius: 4,
-  cursor: "pointer",
   fontSize: 14,
   lineHeight: 1,
   color: "#666",
-  fontFamily: "inherit",
 };
 
 const clearBtnInline: CSSProperties = {
@@ -484,6 +550,7 @@ const dropdownStyle: CSSProperties = {
 const dropdownItemStyle: CSSProperties = {
   display: "block",
   width: "100%",
+  minHeight: 44,
   padding: "8px 12px",
   textAlign: "left",
   background: "transparent",
@@ -510,5 +577,5 @@ const dropdownCreateStyle: CSSProperties = {
 const dropdownEmptyStyle: CSSProperties = {
   padding: "8px 12px",
   fontSize: 12,
-  color: "#888",
+  color: inkSoft,
 };

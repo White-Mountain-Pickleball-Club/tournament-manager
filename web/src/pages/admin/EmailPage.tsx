@@ -39,6 +39,7 @@ import {
   inputStyle,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { PlayerLink } from "../../components/PlayerLink";
 
 const FN = "send-contact-broadcast";
 // Recipients per request when attachments force one-at-a-time sending.
@@ -273,8 +274,9 @@ function ComposeTab({
                           opacity: isOut ? 0.5 : 1,
                         }}
                       >
-                        <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {c.firstName} {c.lastName} <span style={{ color: inkMuted }}>· {c.email}</span>
+                        <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                          <PlayerLink playerId={c.playerId} name={`${c.firstName} ${c.lastName}`.trim() || "Unnamed player"} newTab />{" "}
+                          <span style={{ color: inkMuted }}>· {c.email}</span>
                         </span>
                         <button
                           style={{ ...ghostButtonStyle, fontSize: 12, flexShrink: 0 }}

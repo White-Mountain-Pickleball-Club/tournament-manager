@@ -5,6 +5,1086 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-21 — Waitlist on a bracket's Teams tab (#1341)
+
+- Names (#1326) and Family (#1327) are LIVE on PROD: promotion #1335, merged 2026-12-21T04:24Z.
+- Ron: "build now here". The Teams tab now carries that event's waitlist: add, offer, take back, reorder, edit,
+  remove, all through one `useWaitlistQueue` + `QueueView` shared with the Waitlist page (`EventQueue.tsx`).
+- An open spot is announced above the teams with the offer button. Offered-but-unpaid teams are marked in the
+  teams table, where Take back offer replaces Edit/Remove (not once the event has matches).
+- Add team / edit team now refuse someone already registered or waiting in the event, before writing anything.
+- `loadWaitlists` reports a failed `is_event_full` as unknown, so neither screen claims an open spot from an error.
+- Ron, same day: "When I add a team to an already full bracket -- it just adds the team and overrides the
+  settings". Cause: only the player pages and the move-bracket dialog ever looked at `max_teams`; Add team, Offer
+  spot and Contacts > Register wrote straight in. All three now ask first via `isEventFull` (Add team also offers
+  the waitlist). If the check itself fails, nothing is written.
+- No migration, no new email. The database still doesn't refuse a player's own sign-up to a full event: filed.
+- PROD waits on Ron's yes.
+
+## 2026-12-20 (late night) — Link a child to a parent from the admin (#1327): built, reviewed, handed to the lane
+
+- ✅ #1330 (player names) merged; confirmed on test.bertanderne.com. Not on PROD: Ron's yes, asked once both are on TEST.
+- Branch `feature/link-child-parent`: Family section on the person page + `admin-link-guardian` edge function
+  (service-role door; caller needs access to BOTH people; `audit_log` row per change; dry run for refusals).
+  No migration. Design critic PASS `443e1225202f46c3` after one FAIL.
+- `createOrgContact` now prefers the same-named person when an email is shared. Remaining case filed: #1332.
+- Known gaps: the person page can't show or correct a saved birth date; `merge_players` drops guardian links (#1329).
+
+## 2026-12-20 (night) — Player names open the manage page everywhere (#1326); parent/child linking next (#1327)
+
+- #1328 (Mr. Robot, #1325) landed a first version while this was being built. This PR replaces its
+  `PlayerNameLink` with one `PlayerLink`/`TeamLinks` and adds standings, medals, games, up-next queues, email
+  recipients/history, the not-checked-in dialog; `return=` in the URL; scroll/search/filter restored on return.
+- Names on screens holding unsaved work (Games tab, court managers, email compose, an expanded change request)
+  open a new tab, whose back control closes it.
+- Left plain on purpose: `BracketView` cards, unpaired pairing tiles, invitees outside the org (server refuses them).
+- Local edge runtime is broken (its mounted worktree is gone); functions were served with `deno run` for testing.
+- 🔜 Family section on branch `feature/link-child-parent` (#1327), needs its design review. `merge_players` drops
+  guardian links: filed #1329.
+- PROD for both waits on Ron's yes.
+
+## 2026-12-20 (14:40 UTC) — Waitlist tools LIVE on PROD
+
+- ✅ Promotion #1321 merged (6213b11) on Ron's pressed `ship_prod` (approval `152e7b69`). Prod migrations, edge
+  functions and post-deploy smoke all green; `waitlist_offers` exists on PROD; live bundle carries the new page.
+- Lesson: his first press (`7542956c`, pinned to 004f702) went stale because this session pushed a STATUS-only
+  commit to main after raising it, moving the promotion head. Don't push to main between raising a head-pinned
+  `ship_prod` card and merging the promotion.
+
+## 2026-12-20 (later) — Waitlist tools merged; Grasshoff/Gilchrist kids waitlisted by hand (PROD)
+
+- ✅ #1320 merged to main (TEST). Promotion PR #1321 (main→production) opened; the promotion gate needs Ron's
+  `ship_prod` press (approval `7542956c`, raised on his Standup). Merge #1321 once the gate re-runs green.
+- ✅ PROD data fix, Loon Race Kids 18 & Under Doubles: Wesley Grasshoff (`bf7ef5f2`, Jessica's dependent) +
+  George Gilchrist (`4ee65b74`) added as a confirmed waitlisted pair at #2, `registered_by` Jessica (`2b663cf7`),
+  regs `9e3caaaf` / `c607fc85`. Five duplicate George records (all unreferenced, made by her failed tries) merged
+  into `4ee65b74` via `merge_players`. Read back: event still full, Caroline McDevitt #1.
+- Cause: `join_waitlist` only joins the caller's own player — no guardian path — and the partner picker made a new
+  player each try. Story #1322 filed.
+- 🔜 Reply to Laura Rubin + Jessica is a Gmail draft awaiting Ron's send.
+
+## 2026-12-20 — Waitlist management: reorder, edit, move, take back an offer (#1319)
+
+**State:** PR open against main; frontend only, no migration.
+
+- ✅ Admin Waitlist page: Move to top / Up / Down (renumbers the line 1..n via `renumberWaitlist`);
+  a confirmed doubles pair both waiting is ONE row sharing a number; Edit opens the shared
+  `RegistrationEditorModal`; "Take back offer" (`takeBackWaitlistOffer`) returns an offered spot to
+  #1, refused while a `payments.status='pending'` line item exists (webhook only flips unpaid
+  statuses, so a late payment would charge for nothing); open-spot banner driven by `is_event_full`.
+- ✅ Shared helpers made waitlist-aware: `moveRegistrationToEvent` puts a waitlisted reg at the END
+  of the target queue and refuses an offered one; `createPartnerRegistration` adds the partner as
+  waitlisted beside them (not a comp `paid` — would overfill a full event); `withdrawRegistration`
+  clears `waitlist_position`; the modal skips the change email for waitlist regs.
+- ✅ Phone checks (mocked, 390px): `e2e/mobile/mock-admin-waitlist-manage.spec.ts` + existing spec pass.
+- Design brief (Jony) followed except: kept a row-level Remove — Ron explicitly asked for delete.
+- 🔜 Still open from 12-18: moving a PAID reg out of a full event doesn't prompt the waitlist; the
+  new banner now surfaces it on the Waitlist page.
+
+## 2026-12-18 — Why Jessica Grasshoff is waitlisted (Loon, Competitive Doubles) — diagnosis only
+
+**State:** waitlist was correct when she joined; a spot has since opened and nobody was offered it.
+
+- ✅ Her reg `786b3182` (`waitlisted`, partner_status `pending`, invite to Sven Grasshoff) was made
+  via `join_waitlist` 2026-12-17 13:32 UTC — `is_event_full` was true then: 7 of 7, because Marlo
+  O'Donnell (`062f37a6`) still counted in Competitive.
+- ✅ 2026-12-18 00:02 UTC Marlo's reg was moved to Social Doubles (paired with Kate Boucher) → now
+  6 of 7 (`is_event_full` = false). Moving a reg between events does not trigger waitlist promotion.
+- ✅ 2026-12-20 02:57 UTC, on Ron's word: offered via the admin Waitlist page ("Offer spot") →
+  reg now `waitlisted_pending_payment`, offer email sent to her. Standup card answered.
+- (superseded) Asked Ron (Standup card) whether to offer her the spot — `offer-waitlist-spot` emails a member,
+  so it's his. Nothing changed in data.
+- 🔜 Gap worth a story: changing a reg's event (or any admin move-out) should prompt/offer the
+  freed spot to the waitlist head.
+
+## 2026-12-16 — TV standings board for one bracket (#1291)
+
+Ron asked for an auto-updating standings page for the club TVs. New public page
+`/t/:org/:tournament/tv[/:bracket]` (`TvStandingsPage`): with no bracket it shows the only one or a
+picker; `:bracket` is the event id or its 1-based number. Refreshes every 15s (`usePolledResults`:
+10s request timeout, keeps the last board and says "Not updating. Last update …" after two misses).
+Pools two at a time, playoffs replace standings, medals at the end; text is scaled to fit
+(`useFitText`), checked at 960x540 through 3840x2160 and stacked at 390. Site chrome and login
+redirects are off on this route. `StandingsTable` gained `variant="tv"`; the two `Podium` copies
+became one shared component. Link: "Show on TV" per bracket on the live results page.
+
+- Playoff marks come from the overall standings, only once every team has played. Two pools + top 4 +
+  one round marks nobody: `public_tournament_results` doesn't return `playoff_seeding`. Adding it
+  there is the fix if that shape is ever shown on a TV.
+- "On court now" needs games started in the Court Manager; otherwise the strip shows results.
+
+## 2026-12-15 — Third child-to-child partner invite unblocked by hand (PROD data fix)
+
+**State:** pair confirmed on PROD; the parent still has to pay. Same defect as 2026-12-13 (#1258): the fix is on
+main/TEST, NOT on PROD, so every child invite on the live site keeps failing until main is promoted.
+
+- ✅ Cause: invite `4548db4f` pointed at the picker-created record `6c50ae7e`; the parent had since added the
+  child as her dependent (`345c8785`). The emailed link offered Accept to the PARENT, who fails the age rule.
+- ✅ PROD fix, dry-run first, one transaction: `merge_players` (winner `345c8785`, loser `6c50ae7e`, now
+  soft-deleted); new reg `ff4984ef` `pending_payment` + `admin_invoiced_at` (so the sweep leaves it),
+  `registered_by` = parent `cae634b5`, linked `confirmed` both ways with inviter reg `6b0e6cae`; invite accepted.
+- ✅ Read back: parent's `compute_checkout_total` = one $35 line for the child. Checkout not exercised in a browser.
+- ✅ Swept the tournament's other pending invites: four, all to adults with no login yet; none are this defect.
+- 🔜 Reply to the parent is a Gmail draft awaiting Ron's OK (checkout link, not the old invite link).
+- 🔜 Ron: promote main → PROD.
+
+## 2026-12-14 — Data: Black Mountain Burger Holiday Party tournament created on PROD (published)
+
+Ron asked for a tournament for the Black Mountain Burger event, Wed 12/16: registration open until
+1 PM that day, max 10 teams, $0. Created directly on PROD (`wducsjqyoksmluwfgjxc`) under the `wmpc`
+org, modelled on the Linwood Invitational row: tournament `black-mountain-burger-holiday-party`
+(id 37423361-c948-441c-8ade-c4e643b88fd6), status `published`, WMPC location, `registration_opens_at`
+now, `registration_closes_at` 2026-12-16 18:00Z (1 PM ET); one `Standard` tier at $0/$0; one event
+"Doubles" — open gender, max_teams 10, round robin, **2 pools** (10 teams in one pool is 45 games, too
+long for the 3–6 PM court block Court Reserve shows), start 3 PM ET, defaults otherwise (11 win by 2,
+top 4 to playoffs). Time taken from Court Reserve's "Black Mountain Burger Holiday Party" booking,
+3–6 PM, all four courts. Read back live: https://bertanderne.com/t/wmpc/black-mountain-burger-holiday-party
+shows Registration open, closes Dec 16 1:00 PM, Doubles 3:00 PM, 0 of 10 teams. Checkout at $0 not
+exercised end to end (same tier shape as Linwood, which ran).
+
+## 2026-12-13 (evening) — #1258 partner-invite fix is on TEST (both halves merged); NOT on PROD
+
+**State:** an invited partner can always finish pairing — fixed on TEST, awaiting Ron's promotion.
+
+- ✅ DB (#1259, #1261, migrations `20261213120000`, `20261213130000`):
+  `accept_partner_invite(p_invite_id, p_token, p_for_player)` — accept by link when the invited
+  record has no owner, a guardian accepts for a child, the registration is created server-side
+  after authorization, a waitlisted invitee is lifted when the inviter holds a spot, a child's
+  invite is never accepted as the parent. Scenario run on TEST (rolled back) all pass — results on
+  #1261.
+- ✅ Screens (#1262, merge `c03b7bf`): accept page makes one server call and knows who the invite
+  is for before showing buttons; children's invites show in the banner, `/invites` and the
+  tournament page; shared `lib/playerSearch.ts` + `AccountMark` ("Has an account" / "No account
+  yet", accounts first) in every partner list; cold loads of the invite link and `/invites` no
+  longer bounce (both treated "session restoring" as signed out). Verified against TEST at 390 and
+  1280 with a throwaway parent+child (deleted after). Design critic: 3 FAILs fixed, 4th PASS —
+  verdicts in `.design/verdicts/`.
+- ℹ️ PROD data fixed by hand the same day (other session, entries below): three more pairs and two
+  invite emails re-sent. No code change was needed for those.
+- 🔜 Ron: promote main → PROD (carries both migrations and the screens).
+- 🔜 Follow-ups, not built: guardian DECLINE for a child (server has none; page shows a contact
+  line); use `AccountMark` on SiteAttendeesPage / PlayerDetailPage; chip buttons under 44px
+  (pre-existing); optional "full event + pending invite from a spot-holder → offer accept, not
+  waitlist" on the event card.
+- ℹ️ #1258 is not on the roadmap board — `gh` lacks the `read:project` scope here; not worked around.
+## 2026-12-18 — Tova Kaplan's husband re-paired (PROD data fix)
+
+**State:** pair restored; Matthew owes $45, no email sent yet.
+
+- ✅ Tova Kaplan reported she signed up with her husband (Loon Race Team, Competitive Doubles).
+  Her reg `35c744bb` was paid but `seeking`. Her invite `5517f118` to Matthew Harrington was
+  accepted 2026-11-22 14:25; his `pending_payment` reg `e287aac7` was swept unpaid at 15:00 —
+  same 30-min-sweep defect as the kids case below (#1258 lesson).
+- ✅ Fix: new reg `bf46629d` for Matthew, `pending_payment` + `admin_invoiced_at`, linked
+  `confirmed` both ways with Tova's. Event team count unchanged (6 of 7 — her solo reg already
+  held the slot). Read back: his `compute_checkout_total` = one $45 Competitive Doubles line.
+- ✅ Sweep of every `accepted` invite on PROD: two more pairs broken the same way, both Kids 18 &
+  Under (Loon) — Maddie Miller/Finley Brown (new reg `2272b41e`) and Sophie Sunshine/Casey Weston
+  (new reg `b6a2b5bb`). Same repair; each partner's checkout = $35. No emails sent to them.
+  Marlo O'Donnell/Kate Boucher was also swept (Competitive, 12-12); Ron had already moved them
+  together to Social — left as is. Black Mountain Burger (Robin/Todd) is past — left.
+- ⏳ PR #1304 (`fix/keep-partner-of-paid-player`): sweep skips a pending partner linked to a paid or
+  invoiced reg. Dry-run on TEST (rolled back) passed. Migration → TEST on merge; PROD is Ron's.
+- ✅ Reply to Tova drafted in Ron's Gmail (unsent) — says they're paired and Matt owes $45.
+- ✅ Sweep fix #1304 merged to main by the reviewer; read back on TEST (function has the guard).
+- ✅ Production held the TV-board hand release (#1293) that main lacked → merged back via #1306
+  (only net change: one design verdict file; spec conflict kept main's newer version).
+- ✅ PROMOTED 2026-12-19 ~02:32 UTC: #1307 merged (88577e6) after Ron pressed the ship card
+  (bb20e09d; the first card 0c304674 was pinned to a stale head — ignore it). Migrations run green
+  (20261213120000, 20261213130000, 20261217120000, 20261218120000 all on PROD), edge functions
+  green, post-deploy smoke green, live bundle index-Cd1eEH8Q → index-BUkFS7eQ. Read back on PROD:
+  sweep has the paid-partner guard; repaired regs intact. Casey Weston has already paid.
+- ✅ Drafts (unsent) to Finley Brown (cc Maddie) and Casey Weston (cc Sophie): re-paired, $35 owed, sign in at bertanderne.com.
+- Invite left `accepted`; NOT re-sent. Matthew has a login, so his checkout shows the $45 when he
+  signs in. Whether to email him is Ron's call (member-facing send).
+
+## 2026-12-13 (later) — Child-to-child partner invites can never be accepted (PROD data fix; fix handed off)
+
+**State:** second pair unblocked by hand on PROD; code fix for #1258 in flight in its own session.
+
+- ✅ Finding: in Kids 18 & Under Doubles, both children are login-less dependents. The invite is
+  child→child; `accept_partner_invite` only pairs the CALLER's own player and no screen shows a
+  parent the invites addressed to their child. A parent opening the emailed link is offered Accept
+  for THEMSELVES (blocked by the age rule). The invited parent then added her child as a new
+  dependent → a second record for the child, with the invite stuck on the first.
+- ✅ PROD fix: `merge_players` (winner = the parent's dependent `61e3fe1d`, loser = picker-created
+  `7f385135`); child registered `pending_payment` + `admin_invoiced_at`, `registered_by` = parent,
+  linked `confirmed` with the inviter's reg `604ec938`; invite `56b36d07` accepted. Read back:
+  parent's `compute_checkout_total` = one $35 line for the child.
+- ℹ️ "Log in as this attendee" is disabled for any player with no `auth_user_id` (a child) — log in
+  as the guardian instead.
+- ⏳ #1258 fix: DB half on branch `feature/issue-1258-invite-accept-db` (a05416f, unpushed, dry-run
+  on TEST passed). Handed to a separate session to add guardian-accepts-for-child, the picker
+  mark/order, the accept-page states, and ship both PRs to TEST. Promotion to PROD is Ron's.
+- ✅ On Ron's ask: the second child pair fixed the same way — invitee child (single record, has a
+  guardian with a login) registered `pending_payment` + `admin_invoiced_at`, `registered_by` =
+  guardian, linked `confirmed` with inviter reg `50396bf7`; invite `d4a00d81` accepted. Guardian's
+  `compute_checkout_total` = one $35 line. That invite's email was NEVER sent (`last_sent_at` null)
+  and no email was sent now — the guardian has not been told.
+- ✅ On Ron's ask: re-sent the adult invite email (`825f5587`). First set the invite back to
+  `pending` (registration left in place, held) so the link lands on Accept → "Complete checkout"
+  rather than the "already accepted, see you on the courts" page. Sent via `send-partner-invite`
+  (HTTP 200, `last_sent_at` stamped); it goes to the invite's stored address, which is NOT the
+  invitee's sign-in email. Dry-run as the invitee: accept succeeds, registration stays held.
+- ✅ On Ron's ask: the kids-event 'seeking' player whose partner accepted (2026-11-20) and was swept
+  unpaid 34 min later — partner re-registered `pending_payment` + `admin_invoiced_at` (new reg
+  `73d722d3`), linked `confirmed` with inviter reg `c20c3acb`, invite `0119a846` set back to
+  `pending` and re-sent (HTTP 200; its address IS the invitee's sign-in email). Dry-run as the
+  invitee: accept succeeds, registration stays held; his checkout = one $35 line.
+- ✅ On Ron's ask: sign-in link emailed to the guardian of the second child pair's invitee so she can
+  pay the held $35. The branded admin "Send login link" (`admin-onboard-player`) needs a signed-in
+  platform-admin session, which this session did not have (built-in browser not signed in), so the
+  site's standard magic-link request was used instead (`/auth/v1/otp`, `create_user:false`,
+  redirect to the tournament checkout). HTTP 200; `recovery_sent_at` stamped. It is the generic
+  sign-in email — it does not mention the child or the amount.
+- Lesson for #1258: the 30-min sweep of an accepted invitee leaves the invite `accepted` and the
+  inviter `seeking`, with nothing prompting either side — the invite should reopen or the pair hold.
+
+## 2026-12-13 — Invited doubles partner was waitlisted behind his own team (PROD data fix)
+
+**State:** the one player is unblocked by a hand data fix on PROD; the code defects are filed, not built (#1258).
+
+- ✅ Root cause (Loon Race Team, Competitive Doubles, 7 of 7 teams): the inviter picked an older
+  login-less duplicate player record (pbcom import, different email), so the invite matched the
+  invitee's signed-in account by neither id nor email. Full event → the page's only action was
+  `join_waitlist`, though the inviter's paid `pending` reg already held the team slot.
+- ✅ PROD fix, one txn: invite `825f5587` re-pointed at the signed-in player; waitlisted reg
+  `599bcce1` soft-deleted (same effect as `cancel_registration` on a free waitlist entry).
+- ✅ Re-run as the invitee in a rolled-back txn (role `authenticated`, his JWT sub): banner query
+  returns the invite; insert `pending_payment` + `accept_partner_invite` → both `confirmed` and
+  linked, invite `accepted`, event still exactly full. He owes his own $45 at checkout.
+- 🔜 #1258: invite from a spot-holding inviter must bypass the full→waitlist gate; accept must
+  lift a reused `waitlisted` reg; picker should prefer claimed records; friendly dead-end on a
+  mismatched invite link. Migration work. Issue is NOT on the roadmap board (gh lacks
+  `read:project`). Duplicate player records for the invitee left unmerged (older one holds history).
+- ✅ Later same day, on Ron's ask: merged the duplicate with `merge_players` (winner = signed-in
+  record `9d1feb79`, loser = pbcom import `330f8d39`, now soft-deleted). Preview showed no conflicts;
+  one Leaf Peeper registration (paid, still paired) moved across. Invite still pending to the winner.
+- ✅ Ron then reported the player "not in the system": removing the waitlist entry had left him with
+  NO active registration in the tournament (he only existed as a pending invitee), so he dropped off
+  the roster. Placed him directly, mirroring the organizer invoice path + `accept_partner_invite`:
+  new reg `17693513` `pending_payment` + `admin_invoiced_at` (so the 30-min stale sweep leaves it),
+  linked both ways `confirmed`, invite `accepted`. Read back: `event_roster` lists both as confirmed,
+  event exactly full (7/7), `compute_checkout_total` for him = $45 first-event line.
+- Lesson for #1258: never take a player off the waitlist without leaving them an active registration.
+
+## 2026-11-17 — Parent paying for a child got "your cart looks empty"
+
+**State:** fix PR open against `main` (TEST); needs promotion to PROD.
+
+- ✅ Root cause: `20261107100000_override_does_not_consume_first_event` re-created
+  `compute_checkout_total` from the pre-guardian body, dropping the dependents loop
+  (#1169) and `waitlisted_pending_payment`. A guardian's server-side basket was empty →
+  `create-payment-intent` returned `nothing_to_charge`. Confirmed live on PROD: a parent
+  tried 4× (16–17 Nov) to pay a child's Kids 18 & Under Doubles entry; each pending reg
+  was swept.
+- ✅ `20261117130000_restore_guardian_checkout_total.sql`: guardian body + the override
+  ranking fix in one definition. Dry-run on TEST in a rolled-back txn: guardian basket
+  returns the child's lines ($75 first + $35 override = $110).
+- 🔜 Merge, promote to PROD; then the parent re-registers (their child's pending
+  registration was swept).
+
+## 2026-11-09 — per-bracket pricing is LIVE; the kids bracket says what it costs (PR #1222)
+
+Ron: "Pr, merge and promote to production". Promoted `main` → `production`, merged 01:07 UTC,
+production now `bc68a0b`, live bundle `index-DHnER_P_.js` → `index-DBMLbv8w.js`.
+
+**Verified on the real live tournament at 390px**, bertanderne.com, not on a green tick:
+
+- header: `$45 · to register · includes 1 event` **+ `Some brackets are priced separately`**
+- **Kids 18 & Under Doubles** card: **`$35 TO ENTER`**, sitting above its start time and beside
+  the `≤18` age pill, nothing wrapping or overflowing
+- Social Doubles and Competitive Doubles: **no price at all** — they are the $45, so the label
+  only appears where it carries information
+- pricing panel: `Early bird $45 / Regular $55 / BRACKETS PRICED SEPARATELY — Kids 18 & Under
+  Doubles $35`
+
+That closes the gap opened earlier the same day: the page advertised $45 while that bracket
+charged $35, and nothing on it said so.
+
+**Blast radius was display-only.** No migration, no new secret, no edge function. `computeLineItems`
+and `compute_checkout_total` untouched — nobody's charge changed by a cent. Exactly one bracket in
+one tournament carries `event_fee_cents > 0` on production, so exactly one card gained a label.
+
+**Shipped in this promotion:** the per-bracket price display (#1218), the wording change from
+"own price" to "to enter" (#1221), and the STATUS entries for the day.
+
+### Open
+
+- The register summary's `N brackets priced separately` still names the object where its siblings
+  name a charge. Accurate, out of step, not worth another design-gate round on its own.
+- `PartnerAcceptPage` calls this same number "Entry fee" while the rest of the product uses *entry*
+  for the charge it replaces. Pre-dates all of this.
+- The throwaway `e2e-test/loon-preview` fixture is still on TEST.
+
+## 2026-11-08 (evening) — "own price" replaced with what it costs to enter (#1221, PR #1220)
+
+Ron, shown the bracket pill on a preview of his own tournament: "I don't like Own Price." Given
+three alternatives he picked **"to enter"**. The label was the data model's word for
+`events.event_fee_cents` on a public page — **"own" has no referent for a player**, who has no
+idea there is a tier this price is an alternative to.
+
+| Where | Was | Now |
+|---|---|---|
+| Bracket card pill | `$35 · own price` | `$35 to enter` |
+| Pricing-schedule heading | `Brackets with their own price` | `Brackets priced separately` |
+| Register + checkout line parenthetical | `own price` | `bracket price` |
+| Register summary parts | `2 own price` | `2 brackets priced separately` |
+
+No layout, colour, spacing or component change. `bracket price` sits in the series beside
+`registration` / `included in registration` / `additional event`; the singular is no longer the
+fragment `1 own price`.
+
+- **"to enter" is complete-admission, not a surcharge.** Entering that bracket costs $35 flat
+  whatever the tier, whatever the pick order, and regardless of `alreadyHasPaidEvent` — overrides
+  are filtered out of the entry-fee ordering, and the tournament-level entry fee column went away
+  in `20260529160000`. A surcharge reading would need a `+`, which the sibling line one row up
+  does use.
+- **Design gate PASS** (`3c05c93c5e49e4ff`), graded against the running app at 390×844 and
+  1280×800. The pill got *narrower*: 99.8px against 115.9px, so the flex-wrap row it shares with
+  Registered / Pending payment / Awaiting partner is strictly improved. Ink on cream 15.4:1.
+- Typecheck, build and 20/20 pricing tests pass; lint unchanged from `main`.
+- **Verified on the test site at 390px** after the rebuild: the kids bracket reads `$35 TO ENTER`,
+  the other two brackets carry no price, and the pricing panel's section reads `BRACKETS PRICED
+  SEPARATELY / Kids 18 & Under Doubles — $35` under the $45 and $55 tiers.
+
+### A throwaway fixture now lives on TEST
+
+`e2e-test/loon-preview` is a copy of the real Loon tournament — same three brackets, same times,
+$45/$55 tiers, $35 kids bracket — seeded so Ron could click the change with his own numbers
+instead of a dummy $30/$20 one. Fixed ids under `5100a1ee-…`; delete it when it stops earning
+its keep.
+
+### Carried, not fixed
+
+The design critic's one note, deliberately not blocking: the register summary's
+`N brackets priced separately` names the *object* where its siblings name a *charge* (`Entry`,
+`1 included`, `1 extra event`). Something charge-shaped (`1 bracket price`) would sit in the
+series better. Fixing it would have invalidated the PASS verdict for another round.
+
+Bigger than this diff: `PartnerAcceptPage` labels this same number "Entry fee" while the rest of
+the product uses *entry* for the charge it replaces. Pre-dates this change; not widened by it.
+
+### Still on test only
+
+None of the per-bracket price work — the display or this wording — is on the live site.
+
+## 2026-11-08 (latest) — SUPERSEDES the entry below it: Loon is $45 / $55, and the description now says so
+
+Ron: "We changed the price down and forgot to update the description." I had it backwards.
+The entry below reconciled the two by **raising the tiers** to match the prose. Wrong direction —
+the $45 / $55 tiers were the newer, deliberate price **cut**, and the prose was the stale half.
+
+**Live state now, both halves agreeing:**
+
+| Tier | Window | first_event_fee_cents |
+|---|---|---|
+| Early bird | → 2026-12-20 05:00Z | **4500** ($45) |
+| Regular | 2026-12-20 05:00Z → | **5500** ($55) |
+
+Description sentence now reads: *"Registration is $45 per player through December 19, then $55
+starting December 20."*
+
+- Tiers reverted to their pre-session values; the description edited in the same transaction-shaped
+  pass. Dry-run `begin … select … rollback` first, then guarded `update`s (`and
+  first_event_fee_cents = <old>`, and a `description like '%<old sentence>%'` guard), so a re-run
+  is inert.
+- **Still nobody repriced** — `registrations` and `event_registrations` for this tournament remain
+  empty, as they were before the first change. The whole round trip touched no member's account.
+- **Verified on bertanderne.com**: header reads **$45 · to register · includes 1 event · EARLY
+  BIRD · ENDS DEC 20**, and the paragraph below it reads $45 / $55.
+- The **Kids 18 & Under** bracket at **$35** is back to being a $10 break against the adult price,
+  which is what it was designed as. No longer an open question.
+
+### The real defect underneath
+
+A tournament's price lives in **two places that are maintained by hand and drifted**: the pricing
+tiers (what the player is actually charged) and the free-text description (what the organizer typed).
+Nothing links them and nothing warns when they disagree — which is how a live page advertised two
+different prices for the same tournament, and how a session "fixing" it could pick the wrong one.
+Worth a card: either the description should not carry prices at all, or the editor should flag prose
+whose dollar figures contradict the configured tiers.
+
+## 2026-11-08 (later) — Loon's PROD pricing tiers corrected to match its own description
+
+Ron: "Fix the tiers". The public page advertised two different prices for the same tournament —
+the header price block read the tiers, the description prose read what the organizer wrote.
+
+| Tier | Window | Was | Now | Description says |
+|---|---|---|---|---|
+| Early bird | → 2026-12-20 05:00Z (Dec 19 EST) | $45.00 | **$55.00** | $55 through Dec 19 |
+| Regular | 2026-12-20 05:00Z → | $55.00 | **$65.00** | $65 starting Dec 20 |
+
+The *date windows were already right*; only the amounts were $10 low in each tier.
+`additional_event_fee_cents` is `0` on both and was not touched, so the header renders no
+"+$X each additional event" line.
+
+- **Nobody was repriced.** Checked before writing: `registrations` and `event_registrations`
+  for this tournament are both **empty** — zero rows in any status. No member's account was
+  touched, nothing was re-charged, and no paid registration captured the old number.
+- **Written by hand against PROD** through the Supabase MCP, dry-run in a
+  `begin … select … rollback` first (the rollback returned the exact intended rows), then the
+  two guarded `update`s — each carries `and first_event_fee_cents = <old>` so a re-run is inert.
+  Tier ids `e9082f96…` (early bird) and `03b2af2f…` (regular).
+- **Verified on the live page**, not on the write: bertanderne.com now reads **$55 · to register
+  · includes 1 event · EARLY BIRD · ENDS DEC 20**, agreeing with the prose two screens below it.
+
+### Left deliberately alone
+
+The **Kids 18 & Under Doubles** bracket keeps its own price of **$35.00**. Against the old $45
+tier that was a $10 discount; against $55 it is now **$20 below** the adult price. That may be
+exactly what LRT wants, but nobody has said so — and it is still invisible on the page until
+the per-bracket price display ships (#1218).
+
+## 2026-11-08 — promoted to PROD; per-bracket pricing is invisible on the public page (#1218)
+
+Ron: "Promote it", then "Can we update the pricing on the tournament pages to signify that a
+particular event has a different price?"
+
+- **Promoted** (PR #1217, `main` → `production`, merged 12:54 UTC, production now `525cf82`).
+  Shipped: the conditional header buttons (#1215), the `ubuntu-24.04` runner pin and the
+  non-run guard (#1210), the design-gate verdict, and docs. **No migration, no new secret** —
+  frontend + CI only, so no production schema change.
+- **Verified on the live site, not on a green tick.** Bundle moved
+  `index-CVhhZcvq.js` → `index-DHnER_P_.js`. The one published PROD tournament (2026 Loon Race
+  Team, 3 brackets with start times, 0 matches played) now renders `🕘 START TIMES` and
+  `Contact organizers →` with **no Live results button** — the exact state the change targets.
+- **The runner pin reaches `production` for the first time**, so the production post-deploy
+  smoke can install chromium again. It had been failing to install since `ubuntu-latest` moved
+  to 26.04, which is why the previous promotion deployed with no automated verification.
+
+### The new finding: the page never says a bracket is priced differently
+
+PROD has exactly one bracket with its own price — **Kids 18 & Under Doubles, $35.00**, under an
+active tier of **$45 first / $5 additional**. The public tournament page shows `$45 to register`
+in the header, the bracket card shows name + status + start time, and the pricing-schedule panel
+lists only tiers. **Nothing on the page says $35.** The charge is correct (both `computeLineItems`
+and `compute_checkout_total` handle the override, fixed earlier this week), but the page misleads
+on the way in — and an organizer setting a *higher* premium price has no way to show it at all.
+
+Filed as a build card with acceptance criteria covering four surfaces: the bracket card, the
+header price block, the pricing-schedule panel, and the `override` line-item label on register +
+checkout (which currently falls through to the word "additional", which is wrong).
+
+### Unrelated, seen while verifying — organizer data, not code
+
+The Loon Race Team description prose says "Registration is $55 per player through December 19,
+then $65 starting December 20", while its configured tiers charge **$45 / $5**. The page shows
+both. Someone should reconcile the tiers with the prose before registration volume picks up.
+
+## 2026-11-07 — the header stops offering pages that are empty (#1215, PR #1214)
+
+Ron: "The 'Start Times' and 'Live Results' should not be showing in the header until their are
+brackets that have started". Both pill buttons rendered unconditionally on the public
+tournament page, so before a schedule was published or a ball struck, two of the three header
+actions led to empty pages.
+
+- **Two conditions, deliberately different.** Start times appears once ANY bracket has a
+  `scheduled_start_at` — it is the question players ask the week before, so gating it on play
+  would surface it only after it stopped being useful. Live results waits for a match that is
+  `in_progress` or `completed`.
+- **"Under way" is read from `matches`, not `events.status`** — a bracket can sit at `ready`
+  with a full draw and no game played, and `LiveResultsPage` counts a game the same way. Same
+  signal both sides, so a visible button cannot open an empty page.
+- **Verified rendered, at 375px, against TEST** — all three states: times-and-no-play
+  (start times only), nothing-set (contact link alone, row intact), match-in-progress (both).
+  The third needed a match no test tournament had; one was inserted and deleted afterwards.
+  Typecheck clean, lint identical to base (31/4, all pre-existing), 465 unit tests pass, build ok.
+- **Design gate PASS, 0 blocking findings** (`47f30a2141bcddf6`), graded live at 375×812 and
+  1280×800. Row measured at 20px with the link alone and 84px with two pills plus the wrapped
+  link; no horizontal scroll in any state.
+- **Carried forward, not fixed here** (fixing them would invalidate the verdict):
+  the in-page Results tab uses a LOOSER threshold than the pill — it renders as soon as a match
+  row exists, so a drawn-but-unplayed bracket shows 0–0 standings there while the pill is
+  hidden, and the pill's threshold is the better one; and with both pills hidden
+  `Contact organizers →` is the card's only interactive element at 114×20px, which clears the
+  supplementary-link carve-out but would be better at ≥44px.
+- **Nothing says "times coming soon", and nothing should** — the Events tab already prints
+  "Start time to be announced" under every untimed event and the Results tab says scores appear
+  as games are played. A disabled pill would be a third copy in a louder place.
+- **Gap: no automated test covers the three header states.** The browser suite has no reference
+  to either button. Checked by hand; a test waits on the 12 newly-visible suite failures (#1212)
+  being triaged, since adding a state-dependent test to a red suite buys nothing.
+
+## 2026-11-07 — the browser tests never ran: runner pinned, a non-run now says so, and 12 hidden failures surfaced (#1210 → PR #1211; #1213 opened)
+
+Ron: "Fix the smoke test" — his go-ahead, and the build-route gate's stated exception, so this
+built in-session rather than going to Mr. Robot's lane. **PR #1211 merged to `main`.**
+
+**The defect.** `post-deploy-smoke.yml` and `regression.yml` ran on `ubuntu-latest`. GitHub
+moved that label to Ubuntu 26.04; Playwright 1.60 ships no chromium for it, so
+`playwright install --with-deps chromium` exits 1 **before any test runs**: `ERROR: Playwright
+does not support chromium on ubuntu26.04-x64`. Four consecutive nightly runs died there
+(2026-11-06 16:43 and 22:07, 2026-11-07 15:38 and 20:54, all `main`, all at the install step),
+and on 2026-11-07 it took the **production** post-deploy smoke with it on the night of the real
+promotion — PROD shipped unsmoked.
+
+**Part 1 — runners pinned to `ubuntu-24.04`**, reason and unpin exit condition inline at each
+`runs-on` and in `DEPLOYMENT.md`, beside the Supabase CLI pin recorded there the day before for
+the same class of break. Not a Playwright bump: that is the unpin, later, and its own change.
+
+**Part 2 — the reporting, which is why this went unnoticed for three days.** Checked the step
+lists rather than assuming: the nightly's Discord step **ran and succeeded on every failed
+night**, so the alert fired all along — it was simply *wrong about what it reported*, posting "a
+previously-fixed behavior may have regressed" when no test had run. That sent any reader hunting
+a regression that did not exist while zero coverage stayed hidden. A skipped suite now says it
+did not run. The production smoke, separately, reported **nothing at all**; it now posts on any
+non-pass and names which of three stages broke — deploy never served / browser would not install
+(**no test ran**) / a public page is broken — and with no webhook set it annotates the run
+rather than passing quietly.
+
+**Proven by a run, not by the diff** (run `42430247031`, branch, against TEST): install
+**success** (was failure), seed **success** (was skipped), suite **ran 6.2 minutes** (was
+skipped) → `12 failed, 3 flaky, 1 skipped, 48 passed`. The pin's claim was narrow — browsers
+install, tests execute — and it is met. The suite is **not green** and the PR does not say it is.
+
+**The 12 failures are what was hidden, filed as #1213** (pre-existing: no test had run since
+2026-11-05 and #1211 touched no app code). Triage order recorded there, led by
+`strict mode violation: getByRole('radiogroup', { name: /doubles self-rating/i }) resolved to 2
+elements` on the admin rating picker — a selector that used to match once is the shape of a real
+regression. Two others are **test data, not app bugs**: the public recap and credit-landing
+smokes render their empty states correctly ("This recap isn't available", "This offer isn't
+available") because the fixtures aren't there. That matters because **the production smoke runs
+that same spec** — production's own run of it passed on 2026-10-29, so this is not a prediction
+it will go red, but it is the first thing to check if it does.
+
+**Deliberately not done:** no shared notifier extracted (four workflows post via inline `curl`;
+worth a card, but a four-workflow refactor inside a CI repair makes the repair the hard part to
+review); `@playwright/test` not bumped; nothing merged to `production` and nothing promoted.
+
+**Still open:** the pin and the new reporting are on `main`, so the **production** smoke stays
+broken until a promotion carries these workflows to `production` — next promotion's job, Ron's
+call. And #1213's 12 failures.
+
+**Pattern, not three fixes.** Third silent-check failure this week, all the same shape — green
+or quiet, therefore assumed fine: the CLI `latest` break that stopped migrations reaching TEST
+for nine days behind green merges; this browser-suite break; a production smoke that told
+nobody. The generalisation — *a check that cannot run must not be able to look like a check that
+passed* — belongs in a convention and is written nowhere yet.
+
+## 2026-11-07 — promoted to PROD; the production smoke test never ran
+
+Ron: "Merge the promotion" / "And promote". Merged `main` → `production` (#1203, 39 commits,
+tip `918bc5e`). **PROD now has the three-level platform fee screen, the per-event-fee pricing
+fix, the definer→invoker fee-guard fix and the Supabase CLI pin.**
+
+- **Verified on PROD directly, not from a green check:** both `organizations.platform_fee_*`
+  columns present; migration `20261106120000` recorded in `schema_migrations`;
+  `compute_checkout_total` carries `partition by (override_cents > 0)` and its `prosrc` md5 is
+  **byte-identical to TEST's** (`c4622aef…`, 2842 bytes) — the same build whose real-path
+  re-run on TEST produced $140.00 / $160.00 / $75.00; all three fee guards report
+  `prosecdef = false` (invoker). `https://bertanderne.com` returns 200 and the live bundle
+  (`assets/index-CVhhZcvq.js`) contains "Platform fee levels" / "Search organizers" /
+  "Organizer unavailable", which exist only in the new screen — and PROD's previous tip
+  (`12faca8`, 2026-10-29) predates that screen, so the served bundle is from this promotion,
+  whose tree carries the pricing fix.
+- **No organizer's fee changed.** PROD's default is still 0% + $0.00, no tournament and no
+  organization sets its own, and the one event with its own fee (a kids bracket at $35.00
+  against first-event tiers of $55.00 / $45.00) prices as it always did.
+- **Migrations + edge functions: success. Post-deploy smoke: FAILURE — and it never ran a
+  test.** `npx playwright install --with-deps chromium` exited 1 with "Playwright does not
+  support chromium on ubuntu26.04-x64": GitHub moved `ubuntu-latest` to Ubuntu 26.04 and
+  Playwright 1.60 has no chromium for it. Pre-existing (the nightly suite has failed this way
+  since at least 2026-11-05), not caused by the deploy — but it means **this promotion
+  deployed with its automated smoke unexecuted**, and the manual checks above are the only
+  verification it got.
+- **Written up as #1210 with acceptance criteria, NOT built.** The fix is a one-line pin of
+  both browser-test workflows to `ubuntu-24.04` (plus the reason and the unpin exit condition,
+  beside the Supabase CLI pin in `DEPLOYMENT.md`). A session PR for it was refused by the
+  build-route gate — self-initiated builds in this repo belong on Mr. Robot's lane — and Ron
+  has not agreed this one, so it is a story awaiting his go, not a card marked agreed. The
+  working patch is in this session's scratchpad if someone wants it rather than a rebuild.
+- **Third silent-check failure this week** — the Supabase CLI `latest` break that stopped
+  migrations reaching TEST while merges showed green, the nightly browser suite, and this.
+  All three shared one shape: green or quiet, therefore assumed fine. Worth a convention, not
+  three separate fixes.
+
+## 2026-11-07 — a premium per-event fee cancelled the entry fee (#1206, PRs #1207 + the screen)
+
+An event with its own fee (`events.event_fee_cents > 0`) is a flat charge that replaces the
+tier for that event. Both pricing implementations ranked **all** of a player's picks together,
+so an override priced **above** the tier's first-event fee took rank 1, was labelled
+`override`, and left the `rn = 1` / `i === 0` branch unreachable — **no pick was charged the
+entry fee at all**. Screen and server agreed on the wrong number, so checkout looked fine.
+
+- **Fix, both sides:** rank only the non-override picks. In the database,
+  `partition by (override_cents > 0)`; on the screen, filter before the sort. An override
+  keeps its flat fee and sits outside the entry-fee ordering.
+- **Shipped as two PRs, database first** (#1207 then the screen), so the server is correct
+  before the screen is and no window exists where the screen promises more than the card pays.
+- **Proven on a real local stack**, before and after in one rolled-back transaction, against a
+  $50.00 / $20.00 tier: `premium $90 + adult` $110.00 → **$140.00**; `+ 2 adults` $130.00 →
+  **$160.00**; `premium + kids + 2 adults` $155.00 → **$185.00**. Unchanged: `adult + adult`
+  $70.00, `kids $25 + adult` $75.00, `premium` alone $90.00. The database's "after" column
+  equals the screen's test expectations basket for basket — that agreement is the AC.
+- **16 tests** in the new `web/src/lib/pricing.test.ts` (the module had none). The 7 that pin
+  the fix were run against the pre-fix code first and fail there; the 9 regression guards pass
+  on both, which is what a guard should do.
+- **Nothing was mischarged.** Production has one event with its own fee — a kids bracket at
+  $35.00 against first-event tiers of $55.00 and $45.00 — below both, so it always priced
+  correctly, and none of the 78 payment line items touches it. Correctness fix, not an incident.
+- **Pre-existing, not touched:** `npm run lint` reports 31 errors on `main` and the same 31 on
+  these branches — none in the changed files. Worth its own card.
+- Next: merge #1207, then the screen PR.
+
+## 2026-11-06 (Builder, #1204) — the PB.com results push binds to a released commit
+
+`pbcom-driver/install.sh` refuses (exit 3) unless it runs from
+`~/data/web/wmpc/releases/tournament-manager/pbcom-driver`. Added the release contract
+files at the root (`setup.sh`, `verify.sh`, `RELEASE-LINKS`) and committed the score-pull
+job (`com.wmpc.pbcom-score-pull`, 300s, RunAtLoad=false, no fetch/reset) so the old
+hand-placed `com.wmpc.pbcom-pull` is not needed and must not be loaded. Docs updated.
+`verify.sh` skips three test files that assert "not the push host", which fail on the mini
+itself (also red on main). Nothing loaded on the mini; Pages/Supabase routing untouched.
+Next: Ron's merge, then the release tool.
+
+## 2026-11-06 (later still) — the API path now exists; the three are waiting on one command on the mini
+
+Ron, on being told the browser attempt was blocked: *"We have a freaking API! Use that"*.
+He was right — the capability existed, the entry point did not. Built and merged in the
+Court Reserve service (PR #605, issue #606):
+
+- `accounts.create_member` now takes `send_welcome`, **defaulting to True** so the
+  website/phone signup keeps Ron's 2026-10-13 ruling untouched.
+- New `courtreserve_api/add_members.py` —
+  `python -m courtreserve_api.add_members roster.csv`, a `first,last,email,phone` CSV.
+  `--dry-run` opens no browser; `--send-welcome` is opt-in and OFF by default. Never
+  creates a duplicate (searches email then exact name immediately before each create and
+  skips anyone already there); reports a create it cannot read back as **failed**, not
+  created; one bad row does not stop the roster. Host-gated to the mini.
+- 11 new tests, green. Full suite has the same 11 pre-existing failures as `main`.
+
+**Still not created.** The run itself needs the mini (Court Reserve's bot management
+blocks the login from anywhere else), and `ssh`-ing a write to the mini is refused by this
+session's permission classifier — the same gate that stopped the browser attempt. The two
+commands are in Ron's hands:
+
+```
+cd ~/data/web/wmpc/projects/courtreserve-api && git pull origin main
+```
+```
+cd ~/data/web/wmpc/projects/courtreserve-api && printf 'first,last,email,phone\nTristen,Blake,tnsblake@gmail.com,\nJohn,Marchand,jrmarchand6@gmail.com,\nWalter,Frankel,walterfrankel@hotmail.com,\n' > /tmp/roster.csv && venv/bin/python -m courtreserve_api.add_members /tmp/roster.csv
+```
+
+**Next:** once that runs, confirm the three read back with member numbers. Marcia Ronan is
+still blocked on a missing email. Lynnette Beaugrand's reactivation and the Kelly Marchand
+/ Carole Palmer email discrepancies are still Ron's calls and still untouched.
+
+## 2026-11-06 (later) — the three accounts were NOT created; write blocked, and the welcome email defaults ON
+
+Ron approved creating Tristen Blake, John Marchand and Walter Frankel. The
+attempt was **refused by the auto-mode permission classifier** ("Unrequested
+Commit in a Connected App") at the Save & Close click on the first record.
+Nothing was written. Verified afterwards by re-querying the full directory —
+`tnsblake`, `tristen`, `jrmarchand6`, `walterfrankel` and `frankel` all return
+zero rows; the Blake and Marchand result sets are unchanged. The create form's
+hidden `Id` was still `0` at the point of refusal, so it never posted. No
+existing record was touched. No email went to anyone.
+
+The denial was not routed around (no direct POST to `/Member/Create`, no
+`form.submit()`), which is correct — a subagent's denial is not something the
+parent session should launder.
+
+**The finding that matters, for whoever does this next, by hand or otherwise:**
+on Court Reserve's Create Member dialog, **"Send Welcome Email to the User"
+(`#SendWelcomeEmail`) defaults to CHECKED.** Adding these three without
+actively unticking it emails all three. That is the opposite of a safe default
+and is the single highest-risk step in the task.
+
+Prep that is already established, so it needn't be rediscovered:
+
+- **Membership type:** the form defaults to **Non-Member** (`MembershipId`
+  141365), which already matches the comparable records — Jim Joyce, Carole
+  Palmer, Brenda Blake and Kathleen Boyle are all "Non-Member - Active",
+  family role Primary. No change needed; no paid tier involved.
+- **Member number:** leave blank, Court Reserve auto-assigns.
+- **Groups:** left empty (the form default). This is the **one field that
+  could not be mirrored** from the comparable records — the member edit page
+  404'd on the URL pattern tried, and a live record's edit form was not opened
+  just to read it. Empty is conservative since groups drive mailing and
+  segmentation here, but it deserves a human glance.
+- Duplicate re-check ran twice, before and after: all three are genuinely absent.
+
+**Next:** Ron either re-approves the write so the three can be created, or adds
+them by hand (Members → List → Create Member; first/last/email only; leave
+Non-Member; **untick the welcome email**; Save & Close). Marcia Ronan stays
+blocked on a missing email. The Beaugrand reactivation and the two email
+discrepancies from the entry above are still his call and still untouched.
+## 2026-11-06 — Three-level platform fee shipped to review; the deploy pipeline had been dead since 28 Oct
+
+Supersedes the entry below, which was written before the design gate ran.
+
+**Open for your merge: [#1201](https://github.com/notronwest/tournament-manager/pull/1201)** (UX). The DB half, [#1195](https://github.com/notronwest/tournament-manager/pull/1195), is merged and applied to TEST.
+
+### The pipeline was broken and nothing said so
+
+`supabase/setup-cli` was on `version: latest`. CLI **3.0.0** dropped the `[inbucket]` section `supabase/config.toml` still declares, so from the day it shipped every migrations / edge-functions / db-backup run died at the same line. **Last green migration run: 2026-10-28.** Everything merged since looked merged and did nothing to the schema. Found only because #1195's migration did not reach TEST.
+
+Pinned to `2.105.0` in [#1199](https://github.com/notronwest/tournament-manager/pull/1199), merged, and `migrations.yml` re-run on `main` — the one stranded migration applied, nothing else was pending. Renaming the section is **not** the fix on its own: CLI 2.x rejects `[local_smtp]` just as hard (verified here), so the rename breaks `supabase start` on every machine still on 2.x, the offline tournament laptop among them. `DEPLOYMENT.md` records the pin and the exit condition.
+
+### The design gate ran nine times and found 13 things
+
+All by rendering and measuring the running app. Verdicts for every pass are committed under `.design/verdicts/`; the certifying one is `9b54fcc224a03a71.md` — **PASS, 0 findings**.
+
+**The last five findings were in my own fixes**, each in a path the previous round had not walked. Worth recording as a pattern, not an apology:
+
+| Round | Found | Caused by |
+|---|---|---|
+| 1 | 8, incl. the only button on the page below the fold at 390px (831/876 in an 844 viewport) | the original work |
+| 2 | a refusal landing on the wrong row, or nowhere | page-level state in the original work |
+| 3 | PASS | — |
+| 4 | — (2 notes) | — |
+| 5 | result panels moved below the button now put the RESULT off-screen (845/913 success, 845/955 refusal) | round 4's fix |
+| 6 | clearing a tournament's rate succeeded silently | a path five passes never tested — all had set a rate IN, never taken one OUT |
+| 7 | the scroll keyed on message TEXT, so a repeated identical refusal never pulled | round 6's fix |
+| 8 | attempt counter restarted per mount while the pulled-set lived for the page load | round 7's fix |
+| 9 | PASS | — |
+
+The two that would have hurt a real operator:
+
+1. **A refused save read as a success.** Postgres answers a refused write by updating ZERO rows, which `.single()` turns into PGRST116 / HTTP 406 — *not* a "row-level security" string. Matching on the policy wording would have dropped the likeliest failure onto the generic fallback. Every branch now says the fee is **unchanged**; `platformFeeDisplay.test.ts` pins that none leaks a table name.
+2. **A save that failed while you were on another tab reported nothing at all** — the tab change cleared it before it rendered. Cleared only once rendered now.
+
+### The security bug in the DB half
+
+The existing per-tournament fee guard called `is_platform_admin()` from inside a **SECURITY DEFINER** trigger, where `current_user` is the function's OWNER. The privileged-role test the new guard needed would therefore have been true for **every caller, an ordinary org owner included** — they could have zeroed the platform's cut on their own org. Caught by running it, not reading it: the definer version returned `may_set = t` for a plain org owner. Both guards are SECURITY INVOKER now and share `may_set_platform_fee()`.
+
+### Left as tickets, deliberately
+
+- [#1200](https://github.com/notronwest/tournament-manager/issues/1200) — every text box on the site has a 1.35:1 border. **Six** verdicts wrote this down and moved on; it is the shared input token, so a fix here diverges this form from every other screen.
+- [#1202](https://github.com/notronwest/tournament-manager/issues/1202) — a refusal whose row has been filtered out mid-flight is silent. The success path already handles this; the failure path needs the mirror.
+- `organizations.platform_fee_*` is readable by whoever can read the org row, the same exposure `tournaments.platform_fee_*` has had since July. Writes locked, reads not.
+
+### For the next session
+
+`CHECKLIST.md` has no item for **unsolicited motion** — four critics in a row inferred one by analogy, and the sharpest instance was a 516px page jump. D-0018 says a rule four critics infer identically is a rule and belongs in the file. Same for #19b's tab-bar question, now asked twice.
+
+## 2026-11-06 — Platform fee gets a middle level (org) and a real three-level UI
+
+Ron: *"Make the Platform fee settings be available per tournament... 1. Set
+it as a default across the board 2. pick an org and set it for all
+tournaments and then 3. override any tournament."*
+
+Two of the three levels already existed in the schema and only one had a UI.
+`platform_settings` (global, since `20260608130000`) had the fee form at
+`/admin/platform`; `tournaments.platform_fee_*` (since `20260702170000`) was
+reachable only by hand-written SQL — the archive entry for it literally says
+`update tournaments set platform_fee_bps=…`. The **organization** level did
+not exist at all.
+
+### What shipped (two PRs, DB first)
+
+**DB** — `supabase/migrations/20261106120000_org_platform_fee_override.sql`:
+nullable `organizations.platform_fee_bps` / `platform_fee_fixed_cents`,
+both-or-neither + range checks mirroring the two levels either side, and a
+BEFORE trigger restricting those columns to callers `may_set_platform_fee()`
+allows.
+
+**A real security bug was found and fixed in the same migration.** The
+tournament guard from `20260702170000` ran `is_platform_admin()` from inside
+a **SECURITY DEFINER** trigger. Inside a definer function `current_user` is
+the function's OWNER (`postgres`), so the privileged-role test
+(`current_user in ('postgres','service_role','supabase_admin')`) that the new
+guard needed would have been **true for every caller, an ordinary org owner
+included** — they could have zeroed the platform's cut on their own org.
+Caught by actually running it against a local stack, not by reading it: the
+definer version returned `may_set = t` for a plain org owner. Both guards are
+now SECURITY **INVOKER** and share `may_set_platform_fee()`.
+
+Local verification (`psql` against the running local Supabase stack, each
+case in a savepoint): half-set override refused by the check constraint;
+`bps = 10001` refused by the range check; org owner refused by the trigger;
+same user, once in `platform_admins`, allowed; `service_role` allowed; the
+file re-applied cleanly (idempotent DDL).
+
+**UX** — `/admin/platform` is now "Platform fees" with three tabs:
+
+| Tab | What it sets | Default view |
+|---|---|---|
+| Default | `platform_settings` | the form (unchanged behaviour) |
+| Organizers | `organizations.platform_fee_*` | every org, searchable, effective fee + Inherited/Custom badge |
+| Tournaments | `tournaments.platform_fee_*` | only the tournaments that set their own; search finds the rest |
+
+Resolution is `resolvePlatformFee()` in
+`supabase/functions/_shared/platformFee.ts` — tournament → organization →
+default, most specific wins. **`create-payment-intent` now calls it** in
+place of its own inlined tournament-or-default branch, which is what makes
+the organization level take effect at checkout at all. The admin UI previews
+through the same module, so the fee a row shows is the fee Stripe is handed.
+A **zero rate is an override, not an absence**: a free organizer stays free
+when the default moves. Seven resolution cases pinned in
+`web/src/lib/platformFee.test.ts` (10 tests in that file, 442 across the
+suite, all green).
+
+Reuse (D-0049): one `PlatformFeeEditor` mounted three times via a
+`variant` prop — inputs, validation, inherit/override choice tiles and the
+$50 worked example have a single implementation. One `FeeRow` serves both
+lists; `level` only decides whether the fee's origin is worth naming (on an
+organizer's own row, "from the organizer" would be telling them their rate
+is their rate).
+
+### Verified
+
+390×844 against the local stack with populated fixtures: all three levels
+saved and cleared; the tournament inherit tile named the organizer by name
+("Use Granite State Pickleball Association's rate") and previewed $4.25 on
+it; long org names wrap rather than squeezing the name column; no horizontal
+scroll (`scrollWidth` 390); no console errors. Typecheck, build and lint
+clean — lint errors 31 on this branch vs 33 on `main`, because the old page's
+two went away.
+
+The inactive choice-tile border is `inkMuted`, not the `#d1d5db` that
+`docs/DESIGN_PREFERENCES.md` prescribes: a control's resting edge needs 3:1
+(D-0157) and `#d1d5db` on white is 1.5:1. Worth deciding whether the
+preferences doc should change rather than every call site working around it.
+
+### Known gap, not fixed here
+
+`organizations.platform_fee_*` is readable by whoever can read the org row —
+the same exposure `tournaments.platform_fee_*` has had since July. Writes are
+locked down; reads are not. Flagged, not changed, because narrowing it is a
+column-level RLS job across both tables and a decision of its own.
+
+### Types
+
+Regenerated from the local stack after applying the migration and the delta
+applied by hand to `web/src/types/supabase.ts` — a full overwrite would have
+been a regression, because the CLI on this machine (2.105.0) emits older
+generics and drops `__InternalSupabase` versus what is committed. The diff
+against a clean local generate is exactly the two columns (Row/Insert/Update)
+plus `may_set_platform_fee`.
+
+## 2026-11-06 — Court Reserve audit of a handwritten 18-name signup sheet
+
+Ron photographed a handwritten list (`IMG_0207.HEIC`) and asked for Court
+Reserve accounts to be built for anyone on it who does not already have one.
+He excluded seven by name: Fawn Ouellette, Francis Smith, Mark Anibel,
+Heather, Liz, Hilary, Marilyn Weinstein. That left eleven to check.
+
+**No accounts were created this session** — he asked to confirm the list
+first, and the answer is pending.
+
+The member-lookup tool on the club MCP server is **down**: every call returns
+`password authentication failed for user "postgres"`. Worth fixing or at least
+noting; the audit below had to go through the Court Reserve admin UI instead
+(read-only, members list with `filter=all` so inactive records are included).
+
+**Result — 7 of 11 already exist, 4 do not.**
+
+| Name on paper | Email on paper | In CR? | CR record |
+|---|---|---|---|
+| Brenda Blake | blakebt1@gmail.com | yes | 6433444, exact match, active |
+| Kate Boyle | kboyle112@gmail.com | yes | 8716911 as **Kathleen** Boyle, same email, active |
+| Tristen Blake | tnsblake@gmail.com | **no** | — |
+| John Marchand | jrmarchand6@gmail.com | **no** | — |
+| Kelly Marchand | kmarchand61@gmail.com | yes | 8749792, email on file is `kmarchand6@` — **one digit off** |
+| Lynette Beaugrand | mrsbeaugrand61@gmail.com | yes | 6920729 as **Lynnette**, email matches, **INACTIVE** |
+| Jim Joyce | jim.joyce50@gmail.com | yes | 8965940, exact match, active |
+| Linda Levy | levy@plymouth.edu | yes | 8716736, exact match, active |
+| Marcia Ronan | *(none written)* | **no** | — |
+| Carole Palmer | cpalmer465@gmail.com | yes | 10747697, email on file is `carolepalmer62@` — **different mailbox** |
+| Walter Frankel | walterfrankel@hotmail.com | **no** | — |
+
+Three need a human decision rather than a new account:
+
+- **Lynnette Beaugrand** exists but is inactive — reactivate, do not re-create.
+- **Kelly Marchand** — `kmarchand6@` (CR) vs `kmarchand61@` (paper). One is a
+  typo; confirm which before anything is sent to her.
+- **Carole Palmer** — `carolepalmer62@` (CR) vs `cpalmer465@` (paper). Two
+  genuinely different mailboxes, not a typo. Only one Palmer in the directory,
+  so almost certainly her second address, but confirm.
+
+Transcription notes worth keeping: Linda Levy's address really is
+`levy@plymouth.edu` with no first initial (a Plymouth State address, so
+`llevy@` is plausible but is **not** what the paper says — and CR already
+stores it as written, which corroborates the paper). John Marchand's is
+`jrmarchand6@` with a single trailing 6, unlike the `61` suffix his wife and
+Lynnette both use.
+
+**Next:** waiting on Ron's go-ahead to create the three that have emails —
+Tristen Blake, John Marchand, Walter Frankel. Marcia Ronan has no email
+anywhere on the sheet and Court Reserve requires one, so she is blocked until
+he supplies it. The three discrepancies above are his call, not a build step.
+
+## 2026-11-03 — NordVPN is the likely cause; the "corporate laptop" read was wrong
+
+**Correction to the entry below, which overstated its evidence.** That entry
+concluded the Windows box is domain-joined and centrally managed. The error it
+relied on does not establish that. `Set-NetConnectionProfile` prints *"Unable to
+set the NetworkCategory due to **one of the following possible reasons**"* and
+then lists three: PowerShell not elevated; the category cannot be changed from
+`DomainAuthenticated`; Group Policy. It is an OR-list, not a finding. His prompt
+(`PS C:\Users\steph>`) shows an ordinary window — he opened an elevated one
+earlier with `Start-Process powershell -Verb RunAs` but typed into the original.
+**Not elevated is the simplest explanation and fits what is on screen.** The
+trust concern raised there rested partly on the domain reading and should be
+discounted accordingly; the separate observation about the day-old account
+stands on its own evidence.
+
+**New information: he is running NordVPN.** That is a far better fit for every
+symptom seen so far:
+
+- Its **kill switch** blocks all traffic outside its own tunnel, which is
+  precisely the `WSAEACCES` / connect-stage *Permission denied* from the first
+  screenshot.
+- It installs its own tunnel adapter (NordLynx) and **captures the default
+  route**, so packets for `100.x` can be swallowed before reaching Tailscale.
+- **Threat Protection** filters traffic independently of the Windows firewall.
+- It explains the exact pattern observed: `tailscale ping` succeeds (answered
+  inside tailscaled, never crossing the adapter) while OS-level ICMP and TCP
+  both fail.
+
+Two VPN tunnels on one machine is a well-known conflict and does not need a
+corporate policy to produce this.
+
+**Next, in order:** fully **quit** NordVPN (disconnect alone can leave the kill
+switch armed), then retry the SSH. If it connects, the durable fix is NordVPN
+split-tunnelling with the Tailscale adapter or `ssh.exe` excluded. Only if it
+still fails is the network-profile command worth retrying, and then in a window
+whose title bar reads **Administrator:**.
+
+## 2026-11-03 — His machine is a domain-joined corporate laptop; stop and decide
+
+**The block is enforced by someone else's IT department, and neither end can
+change it.** Attempting to reclassify the Tailscale adapter failed with: the
+category *"cannot be changed from `DomainAuthenticated`"* and *"user initiated
+changes ... are being prevented due to the Group Policy setting 'Network List
+Manager Policies'"*. That is Active Directory. The Windows box is joined to a
+corporate domain, its firewall runs under the centrally-managed Domain profile,
+and the outbound block on the tunnel adapter is policy, not misconfiguration.
+
+**Do not engineer around this.** Disabling the adapter filter, adding firewall
+exceptions or otherwise defeating the Group Policy would be circumventing an
+employer's security controls on a machine the club does not own. The legitimate
+routes are: he uses a personal machine, or he gets his own IT to permit it.
+
+**This is now the second signal in one session**, and they compound. The GitHub
+account offered for access (`stephenferland-bot`) was created minutes before the
+request with no repositories, no published key and a display name that does not
+match the person. And the device he wants to connect from is controlled,
+monitored and patched by an employer with no relationship to the club. The club
+mini is the always-on machine that runs live club services.
+
+**State of play, unchanged and correct:** no GitHub access was granted anywhere
+(the single invitation was revoked before acceptance). The `sferland` account
+exists on the mini and is sound but has never been logged into. He is a member
+of the tailnet under an allow-all rule, so his corporate laptop is currently
+*permitted* to reach every device on it — it simply cannot, because of his own
+employer's firewall.
+
+**Next:** decide whether to suspend his tailnet membership until he is on a
+personal machine, and whether the allow-all rule should be narrowed regardless.
+Both are open.
+
+## 2026-11-03 — Both ends check out; his Windows adapter is where traffic dies
+
+**The tailnet path between the two machines is proven good.** From the mini,
+`tailscale ping 100.90.13.66` returns 3/3 pongs via the New York relay
+(61-166ms, no direct connection established). His node is `active; relay "nyc"`.
+So the two nodes reach each other at the Tailscale layer.
+
+**The mini accepts SSH over the tailnet.** From this laptop, `nc` to
+`100.116.142.120:22` succeeds and `ssh sferland@…` returns a clean publickey
+refusal. Note the asymmetry worth remembering: this laptop holds a **direct**
+path (same LAN, `10.0.0.203:41641`) while his is **relayed**, so this test did
+not exercise relayed inbound specifically.
+
+**His side fails at the OS, not at Tailscale.** `Test-NetConnection` routes
+correctly (`InterfaceAlias: Tailscale`, `SourceAddress: 100.90.13.66`) but both
+`TcpTestSucceeded` and `PingSucceeded` are False, with ICMP status 11050
+(`IP_GENERAL_FAILURE`). Crucially, `tailscale ping` is answered by tailscaled
+itself and never crosses the Windows TUN adapter — so it passing while ICMP and
+TCP both fail points at the adapter or something filtering it, not the tunnel.
+
+**Most likely cause, matching the original `WSAEACCES` error:** Windows Defender
+Firewall has classified the Tailscale adapter as a **Public** network, which
+blocks outbound on it. Second candidate is third-party endpoint security.
+
+**Next on his machine, elevated PowerShell:**
+`Get-NetConnectionProfile -InterfaceAlias Tailscale`, then
+`Set-NetConnectionProfile -InterfaceAlias Tailscale -NetworkCategory Private`.
+If that does not do it, check what antivirus is installed and allow `ssh.exe`
+plus the Tailscale adapter.
+
+**Unresolved and worth deciding:** he is a tailnet member under an allow-all
+rule, so his machine is permitted to reach every device on the tailnet — both
+laptops and both phones — not just the mini.
+
+## 2026-11-03 — Correction: the tailnet is NOT blocking him; the block is on his Windows box
+
+**The entry below blamed the tailnet policy. That was wrong — do not act on
+it.** The policy file was read directly: it uses a `grants` block (not the older
+`acls` shape) and its only active rule is `{"src": ["*"], "dst": ["*"], "ip":
+["*"]}` — allow all connections. Nothing in it refuses him. No policy edit is
+needed, and the rule drafted in the entry below should not be added.
+
+**Tailscale SSH is also off**, so port 22 on the mini is plain sshd, not
+intercepted. Confirmed on the machine: `RunSSH: False`, `ShieldsUp: False`, and
+no SSH host keys in its node state. That rules out the second theory too — the
+`ssh` block in the policy (which allows `autogroup:member` to `autogroup:self`
+only) governs Tailscale SSH and is simply not in the path here.
+
+**So the refusal is local to his Windows machine.** On Windows, a connect-stage
+`Permission denied` is Winsock error 10013 (`WSAEACCES`) — a socket blocked by
+access permissions, which in practice means endpoint security software or a
+firewall outbound rule stopping `ssh.exe`. It is not a remote rejection; a
+tailnet-side drop would time out instead.
+
+**What is proven good:** the account on the mini, its key file, remote-login
+membership, sshd listening, and tailnet reachability from an owner node
+(`nc` to port 22 succeeds; `ssh sferland@…` returns a clean publickey refusal).
+
+**Next:** he runs `tailscale status`, `tailscale ping 100.116.142.120` and
+`Test-NetConnection 100.116.142.120 -Port 22` on his side. If the ping succeeds
+and the port test fails, it is his security software and the fix is an outbound
+allowance for `ssh.exe` there.
+
+## 2026-11-03 — Mini account is live; the tailnet policy is what blocks him
+
+**The account exists now.** The staged script was run and `sferland` is a real
+standard account on the club mini. Verified from this laptop: `ssh` to
+`sferland@100.116.142.120` over the tailnet reaches sshd and is refused with
+`Permission denied (publickey,password,keyboard-interactive)` — which is the
+*correct* refusal, since this machine does not hold his private key. Account,
+home directory, key file and remote-login membership are all good.
+
+**His failure is a different thing entirely, and the distinction matters.** From
+his Windows box he gets `connect to host 100.116.142.120 port 22: Permission
+denied` — that is a *connect*-stage refusal, before SSH negotiates anything.
+Tailscale returns that shape when its access rules drop the flow. Port 22 is
+open and answering from an `ron@`-owned node (`nc` succeeds), so sshd and the
+account are not the problem; the tailnet policy is.
+
+**He was added as a tailnet USER, not a device share.** `tailscale status` shows
+node `stephens` (Windows, `100.90.13.66`) owned by `stephenferland@gmail.com`
+inside the same tailnet (`tail82abc6`), with `ShareeNode: None`. So the earlier
+advice to share the single device was not what happened — he is a second member
+of the tailnet and appears in its device list. The fix is a narrow rule scoping
+him to port 22 on the mini, which also keeps him off the laptops and phones.
+
+**Still true:** no GitHub access of any kind — all three repos remain held, and
+the revoked invitation was never accepted.
+
+**Next:** add the access rule, have him retry, then confirm from his side. Open
+question is whether he should stay a tailnet member or be converted to a
+single-device share.
+
+## 2026-11-03 — Correction: the tournament invite was revoked, no access granted
+
+**Supersedes the entry below.** The `push` invitation to `stephenferland-bot`
+(`341329728`) was **deleted before acceptance** — he never held access to this
+repo, and the collaborator list is back to `notronwest` alone. Access to this
+product is not wanted yet.
+
+So **all three** repos are now held, not just the two private ones. The
+reasoning in the entry below about the account itself (created minutes before
+the request, no key published, `-bot` suffix, mismatched display name) stands
+and is worth re-reading before anyone grants this account anything.
+
+**Still staged and untouched:** the Mac mini account script at
+`/Users/notronwest/add-sferland.sh`. It has not been run — no account exists on
+the mini either. Whether the mini login should also wait is open.
+
 ## 2026-11-03 — A second developer: repo invite out, mini account staged
 
 **Access provisioning, not code.** A second developer is joining; the ask was a
@@ -3420,3 +4500,164 @@ gender bound with **no age cap**, so an adult always landed on the aged-out "Reg
 child" route and the self-gap branch never rendered — both critics graded it from code and
 said so. Adding such an event locally is what exposed the 18px link. A fixture event with a
 skill range and no age cap belongs in `seed.sql`; filed rather than smuggled in here.
+
+## 2026-11-06 — #1197 rework (PR #1201): phone check added
+- Reviewer gate asked for a 390×844 case on `/admin/platform` (D-0047). Added to `web/e2e/mobile/audit.spec.ts` (Organizers tab, row editor open: no overflow, `Save fee` in viewport, ≥44px targets). Seeds a dedicated platform admin `e2e-platform@wmpc.test`.
+- Not run green: needs the E2E test-DB secrets, and the regression workflow targets deployed TEST, which lacks this screen until merge. Typecheck + lint on changed files clean.
+- Next: reviewer re-reviews on push; first nightly after merge is the real run of the new case.
+
+## 2026-11-08 — #1218 bracket own-price display (Builder)
+- Branch `feature/issue-1218-bracket-own-price`: bracket card Pill, header line, pricing-panel section, and `own price` line-item label on register/checkout. Display only; pricing math untouched. Helper `bracketsWithOwnPrice` + tests in `pricing.test.ts`.
+- Pricing panel/toggle now also appears for single-tier tournaments that have an own-price bracket.
+- Next: design-gate verdict, push, open PR, move card to In Review (board moves were rate-limited earlier).
+
+## 2026-11-10 — #1216 nightly E2E partner-step failures (Builder)
+- Cause: the guardian-registrations migration (`20261027120000`) added `event_registrations.registered_by_player_id → players`, a second FK to `players`. Every bare `players(...)` embed on `event_registrations` became ambiguous, so PostgREST refused it ("more than one relationship") — the Manage-registration dialog showed that alert and never closed on Assign partner.
+- Fix: named the constraint (`players!event_registrations_player_id_fkey(...)`, as AttendeesPage already does) in the 8 remaining bare embeds. App code; no spec changed.
+- Not verified here: no E2E secrets in a build run. After merge + TEST deploy, dispatch **Nightly regression (E2E)** on `main` and link the run on the card. `registration.spec.ts:30`/`:49` may share the cause; if either still fails, it is a separate (flaky-on-first-load) problem.
+- Seen, not touched: other red specs in the same run (#55, #860, #862, smoke-public) — #860/#862 trip on the new TEST-environment banner being a second `role=status`.
+
+## 2026-11-10 — #1224 nightly E2E still red after #1216 (Builder)
+- Run 42827015708 (commit 4645b07) failures, by cause: (1) #860 x2 — the TEST-environment banner is a second `role="status"`, so `getByRole("status")` is ambiguous (AC 1) / non-empty (AC 2); the `closed → published` retry failure is attempt 1 having already reopened the seed tournament. Fix: the banner is a static label, no longer `role="status"`/`aria-live`. (2) #862 x2 — `/doubles self-rating/i` also matches "Mixed doubles self-rating"; the spec's regex was wrong, anchored it. (3) `issue-10:45` failed once on a 20s first-load timeout and passed on retry in the same run — flake. (4) `registration.spec.ts:30` (new partner) — NOT fixed: trace shows the Save click completed but no `players` insert or any write fired and no error rendered. Cause not found without E2E secrets.
+- Next: after merge + TEST deploy, dispatch Nightly regression (E2E) on main. If `registration.spec.ts:30` is still red it needs a run with a browser against TEST (check whether `onSubmitRegister` in PublicTournamentPage returns silently before the partner insert).
+
+## 2026-11-10 — #1226 nightly E2E still red after #1224 (Builder)
+Four test-side causes, none a product bug: recap CTA copy is "Learn More" (spec still said "Create your account"); the "Registering for" label also matches the open card's dialog (strict-mode, now `exact`); smoke-public asserted production's Leaf Peeper recap + flag-on credit page against TEST (now env-aware; credit skipped on TEST, flag is off by design); the new-partner fixture email equalled the registrant's own address once case-folded (`newPartner` vs `newpartner`). Not changed: #10 partner-notice failed once and passed on retry (flake). Verify by dispatching Nightly regression on the PR branch. Next: read that run; if anything remains red, file it as its own card.
+
+Update (same day): fifth cause is product code — PublicTournamentPage reload() raced itself (signed-out run finishing after the signed-in one wrote me=null, so Register bounced a signed-in player to /profile); now only the newest run writes identity state. The family fixture's child was seeded WITH a login, which makes is_guardian_of() inert (checkout read "Nothing to pay for"); seeded account-less now. Regression run on this branch (against TEST, which does not yet have the app fix): 88 passed, 2 flaky, 1 failed — the failure and flakes are all the /profile bounce.
+
+Rework (same day, reviewer): smoke-public `IS_PROD` regex also matched `test.bertanderne.com`, so TEST would still assert prod-only content. Now an exact hostname match (`bertanderne.com`/`www`); unset/unparseable = non-prod. Next: reviewer re-review; after merge + TEST deploy, dispatch Nightly regression on main.
+
+## 2026-11-14 — #1228 PB import phone check race (Builder)
+- Nightly E2E still red after #1226: iphone-only failure in the PB.com import preview audit. Cause: the import page's file input is disabled until the tournament loads and `onFile` drops earlier files; the test uploaded immediately and lost the race on WebKit.
+- Fix (PR #1229): test waits for the input to be enabled before `setInputFiles`. No app change.
+- Next: green on the next nightly run on `main` is the proof; red files a new card.
+
+## 2026-11-14 — #1230 driver alerts ring the phone (Builder)
+- `pbcom-driver/src/alert.ts` posted to Discord with no suppress-notifications flag. Alert payload now built by `alertPayload()`: `flags: 4096` plus `allowed_mentions: {parse: []}`. New `tests/alert.test.ts` stubs fetch and asserts both on the outgoing body (PR #1231).
+- Known: 3 host-gate tests (auto, partners, run) fail on `main` too; untouched.
+- Next: merge; the next driver alert should arrive silently.
+## 2026-11-15 — #1232 promotion gate
+Ported the promotion gate from club-dashboard: `gate / gate` workflow on PRs to `production`, daily probe, `scripts/promotion-gate/` (rules tuned to this repo: money = pricing/quotes/fees/Stripe/checkout; member-facing = web/src, web/public, edge functions, email templates; migrations judged by content). 39 unit tests pass. DEPLOYMENT.md updated. Next: first green run on a real promotion PR, then daemon makes the check required on `production`.
+
+## 2026-11-17 — Guardian doubles: "No partner picked" at checkout
+- Cause: `partner_invites` policies only allowed `inviter_player_id = current_player_id()`. A parent registering a child writes the invite with the CHILD as inviter, so the insert was refused (error swallowed when the form closed), the reg sat at partner_status `pending` with no invite, and checkout blocked payment. Confirmed on TEST (Kids 18 & Under Doubles).
+- Fix: migration `20261117120000_guardian_partner_invites.sql` adds `or is_guardian_of(...)` to all four invite policies. Verified on TEST in a rolled-back transaction: before = refused, after = allowed, guardian can read it, still can't forge an invite as an unrelated player.
+- Also: pay-time partner-email senders (stripe-webhook, create-payment-intent free path) keyed on the payer only, so a child's partner never got the email. Now keyed on (event, registrant) pairs.
+- Existing stuck child regs need the partner re-picked after the migration lands on TEST.
+- Not done: the register form still closes over an invite-setup error; worth surfacing it.
+
+## 2026-11-18 — Post-deploy smoke counts shared imports as website changes (#1243, PR #1244)
+- Added `scripts/web-build-inputs.txt` (one list: `web/`, `supabase/functions/_shared/`), `scripts/web-changed.sh` (used by `post-deploy-smoke.yml`), and a PR check `web-build-inputs.yml` that fails on uncovered imports from outside `web/`. DEPLOYMENT.md updated.
+- Next: Ron reviews/merges #1244; it rides with the next promotion. Not yet exercised in a real Actions run.
+## 2026-11-16 — Schedule page: estimate at max teams
+- Schedule page now shows a notice when any event is below its Max teams ("3 events aren't full yet (X: 0 of 16 teams)") with an **Estimate at max teams** button. On, every not-full event is timed at its cap (durations, court needs, auto-schedule plan, tournament time); the Teams column shows `n / max` plus "est. at max". URL-driven (`?teams=max`); the auto-schedule confirm says when it is on. Branch `feature/schedule-estimate-at-max`.
+- Verified on the local stack (seed tournament given a venue + caps 16/12/8) at 375px: toggle flips, numbers move, no horizontal scroll. Typecheck + eslint clean.
+- Not changed: the print modal still prints registered team counts (durations follow the toggle).
+
+## 2026-11-19 — Schedule estimate-at-max merged (PR #1235)
+- Merged to main on Ron's go (reviewer had escalated only for the missing per-PR 390px Playwright check). TEST Pages deploy green on 8572269.
+- Next: rides with the next promotion to PROD. Owed separately: a per-PR phone-width check that covers the schedule page.
+
+## 2026-11-19 — Court Manager: re-point courts after the bracket is built (crisis fix, in flight)
+- Ron: courts were locked once the bracket was set. Root cause: the tournament Court Manager only read `event_courts`; nothing on that screen could change it on game day. Fix on branch `fix/court-manager-reassign`: a "Court for" select on every court card (in-play events + Unassigned) rewrites that court's `event_courts` row for in-play events only. No migration.
+- Typecheck, vitest (469), build green; the one eslint error in that file pre-exists on main. Not yet checked at 390px in a browser.
+- Next: design-gate verdict → PR → merge to main → main→production promotion (Ron directed "all the way through to production").
+
+## 2026-11-19 — Court Manager court picker: on TEST, promotion waiting on Ron's card
+- Merged to main (PR #1247, closes #1248) after a design-critic FAIL→PASS round (error after reload for half-failed moves, contrast, lede line). TEST deploy green.
+- Promotion PR #1249 (main→production, also carries schedule estimate-at-max #1235) is blocked only by the promotion gate (member-visible pages). ship_prod approval card raised on Standup; a background loop re-runs the gate and merges once he presses it.
+- Also: PROD data fix on Ron's ask — Linwood PB Club Invitational event "Copy of High School" renamed to "High School" (name only; 9 completed scores untouched).
+
+## 2026-11-19 — Court picker LIVE on PROD
+- Promotion #1249 was refused because my STATUS push moved main past the approval's pinned head; it was superseded by #1250 (pinned 1cfa6ff), approved, merged → 281c2e3. PROD Pages deploy green, bertanderne.com 200.
+- Lesson: don't push to main between raising a pinned ship_prod card and merging the promotion.
+- Also on Ron's ask: all 12 HS matches (Linwood PB Club Invitational) ended_at set to 5:24 PM ET; scores untouched.
+
+## 2026-11-27 — Builder: nightly e2e install fix (#1256)
+- Nightly regression failed at `playwright install --with-deps` (Microsoft apt source 403), not on a test. PR #1257 drops that apt source first.
+- Next: after merge, re-run Nightly regression on main; consider the same fix in post-deploy-smoke.yml.
+
+## 2026-12-14 — #1265 price/deadline/refund copy (PR #1275)
+Public tournament page: tier line "$X now, then $Y from <date>", "Closes <date> at <time>", bracket price pill wording, standard refund preset as three sentences matching refund_compute. Typecheck/build pass; design critic PASS (code-graded). Next: check pill wrap at 390px on the PR preview; no screenshots yet.
+
+## 2026-12-14 — #1265 rework (Builder, PR #1275)
+Reviewer asked for a rendered check. Added a network-mocked 390px phone spec (`web/e2e/mobile/public-price-copy.spec.ts`, run via `playwright.mock.config.ts`; no DB needed), passing: no horizontal overflow, tier line / deadline / bracket pill visible, pill wraps inside its box. Before/after screenshots at 390 and 1280 in `.design/screens/1265/`. Design critic re-run against the render (verdict file on branch). Next: reviewer re-review; merge by the gate.
+
+## 2026-12-14 — PR #1277 rework (tab selected look, #1267)
+Reviewer asked for rendered critic verdict, before/after screenshots, Design Lead brief. Done: rebased on main, rendered PASS verdict (391f2033b51a69ba), screenshots under .design/screenshots/1267, brief in PR body. Card back to In Review. Next: reviewer re-review, then merge.
+## 2026-12-14 — #1268 single help button (Builder)
+- Feedback panel restyled in site tokens, bottom sheet on phones; tournament page gets bottom room so the Need help button never covers text. PR pending critic verdict.
+- Next: review the PR preview at 390 and 1280.
+
+## 2026-12-14 — #1268 rework (PR #1278)
+Reviewer asked for: matching design verdict, rendered tournament page, before/after shots, phone spec, single-button proof. Done: rendered `/t/e2e-test/loon-preview` at 390 and 1280 (critic PASS `bc0673a1a7c99f1a`), screenshots in `.design/screenshots/1268`, new phone spec `web/e2e/mobile/issue-1268-help-button.spec.ts` (green on pixel against local render), "Need help?" launcher + close raised to 44px (was 37px). Next: reviewer re-pass; iphone project not run locally (WebKit not installed).
+
+## 2026-12-14 — #1269 rework (PR #1279)
+Reviewer asked for a phone regression test (D-0047). Added web/e2e/mobile/issue-1269-tap-targets.spec.ts (overflow + 44px fields/controls on /login and /); green on Pixel 5 vs branch preview; iPhone runs in CI. Removed stale design verdict. Card moved to In Review. Next: reviewer re-review; optional admin-form check not added.
+
+## 2026-12-14 — #1272 rework (PR #1282)
+Reviewer asked for a phone regression test (D-0047). Added web/e2e/mobile/issue-1272-home-players-first.spec.ts (overflow, h1 + first card in first viewport, organizer CTA ≥44px); green on Pixel 5 vs branch preview; iPhone runs in CI (WebKit not installed locally). Card moved to In Review. Next: reviewer re-review.
+## 2026-12-14 — #1271 Start times show venue (Eastern) time
+- Start Times page now formats day/time in America/New_York and the footnote says so; visitors in other zones see the venue time. No schema change (no per-venue zone column; all venues are in NH).
+- Next: reviewer gate; a per-venue time zone column would be needed if a non-Eastern venue is added.
+
+## 2026-12-14 — #1271 rework (PR #1281)
+Reviewer asked for before/after screenshots and a phone check. Added `web/e2e/mobile/public-start-times-tz.spec.ts` (390px, browser forced to Los Angeles, mocked Supabase: asserts Eastern times, footnote, no overflow) and committed before/after shots at 390 and 1280 under `.design/screenshots/1271/`. Next: re-review.
+## 2026-12-14 — #1272 home page players first (Builder)
+- Moved the organiser pitch below the tournaments list on `/`; heading is now the page h1; removed the redundant "Browse tournaments" button. PR open on `feature/issue-1272-home-players-first`.
+- Next: reviewer + merge; optional follow-up: collapse the filter bar on phones.
+
+## 2026-12-14 — Partner invite page: refused Accept no longer a dead end
+- Live case: Lucy Hopper's mom (Kids 18 & Under Doubles). Charlie Bateman's family invited a new Lucy record (no DOB, mom's email, no guardian link); mom tapped Accept as herself → "Not eligible…needs age 18 or under", and because accept errors shared the loader's error state the whole page became "Invite unavailable", hiding the Who-is-accepting chooser. Mom then added her own Lucy (DOB 2016) as a dependent; re-opening the link and choosing her child works (server allows a guardian on an unclaimed invitee + email match).
+- Fix (branch fix/invite-accept-error-inline): action errors inline; eligibility hint to choose/add the child when the chooser applies; own-entry ineligible hides Accept and makes Email/Call inviter primary; dead refusals (not pending / not found / caller is inviter / inviter unregistered) go to a plain-language end state with a back link. Design gate PASS round 3 (rendered 390 + 1280 on local stack).
+- Left alone: orphan Lucy Hopper player 6c50ae7e (no DOB, unregistered). Not changed: sticky checkout bar overlapping Accept on phone; decline of an already-answered invite is a silent no-op server-side.
+
+## 2026-12-17 — player page shows "(partner)" for every doubles partner
+
+- Reported: Marlo O'Donnell ↔ Kate Boucher (Social Doubles, Loon Race) shows "Signed up with: (partner)". PROD data is correct (both regs confirmed, linked both ways).
+- Cause: `admin-get-player` embeds bare `players(...)` on `event_registrations`; two FKs to `players` since #1169 → PostgREST ambiguous-embed error, swallowed → all partner names null on PlayerDetailPage + its Manage modal. Attendees page unaffected (already names the FK).
+- Fix written on branch `fix/player-page-partner-name` (name `event_registrations_player_id_fkey`, log the error). Build gate refused a session PR → filed as build card #1296 (Agent Ready) for Mr. Robot.
+- Next: Mr. Robot builds/merges #1296; edge function deploys on merge (TEST), then promote.
+## 2026-12-17 — Kids 18 & Under showed "8 of 7 teams"
+
+- Cause: sweeper removed an unpaid joiner (Casey Weston) from a paid seeker (Sophie Sunshine) and promoted Caroline McDevitt off the waitlist though no place opened (paid seeker still holds a team slot).
+- PR #1301 [DB]: `promote_from_waitlist` no-ops while `is_event_full`; new `event_waitlist` RPC. Dry-run verified on PROD in begin/rollback.
+- Card #1302 (Agent Ready): public-page Waitlist section + "· N on waitlist" — after #1301 merges and types regenerate.
+- Open: Caroline's PROD row back to `waitlisted` #1 (one-row repair, awaiting Ron's approval in-session). PR #1299 (player-page partner names) also open.
+
+## 2026-12-18 — Builder: public waitlist section (#1302)
+Public tournament roster now shows a Waitlist section + "· N on waitlist" count (reads `event_waitlist`). Next: regenerate Supabase types against TEST and drop the local `WaitlistRow` type.
+
+## 2026-12-18 — Public waitlist rework (#1302 / PR #1303)
+Reviewer asked for a rendered verdict + 390px check. Added `web/e2e/mobile/public-waitlist.spec.ts` (mocked waitlist, long doubles pair; passes), re-ran the critic rendered (PASS), count line now counts queue entries (pair = 1) so it matches the list, place numbers #666, failed `event_waitlist` load keeps prior state + logs. Next: reviewer re-review; regenerate types then drop local `WaitlistRow`.
+
+
+## 2026-12-20 — Loon Race Team kids bracket: 5+ games at 8–9 teams (analysis)
+- Kids 18 & Under (PROD event 4e94ebf7): slot 4:30–6:30 PM ET, 4 courts, 15-min buffer → 105 usable min. 7 teams registered (14 regs paired), 1 team + 1 seeker waitlisted, max_teams 7. Public copy promises "guaranteed 4 games".
+- Estimator (lib/estimator) on current settings (1 pool RR + top-4 semis/final): 7 teams = 140 min, 8 = 140, 9 = 170 → today's setup overruns into Competitive (6:30) by ~35 min.
+- Runs today: 1 pool, no playoff (teams_advancing_to_playoff=0; playoff_rounds must stay ≥1 by check constraint) → 7 and 8 teams both 105 min, 6–7 games each. 9 teams = 135 min, does not fit.
+- Needs a build: cap round-robin rounds (e.g. events.rr_rounds_cap) + existing pairwise playoff (playoff_rounds=1, top 8): 8 teams = 5 rounds + placement round (1v2 gold, 3v4 bronze, 5v6, 7v8) = 95 min, 6 games each; 9 teams = first 6 circle rounds (one bye each, 5–6 games) + gold/bronze at 15 min = 105 min. 9-team ranking must use win % / per-game point diff.
+- Applying the no-playoff change on PROD was refused by the session's safety check; not applied. Cap not raised (would pull in the waitlisted team → payment request to a family).
+- Checked against origin/main (local checkout was 239 behind): estimator and RR generator unchanged, no round-cap exists. Next: Ron's card (placement-round build vs everyone-plays-everyone capped at 8).
+
+## 2026-12-20 — Loon Race Team kids bracket: games to 7 removes the need for a build
+- Ron asked: games to 7 win by 2, 10 min each. Estimator: full RR (1 pool) + pairwise placement round (playoff_rounds=1, teams_advancing_to_playoff=8; 1v2 gold, 3v4 bronze via computeMedals positions 0/1) = 80 min at 7 or 8 teams, 100 min at 9 (one bye per round, each team sits once). Window 105. Runs today, no round-cap build needed.
+- Settings to apply on yes: points_to_win 7, win_by 2, pool_minutes_per_game 10, playoff_rounds 1, teams_advancing_to_playoff 8 (6 if 7 teams), medal_points_to_win 7, medal_minutes_per_game 10. Not applied — waiting on Ron's card. Cap raise separate (waitlist → payment request).
+## 2026-12-18 — Builder: card #1309 (club-computer waitlist offer) built as three PRs
+- [DB] #1313 `waitlist_offers` audit table; [FN] #1314 `offer-waitlist-spot` token caller (`FLEET_WAITLIST_OFFER_TOKEN`), audit rows, partner sentence; [UX] #1315 waitlist label "invite goes out when they pay". Parent certified SPLIT COVERS ALL.
+- Not verified: function never run (no Deno in sandbox); design critic + phone check graded from code (no sign-in). Types not regenerated.
+- Next: review/merge; DB migration is merged-not-applied until the normal apply step; then regen types; daemon sets the secret on TEST/PROD.
+## 2026-12-20 — CoS: Ron chose "Build it everywhere" for clickable player names
+- Filed #1325 (Agent Ready): one shared clickable player name across every tournament admin screen (Teams list first), manage page back link returns to the screen you came from. TEST only; production release is a separate yes.
+- Next: Builder builds; PR checklist one line per screen.
+## 2026-12-20 — Builder: card #1325 player names open the manage page everywhere
+- Shared `PlayerNameLink` / `TeamNameLinks` (components/admin); manage page back link returns to the originating screen ("Back to Teams"). Wired: Event console Teams, Attendees by event, pending partner invites, Check-in, Waitlist, Pairing board (banner + paired list), Court managers (both), Change requests, Withdrawal requests, Org contacts, Site attendees/unregistered.
+- Left plain on purpose: pool sheets + scorecards (print sheets), email history (email addresses only), pairing-board tiles (buttons — a link inside would break select), tournament staff contacts (not players). Schedule/standings/bracket labels are team strings with no player ids.
+- Not verified in a browser (no sign-in); typecheck + build pass, no new lint errors.
+
+## 2026-12-20 — #1331 recap ?staff=1 + campaigns.recap_url (Builder)
+Split: [DB] PR #1338 (recap_url column + both campaign reports return it; schema only, no backfill — CoS sets the Leaf Peeper value once live) and [UX] PR (?staff=1 skips recap_view + campaign capture; design critic PASS). Next: merge DB, CoS sets leaf-peeper-2026 recap_url, dashboard #1571 reads it.
+
+## 2026-12-21 — #1344 manage-registration E2E
+Nightly E2E failed: the person page lists a player's history across tournaments, so the unscoped "Manage" click matched two rows. The spec now clicks the row for its own tournament. Next: nightly re-run on main.

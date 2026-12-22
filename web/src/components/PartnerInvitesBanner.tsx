@@ -63,7 +63,8 @@ export default function PartnerInvitesBanner() {
               key={inv.token}
               style={{ fontSize: 13, color: "#1e3a8a" }}
             >
-              <strong>{inv.inviterName}</strong> picked you for{" "}
+              <strong>{inv.inviterName}</strong> picked{" "}
+              {inv.forChildName ? <strong>{inv.forChildName}</strong> : "you"} for{" "}
               <strong>{inv.eventName}</strong>{" "}
               &mdash;{" "}
               <Link

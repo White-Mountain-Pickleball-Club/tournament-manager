@@ -142,8 +142,7 @@ export default function StartTimesPage() {
         tba.push(e);
         continue;
       }
-      const d = new Date(e.scheduled_start_at);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const key = new Date(e.scheduled_start_at).toLocaleDateString("en-CA", { timeZone: VENUE_TIME_ZONE });
       const g = byDay.get(key) ?? { label: fmtDay(e.scheduled_start_at), events: [] };
       g.events.push(e);
       byDay.set(key, g);
@@ -276,7 +275,7 @@ export default function StartTimesPage() {
         )}
 
         <p style={{ fontSize: 12, color: inkMuted, margin: "8px 0 32px" }}>
-          Times are shown in your device's time zone.
+          All times are Eastern time (the venue's time zone).
         </p>
       </div>
       <SiteFooter />
@@ -293,19 +292,23 @@ function byStart(a: EventRow, b: EventRow): number {
   return (a.scheduled_start_at ?? "").localeCompare(b.scheduled_start_at ?? "") || a.name.localeCompare(b.name);
 }
 
+// Venues are in New Hampshire, so times render in the venue's zone rather
+// than the visitor's device zone (out-of-town players must see local start times).
+const VENUE_TIME_ZONE = "America/New_York";
+
 function fmtDay(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  return new Date(iso).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", timeZone: VENUE_TIME_ZONE });
 }
 
 function fmtTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", timeZone: VENUE_TIME_ZONE });
 }
 
 function fmtRange(startIso: string, endIso: string): string {
   const s = new Date(startIso);
   const e = new Date(endIso);
-  const day = (d: Date) => d.toLocaleDateString(undefined, { month: "long", day: "numeric" });
-  if (day(s) === day(e)) return s.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const day = (d: Date) => d.toLocaleDateString(undefined, { month: "long", day: "numeric", timeZone: VENUE_TIME_ZONE });
+  if (day(s) === day(e)) return fmtDay(startIso);
   return `${day(s)} – ${day(e)}`;
 }
 

@@ -12,31 +12,6 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.5"
   }
-  graphql_public: {
-    Tables: {
-      [_ in never]: never
-    }
-    Views: {
-      [_ in never]: never
-    }
-    Functions: {
-      graphql: {
-        Args: {
-          extensions?: Json
-          operationName?: string
-          query?: string
-          variables?: Json
-        }
-        Returns: Json
-      }
-    }
-    Enums: {
-      [_ in never]: never
-    }
-    CompositeTypes: {
-      [_ in never]: never
-    }
-  }
   public: {
     Tables: {
       account_credits: {
@@ -54,6 +29,7 @@ export type Database = {
           player_id: string
           registration_id: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_cents: number
           campaign?: string | null
@@ -131,6 +107,7 @@ export type Database = {
           id: number
           organization_id: string | null
         }
+        ComputedFields: never
         Insert: {
           action: string
           actor_user_id?: string | null
@@ -171,6 +148,7 @@ export type Database = {
           tournament_id: string | null
           visitor_id: string
         }
+        ComputedFields: never
         Insert: {
           campaign: string
           created_at?: string
@@ -212,15 +190,18 @@ export type Database = {
           display_name: string
           ends_at: string | null
           organization_id: string
+          recap_url: string | null
           report_state: string
           slug: string
           starts_at: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           display_name: string
           ends_at?: string | null
           organization_id: string
+          recap_url?: string | null
           report_state?: string
           slug: string
           starts_at?: string | null
@@ -230,6 +211,7 @@ export type Database = {
           display_name?: string
           ends_at?: string | null
           organization_id?: string
+          recap_url?: string | null
           report_state?: string
           slug?: string
           starts_at?: string | null
@@ -262,6 +244,7 @@ export type Database = {
           status: string
           unsubscribed_at: string | null
         }
+        ComputedFields: never
         Insert: {
           bounced_at?: string | null
           broadcast_id: string
@@ -325,6 +308,7 @@ export type Database = {
           subject: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           body: string
           created_at?: string
@@ -367,6 +351,7 @@ export type Database = {
           sender_name: string
           tournament_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -407,6 +392,7 @@ export type Database = {
           status: Database["public"]["Enums"]["contract_status"]
           terms_version: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: string | null
@@ -462,6 +448,7 @@ export type Database = {
           updated_at: string
           uses_count: number
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           code: string
@@ -512,6 +499,7 @@ export type Database = {
           organization_id: string
           starts_at: string | null
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           amount_cents: number
@@ -546,6 +534,7 @@ export type Database = {
           host: string
           tournament_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           host: string
@@ -585,6 +574,7 @@ export type Database = {
           tournament_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents: number
           created_at?: string
@@ -659,6 +649,7 @@ export type Database = {
           test_id: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           duration_ms?: number | null
           expected?: string | null
@@ -693,6 +684,7 @@ export type Database = {
           created_at: string
           event_id: string
         }
+        ComputedFields: never
         Insert: {
           court_number: number
           created_at?: string
@@ -746,6 +738,7 @@ export type Database = {
           withdrawal_reason: string | null
           withdrawal_requested_at: string | null
         }
+        ComputedFields: never
         Insert: {
           admin_invoiced_at?: string | null
           checked_in_at?: string | null
@@ -888,6 +881,7 @@ export type Database = {
           updated_at: string
           win_by: number
         }
+        ComputedFields: never
         Insert: {
           bracket_type?: Database["public"]["Enums"]["bracket_type"]
           created_at?: string
@@ -1000,6 +994,7 @@ export type Database = {
           message: string
           page_url: string | null
         }
+        ComputedFields: never
         Insert: {
           auth_user_id?: string | null
           category: string
@@ -1042,6 +1037,7 @@ export type Database = {
           surface_type: Database["public"]["Enums"]["surface_type"] | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address?: string | null
           address_line2?: string | null
@@ -1107,6 +1103,7 @@ export type Database = {
           player_id: string
           recorded_by: string | null
         }
+        ComputedFields: never
         Insert: {
           amount_cents?: number
           created_at?: string
@@ -1189,11 +1186,12 @@ export type Database = {
           updated_at: string
           winner_reg_id: string | null
         }
+        ComputedFields: never
         Insert: {
           bracket?: Database["public"]["Enums"]["match_bracket"] | null
           court?: string | null
           created_at?: string
-          duration_seconds?: number | null
+          duration_seconds?: never
           ended_at?: string | null
           event_id: string
           feeds_loser_side?: string | null
@@ -1228,7 +1226,7 @@ export type Database = {
           bracket?: Database["public"]["Enums"]["match_bracket"] | null
           court?: string | null
           created_at?: string
-          duration_seconds?: number | null
+          duration_seconds?: never
           ended_at?: string | null
           event_id?: string
           feeds_loser_side?: string | null
@@ -1315,6 +1313,7 @@ export type Database = {
           unsubscribed_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_at?: string | null
@@ -1359,6 +1358,7 @@ export type Database = {
           role: Database["public"]["Enums"]["org_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           organization_id: string
@@ -1388,18 +1388,23 @@ export type Database = {
           deleted_at: string | null
           id: string
           name: string
+          platform_fee_bps: number | null
+          platform_fee_fixed_cents: number | null
           resend_audience_id: string | null
           slug: string
           stripe_account_id: string | null
           stripe_account_status: Database["public"]["Enums"]["org_stripe_status"]
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           contact_email?: string | null
           created_at?: string
           deleted_at?: string | null
           id?: string
           name: string
+          platform_fee_bps?: number | null
+          platform_fee_fixed_cents?: number | null
           resend_audience_id?: string | null
           slug: string
           stripe_account_id?: string | null
@@ -1412,6 +1417,8 @@ export type Database = {
           deleted_at?: string | null
           id?: string
           name?: string
+          platform_fee_bps?: number | null
+          platform_fee_fixed_cents?: number | null
           resend_audience_id?: string | null
           slug?: string
           stripe_account_id?: string | null
@@ -1435,6 +1442,7 @@ export type Database = {
           status: Database["public"]["Enums"]["partner_invite_status"]
           token: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           decline_message?: string | null
@@ -1495,6 +1503,7 @@ export type Database = {
           id: string
           payment_id: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents: number
           description: string
@@ -1543,6 +1552,7 @@ export type Database = {
           stripe_payment_intent_id: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           amount_cents: number
           created_at?: string
@@ -1610,6 +1620,7 @@ export type Database = {
           score_digest: string
           tournament_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           division_key: string
@@ -1649,6 +1660,7 @@ export type Database = {
           tournament_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           detail?: string | null
           division_key: string
@@ -1680,6 +1692,7 @@ export type Database = {
           created_at: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           user_id: string
@@ -1698,6 +1711,7 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
+        ComputedFields: never
         Insert: {
           id?: boolean
           platform_fee_bps?: number
@@ -1725,6 +1739,7 @@ export type Database = {
           updated_at: string
           verified_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           external_member_id?: string | null
@@ -1772,6 +1787,7 @@ export type Database = {
           relationship: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_at?: string | null
@@ -1818,6 +1834,7 @@ export type Database = {
           score: number | null
           source: Database["public"]["Enums"]["rating_source"]
         }
+        ComputedFields: never
         Insert: {
           as_of: string
           category?: string | null
@@ -1872,6 +1889,7 @@ export type Database = {
           state: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           auth_user_id?: string | null
           avatar_hidden?: boolean
@@ -1930,6 +1948,7 @@ export type Database = {
           org_name: string | null
           phone: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           email: string
@@ -1962,6 +1981,7 @@ export type Database = {
           service_key: string
           unit_price_cents: number
         }
+        ComputedFields: never
         Insert: {
           id?: string
           is_passthrough?: boolean
@@ -2007,6 +2027,7 @@ export type Database = {
           revision_number: number
           subtotal_cents: number
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           created_by?: Database["public"]["Enums"]["quote_revision_creator"]
@@ -2050,6 +2071,7 @@ export type Database = {
           revoked: boolean
           token: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expires_at?: string | null
@@ -2094,6 +2116,7 @@ export type Database = {
           source: Database["public"]["Enums"]["quote_source"]
           status: Database["public"]["Enums"]["quote_status"]
         }
+        ComputedFields: never
         Insert: {
           additional_event_fee_cents?: number
           created_at?: string
@@ -2150,6 +2173,7 @@ export type Database = {
           tournament_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_at?: string | null
@@ -2204,6 +2228,7 @@ export type Database = {
           unit: Database["public"]["Enums"]["service_unit"]
           unit_price_cents: number
         }
+        ComputedFields: never
         Insert: {
           active?: boolean
           category: Database["public"]["Enums"]["service_category"]
@@ -2240,7 +2265,7 @@ export type Database = {
           id: string
           kind: Database["public"]["Enums"]["change_request_kind"]
           organizer_resolution: string | null
-          payload: Json
+          payload: NonNullable<Json>
           player_id: string
           resolved_at: string | null
           resolved_by: string | null
@@ -2248,12 +2273,13 @@ export type Database = {
           tournament_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
           kind: Database["public"]["Enums"]["change_request_kind"]
           organizer_resolution?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           player_id: string
           resolved_at?: string | null
           resolved_by?: string | null
@@ -2266,7 +2292,7 @@ export type Database = {
           id?: string
           kind?: Database["public"]["Enums"]["change_request_kind"]
           organizer_resolution?: string | null
-          payload?: Json
+          payload?: NonNullable<Json>
           player_id?: string
           resolved_at?: string | null
           resolved_by?: string | null
@@ -2306,6 +2332,7 @@ export type Database = {
           tournament_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           deleted_at?: string | null
@@ -2358,6 +2385,7 @@ export type Database = {
           tournament_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           additional_event_fee_cents?: number
           created_at?: string
@@ -2396,7 +2424,7 @@ export type Database = {
       }
       tournament_setups: {
         Row: {
-          answers: Json
+          answers: NonNullable<Json>
           created_at: string
           id: string
           quote_id: string
@@ -2405,8 +2433,9 @@ export type Database = {
           token: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          answers?: Json
+          answers?: NonNullable<Json>
           created_at?: string
           id?: string
           quote_id: string
@@ -2416,7 +2445,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          answers?: Json
+          answers?: NonNullable<Json>
           created_at?: string
           id?: string
           quote_id?: string
@@ -2473,6 +2502,7 @@ export type Database = {
           updated_at: string
           weather_md: string | null
         }
+        ComputedFields: never
         Insert: {
           accepts_donations?: boolean
           additional_info_md?: string | null
@@ -2575,6 +2605,7 @@ export type Database = {
           redeemed_cents: number | null
           remaining_cents: number | null
         }
+        ComputedFields: never
         Relationships: []
       }
       e2e_test_history: {
@@ -2590,12 +2621,13 @@ export type Database = {
           test_id: string | null
           title: string | null
         }
+        ComputedFields: never
         Relationships: []
       }
     }
     Functions: {
       accept_partner_invite: {
-        Args: { p_invite_id: string }
+        Args: { p_for_player?: string; p_invite_id: string; p_token?: string }
         Returns: undefined
       }
       account_credit_balance: {
@@ -2635,7 +2667,7 @@ export type Database = {
         Args: { p_player_id: string; p_tournament_id: string }
         Returns: Json
       }
-      current_player_id: { Args: never; Returns: string }
+      current_player_id: { Args: Record<PropertyKey, never>; Returns: string }
       current_pricing_tier: {
         Args: { as_of?: string; tournament_id_arg: string }
         Returns: {
@@ -2730,13 +2762,17 @@ export type Database = {
       is_event_full: { Args: { p_event_id: string }; Returns: boolean }
       is_guardian_of: { Args: { p_player_id: string }; Returns: boolean }
       is_org_member: { Args: { org: string }; Returns: boolean }
-      is_platform_admin: { Args: never; Returns: boolean }
+      is_platform_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       join_waitlist: {
         Args: { p_event_id: string }
         Returns: {
           reg_id: string
           waitlist_position: number
         }[]
+      }
+      may_set_platform_fee: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
       }
       merge_events: {
         Args: {
@@ -3121,9 +3157,6 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
-  graphql_public: {
-    Enums: {},
-  },
   public: {
     Enums: {
       bracket_type: [

@@ -11,7 +11,7 @@
 //
 // POST { playerId }
 //
-// Returns { ok: true, player, account, history } or { error: string }.
+// Returns { ok: true, player, account, history, family } or { error: string }.
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -154,10 +154,15 @@ Deno.serve(async (req: Request) => {
     .filter((v): v is string => !!v);
   const partnerNameById = new Map<string, string>();
   if (partnerRegIds.length > 0) {
-    const { data: partnerRegs } = await admin
+    const { data: partnerRegs, error: partnerErr } = await admin
       .from("event_registrations")
-      .select("id, players ( first_name, last_name )")
+      // Name the FK: event_registrations has two foreign keys to players
+      // (the registrant and registered_by), so a bare `players(...)` embed
+      // is ambiguous and PostgREST refuses it — which left every partner
+      // name blank ("(partner)") on the player page and its Manage panel.
+      .select("id, players!event_registrations_player_id_fkey ( first_name, last_name )")
       .in("id", partnerRegIds);
+    if (partnerErr) console.error("admin-get-player: partner names", partnerErr.message);
     for (const pr of partnerRegs ?? []) {
       const pl = (pr as Record<string, unknown>).players as
         | { first_name: string; last_name: string }
@@ -215,6 +220,11 @@ Deno.serve(async (req: Request) => {
       ? historyAll.filter((h) => h.tournament?.orgSlug === access.orgSlug)
       : historyAll;
 
+  // ── Family (parent ↔ child links, #1327) ────────────────────────
+  const family = await loadFamily(admin, player.id, async (relativeId) =>
+    access.scope === "platform" ||
+    !!(await resolvePlayerAccess(admin, callerUser.id, relativeId, orgSlug)));
+
   // Public review URL for the avatar (the bucket is public-read). Admins
   // need to SEE the image to decide whether to hide it — so we return it
   // regardless of avatar_hidden.
@@ -225,7 +235,7 @@ Deno.serve(async (req: Request) => {
         .join("/")}`
     : null;
 
-  return jsonResp({ ok: true, scope: access.scope, player, account, history, avatarUrl });
+  return jsonResp({ ok: true, scope: access.scope, player, account, history, avatarUrl, family });
 });
 
 function jsonResp(body: unknown, status = 200): Response {
@@ -233,4 +243,58 @@ function jsonResp(body: unknown, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
+}
+
+// Everyone linked to this player as a parent or child. Null when it couldn't
+// be read: the page says so instead of showing "none linked", and the rest of
+// the page still loads. canOpen: an organizer can only open people in their
+// own organization, so a relative outside it is named but not linked.
+async function loadFamily(
+  // deno-lint-ignore no-explicit-any
+  admin: any,
+  playerId: string,
+  canOpen: (relativeId: string) => Promise<boolean>,
+) {
+  type LinkRow = { id: string; guardian_player_id: string; dependent_player_id: string };
+  type Relative = { id: string; first_name: string; last_name: string; dob: string | null };
+
+  const { data: links, error: linksErr } = await admin
+    .from("player_guardians")
+    .select("id, guardian_player_id, dependent_player_id")
+    .or(`guardian_player_id.eq.${playerId},dependent_player_id.eq.${playerId}`)
+    .is("deleted_at", null);
+  if (linksErr) {
+    console.error("admin-get-player: family", linksErr.message);
+    return null;
+  }
+  const rows = (links ?? []) as LinkRow[];
+  if (rows.length === 0) return [];
+  const relativeId = (l: LinkRow) =>
+    l.guardian_player_id === playerId ? l.dependent_player_id : l.guardian_player_id;
+
+  const { data: relatives, error: relErr } = await admin
+    .from("players")
+    .select("id, first_name, last_name, dob")
+    .in("id", rows.map(relativeId))
+    .is("deleted_at", null);
+  if (relErr) {
+    console.error("admin-get-player: family", relErr.message);
+    return null;
+  }
+  const byId = new Map(((relatives ?? []) as Relative[]).map((r) => [r.id, r]));
+  const family = await Promise.all(
+    rows.map(async (l) => {
+      const r = byId.get(relativeId(l));
+      return r && {
+        linkId: l.id,
+        role: l.guardian_player_id === playerId ? "child" : "parent",
+        playerId: r.id,
+        firstName: r.first_name,
+        name: `${r.first_name} ${r.last_name}`.trim(),
+        dob: r.dob,
+        canOpen: await canOpen(r.id),
+      };
+    }),
+  );
+  return family.filter(Boolean);
 }

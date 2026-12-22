@@ -41,6 +41,9 @@ export type PendingInvite = {
   inviteePlayerId: string;
   inviteeName: string;
   inviteeEmail: string | null;
+  /** The invitee has a contact entry or registration in this organization, so
+   * an organizer is allowed to open their page. Being invited isn't enough. */
+  inviteeInOrg: boolean;
   createdAt: string;
   /** Most recent time the invite email went out (initial send or Resend).
    * Falls back to createdAt for invites that predate the column. */
@@ -67,6 +70,42 @@ type RegRow = {
 const normName = (first: string | null | undefined, last: string | null | undefined) =>
   `${first ?? ""} ${last ?? ""}`.trim().toLowerCase().replace(/\s+/g, " ");
 const normEmail = (e: string | null | undefined) => (e ?? "").trim().toLowerCase();
+
+// Which of these players an organizer may open: the same two tests the server
+// applies (_shared/playerOrgAccess.ts), a contact entry or a registration in
+// one of the organization's tournaments. A failed lookup means "not known", so
+// the name shows as plain text rather than a link that would be refused.
+async function playersInTournamentOrg(
+  tournamentId: string,
+  playerIds: string[],
+): Promise<Set<string>> {
+  const { data: t } = await supabase
+    .from("tournaments")
+    .select("organization_id")
+    .eq("id", tournamentId)
+    .maybeSingle();
+  if (!t) return new Set();
+  const [contacts, regs] = await Promise.all([
+    supabase
+      .from("organization_contacts")
+      .select("player_id")
+      .eq("organization_id", t.organization_id)
+      .in("player_id", playerIds)
+      .is("deleted_at", null),
+    supabase
+      .from("event_registrations")
+      .select("player_id, events!inner(deleted_at, tournaments!inner(organization_id, deleted_at))")
+      .eq("events.tournaments.organization_id", t.organization_id)
+      .is("events.deleted_at", null)
+      .is("events.tournaments.deleted_at", null)
+      .in("player_id", playerIds)
+      .is("deleted_at", null),
+  ]);
+  return new Set([
+    ...(contacts.data ?? []).map((c) => c.player_id),
+    ...(regs.data ?? []).map((r) => r.player_id),
+  ]);
+}
 
 // Fetch pending (un-accepted) partner invites across a tournament's events,
 // with inviter/invitee names, the invitee's email, the inviter's payment
@@ -125,7 +164,7 @@ export async function fetchPendingPartnerInvites(tournamentId: string): Promise<
   const affectedEventIds = [...new Set(rows.map((r) => r.event_id))];
   const { data: regData, error: rErr } = await supabase
     .from("event_registrations")
-    .select("id, event_id, player_id, status, partner_status, partner_registration_id, players(first_name, last_name, email)")
+    .select("id, event_id, player_id, status, partner_status, partner_registration_id, players!event_registrations_player_id_fkey(first_name, last_name, email)")
     .in("event_id", affectedEventIds)
     .is("deleted_at", null);
   if (rErr) throw new Error(rErr.message);
@@ -136,6 +175,10 @@ export async function fetchPendingPartnerInvites(tournamentId: string): Promise<
     list.push(r);
     regsByEvent.set(r.event_id, list);
   }
+  const inOrg = await playersInTournamentOrg(
+    tournamentId,
+    [...new Set(rows.map((r) => r.invitee_player_id))],
+  );
   const isLive = (r: RegRow) => !OUT_STATUSES.has(r.status);
 
   const out: PendingInvite[] = rows.map((r) => {
@@ -207,6 +250,7 @@ export async function fetchPendingPartnerInvites(tournamentId: string): Promise<
       inviterName: nameOf(r.inviter_player_id) || "Unknown",
       inviteePlayerId: r.invitee_player_id,
       inviteeName: nameOf(r.invitee_player_id) || "Unknown",
+      inviteeInOrg: inOrg.has(r.invitee_player_id),
       inviteeEmail: r.invitee_email,
       createdAt: r.created_at,
       lastSentAt: r.last_sent_at ?? r.created_at,

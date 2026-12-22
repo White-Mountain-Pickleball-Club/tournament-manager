@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { sendLoginLink } from "../../lib/onboardPlayer";
+import { isEventFull } from "../../lib/waitlist";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { PlayerRegistrationsModal } from "../../components/PlayerRegistrationsModal";
 import {
@@ -59,6 +60,9 @@ import {
   inputStyle,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { rememberPlace, useReturnPlace } from "../../hooks/useReturnPlace";
+import { PlayerLink } from "../../components/PlayerLink";
+import { playerManagePath } from "../../lib/playerReturn";
 
 type Panel = "none" | "import" | "add";
 
@@ -77,7 +81,12 @@ export default function OrgContactsPage() {
   const [contacts, setContacts] = useState<OrgContact[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel>("none");
-  const [search, setSearch] = useState("");
+  const place = useReturnPlace(contacts !== null);
+  const [search, setSearchText] = useState(place.initialQuery);
+  const setSearch = (q: string) => {
+    setSearchText(q);
+    place.rememberQuery(q);
+  };
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [subscribedOnly, setSubscribedOnly] = useState(false);
   const [addedSince, setAddedSince] = useState("");
@@ -264,7 +273,12 @@ export default function OrgContactsPage() {
               <tbody>
                 {visible.map((c) => (
                   <tr key={c.playerId} style={{ borderTop: `1px solid ${ruleSoft}` }}>
-                    <td style={tdStyle}>{c.firstName} {c.lastName}</td>
+                    <td style={tdStyle}>
+                      <PlayerLink
+                        playerId={c.playerId}
+                        name={`${c.firstName} ${c.lastName}`.trim() || "Unnamed player"}
+                      />
+                    </td>
                     <td style={{ ...tdStyle, color: c.email ? ink : inkMuted }}>
                       {c.email ?? "—"}
                       {c.unsubscribed && (
@@ -296,7 +310,8 @@ export default function OrgContactsPage() {
                           Org-scoped (?org=) so the edge function authorizes an
                           org admin to edit profile + view this org's history. */}
                       <Link
-                        to={`/admin/players/${c.playerId}?org=${org.slug}`}
+                        onClick={() => rememberPlace(`/admin/${org.slug}/contacts`, window.scrollY)}
+                        to={playerManagePath(c.playerId, org.slug, `/admin/${org.slug}/contacts`)}
                         style={{ ...rowBtn, textDecoration: "none", display: "inline-block" }}
                         title="Open this person's admin page — edit profile, view history"
                       >
@@ -461,7 +476,7 @@ function ContactFormFields({
       )}
 
       <div style={{ display: "flex", gap: 8 }}>
-        <button style={canSave ? ctaPrimaryStyle : ctaPrimaryDisabledStyle} disabled={!canSave} onClick={submit}>
+        <button style={canSave ? ctaPrimaryStyle : ctaPrimaryDisabledStyle} disabled={!canSave} onClick={() => submit()}>
           {saving ? "Saving…" : submitLabel}
         </button>
         <button style={ctaSecondaryStyle} onClick={onCancel} disabled={saving}>Cancel</button>
@@ -578,10 +593,21 @@ function RegisterForEventModal({
 
   const canSubmit = chosen.length > 0 && offlineAmountsValid && !submitting;
 
-  const submit = async () => {
+  // Chosen events with no room left: ask before going over their limits.
+  const [fullEvents, setFullEvents] = useState<string[]>([]);
+
+  const submit = async (overLimit = false) => {
     setSubmitting(true);
     setError(null);
     try {
+      if (!overLimit) {
+        const full = await Promise.all(chosen.map((e) => isEventFull(e.id)));
+        const names = chosen.filter((_, i) => full[i]).map((e) => e.name);
+        if (names.length > 0) {
+          setFullEvents(names);
+          return;
+        }
+      }
       const res = await adminRegisterContact({
         organizationId: orgId,
         playerId: contact.playerId,
@@ -611,6 +637,7 @@ function RegisterForEventModal({
   };
 
   return (
+    <>
     <ModalShell title={`Register ${contact.firstName} ${contact.lastName}`.trim()} onClose={onClose}>
       {loadError && <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }}>{loadError}</div>}
 
@@ -724,7 +751,7 @@ function RegisterForEventModal({
           {error && <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">{error}</div>}
 
           <div style={{ display: "flex", gap: 8 }}>
-            <button style={canSubmit ? ctaPrimaryStyle : ctaPrimaryDisabledStyle} disabled={!canSubmit} onClick={submit}>
+            <button style={canSubmit ? ctaPrimaryStyle : ctaPrimaryDisabledStyle} disabled={!canSubmit} onClick={() => submit()}>
               {submitting ? "Registering…" : `Register for ${chosen.length || "…"} event${chosen.length === 1 ? "" : "s"}`}
             </button>
             <button style={ctaSecondaryStyle} onClick={onClose} disabled={submitting}>Cancel</button>
@@ -732,6 +759,25 @@ function RegisterForEventModal({
         </>
       )}
     </ModalShell>
+    {fullEvents.length > 0 && (
+      <ConfirmModal
+        title={fullEvents.length === 1 ? `${fullEvents[0]} is full` : "These events are full"}
+        destructive={false}
+        body={
+          <>
+            Registering {contact.firstName} takes {new Intl.ListFormat("en").format(fullEvents)} over the limit. To
+            put them in line instead, use the event's waitlist.
+          </>
+        }
+        confirmLabel="Register anyway"
+        onCancel={() => setFullEvents([])}
+        onConfirm={async () => {
+          await submit(true);
+          setFullEvents([]);
+        }}
+      />
+    )}
+    </>
   );
 }
 

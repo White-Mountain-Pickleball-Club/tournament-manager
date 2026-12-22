@@ -58,7 +58,7 @@ export default function HelpButton({
     <>
       <button
         onClick={() => setOpen((o) => !o)}
-        style={{ ...fabStyle, ...(isMobile ? { bottom: 84, right: 14, padding: "9px 15px", fontSize: 13 } : null) }}
+        style={{ ...fabStyle, ...(isMobile ? { bottom: 84, right: 14, padding: "9px 15px", fontSize: 13, minHeight: 44 } : null) }}
         aria-expanded={open}
         aria-label="Need help?"
       >
@@ -125,7 +125,7 @@ function HelpPanel({
         <div style={{ fontFamily: headingFontStack, fontSize: 15, fontWeight: 700, color: ink }}>
           Need a hand registering?
         </div>
-        <button onClick={onClose} aria-label="Close" style={{ border: "none", background: "none", color: inkMuted, fontSize: 20, lineHeight: 1, cursor: "pointer", padding: 0 }}>×</button>
+        <button onClick={onClose} aria-label="Close" style={{ border: "none", background: "none", color: inkMuted, fontSize: 20, lineHeight: 1, cursor: "pointer", padding: 0, minWidth: 44, minHeight: 44, marginTop: -8, marginRight: -10 }}>×</button>
       </div>
       <div style={{ fontSize: 12.5, color: inkSoft, lineHeight: 1.5, margin: "2px 0 14px" }}>
         {tournamentName ? `${tournamentName} — the organizer is happy to help.` : "The organizer is happy to help."}

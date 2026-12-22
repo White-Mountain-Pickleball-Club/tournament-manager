@@ -14,6 +14,7 @@ import {
   getCapturedCampaign,
   getCapturedTournamentSlug,
   grantAccountCreditIfEligible,
+  isStaffView,
   recordRecapViewEvent,
   recordSignupEvent,
   resolveTournamentCampaign,
@@ -117,6 +118,24 @@ describe("campaignCapture", () => {
       p_visitor_id: "visitor-123",
       p_tournament_slug: "2nd-annual-leaf-peeper-tournament",
     });
+  });
+
+  it("isStaffView is true only for staff=1", () => {
+    expect(isStaffView("?staff=1")).toBe(true);
+    expect(isStaffView("?c=leaf-peeper-2026&staff=1")).toBe(true);
+    expect(isStaffView("?c=leaf-peeper-2026")).toBe(false);
+    expect(isStaffView("?staff=0")).toBe(false);
+    expect(isStaffView("")).toBe(false);
+  });
+
+  it("a ?staff=1 link stores no campaign, even when it carries ?c=", () => {
+    captureCampaignParam("?c=leaf-peeper-2026&staff=1");
+    expect(getCapturedCampaign()).toBeNull();
+  });
+
+  it("without ?staff=1 the ?c= link is still captured", () => {
+    captureCampaignParam("?c=leaf-peeper-2026");
+    expect(getCapturedCampaign()).toBe("leaf-peeper-2026");
   });
 
   it("recordSignupEvent carries the tournament the campaign was captured on", async () => {

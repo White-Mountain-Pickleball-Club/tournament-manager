@@ -45,6 +45,7 @@ targets:
     host: cloudflare
     config_scope: same GitHub Actions secrets as migrations; each function's runtime secrets are set per Supabase project
     verify: the edge-functions.yml run is green; call the function against the target project
+    # offer-waitlist-spot also reads the optional secret FLEET_WAITLIST_OFFER_TOKEN (Supabase → Project Settings → Edge Functions → Secrets, per project: TEST and PROD separately). Unset = the club-computer caller is refused with 401; organizer sign-in offers are unaffected. daemon sets the value after this ships.
     rollback: revert the commit and let the workflow redeploy the prior version
   - name: organizer-custom-domains
     kind: cloudflare-pages
@@ -69,6 +70,11 @@ targets:
 | `edge-functions` | push to `main`/`production` under `supabase/functions/**` | that branch's Supabase project |
 | `organizer-custom-domains` | hand-wired per domain | that organizer's domain, e.g. `pickleballangels.com` |
 
+The PB.com results driver (`pbcom-driver/`) is a separate shape, documented in
+[`pbcom-driver/DEPLOYMENT.md`](./pbcom-driver/DEPLOYMENT.md): it ships to the club
+Mac mini only, from the **release clone**, via the root `setup.sh` / `verify.sh` /
+`RELEASE-LINKS`. Branch routing deploys none of it, and this file's routing is unchanged.
+
 ## Targets
 
 ### web — cloudflare-pages
@@ -86,6 +92,26 @@ how a magic link generated on localhost ends up pointing at production.
 
 Runbook: [`docs/RELEASE_PROCESS.md`](./docs/RELEASE_PROCESS.md) · Pages setup detail is in [`CLAUDE.md`](./CLAUDE.md)
 
+### promotion gate — required check on `production`
+
+Every `main`→`production` pull request runs `.github/workflows/promotion-gate.yml`
+(job `gate`, calling `promotion-gate-reusable.yml`), so the check context is
+**`gate / gate`**. It reads the diff and writes a verdict into the PR: a promotion
+that (a) deletes or rewrites data (destructive DDL, deletes, or an edited/removed
+migration), (b) touches money (pricing, quotes, fees, coupons, donations, checkout,
+refunds, Stripe), or (c) ships to the public site or sends (`web/src`, `web/public`,
+edge functions, email templates) — or that it cannot classify — waits for a decided
+approval row. Fails closed. Rules: `scripts/promotion-gate/rules.mjs`; tests:
+`node --test scripts/promotion-gate/*.test.mjs`. `promotion-gate-probe.yml` runs
+daily and proves the lookup works.
+
+Secrets (repo Actions secrets, both set): `PROMOTION_GATE_SUPABASE_URL`,
+`PROMOTION_GATE_SUPABASE_KEY` (a publishable key — the probe fails if it is
+service-role). Optional `PROMOTION_GATE_ALERT_WEBHOOK` for a phone alert.
+Making `gate / gate` a **required** check on `production` is a branch-ruleset
+setting done outside this repo, after the first green run — until then it reports
+but does not block.
+
 ### migrations — supabase-migrations
 
 `.github/workflows/migrations.yml` picks PROD-vs-TEST secrets by triggering
@@ -94,6 +120,52 @@ inert** — if the target's secrets aren't set it exits green having done nothin
 which means the frontend can deploy while the schema silently doesn't.
 `migration-lint.yml` gates PRs on duplicate versions. An out-of-order timestamp
 fails closed and wedges the pipeline.
+
+**The Supabase CLI is PINNED to `2.105.0`** in `migrations.yml`,
+`edge-functions.yml` and `db-backup.yml` — not `latest`. CLI 3.x dropped the
+`[inbucket]` section `supabase/config.toml` still declares, so on 2026-11-06,
+the day 3.0.0 shipped, every one of those jobs began failing with
+"`[inbucket] in supabase/config.toml is no longer supported. Use [local_smtp]
+instead`" and migrations stopped reaching TEST. Renaming the section is not a
+free fix in the other direction: CLI 2.x rejects `[local_smtp]` (`invalid
+keys: local_smtp`), so the rename breaks `supabase start` on every machine
+still on 2.x — the offline tournament laptop among them, where that same
+section being wrong has already cost a venue. **To unpin:** get every machine
+onto 3.x, then rename the section and restore `version: latest` in the same
+change.
+
+**The browser-test runners are PINNED to `ubuntu-24.04`** in
+`post-deploy-smoke.yml` and `regression.yml` — not `ubuntu-latest`. GitHub moved
+`ubuntu-latest` to Ubuntu 26.04, for which Playwright 1.60 ships no chromium
+build, so `npx playwright install --with-deps chromium` exits 1 before a single
+test runs: `ERROR: Playwright does not support chromium on ubuntu26.04-x64`. The
+nightly browser suite had been failing that way since at least 2026-11-05, and on
+2026-11-07 it took the **production post-deploy smoke** with it — a promotion
+merged, deployed and migrated with its automated smoke never executed, leaving
+hand checks as that deploy's only verification. **To unpin:** wait for a
+Playwright release that supports 26.04, bump `@playwright/test` to it, then
+restore `ubuntu-latest` in the same change.
+
+**A failed production smoke now says so.** `post-deploy-smoke.yml` reports to
+`DISCORD_WEBHOOK` whenever its smoke step does not pass, and names which stage
+broke, because the three mean different things: the deploy never started serving,
+the test browser would not install (**production shipped unsmoked — no test ran**),
+or a public page is genuinely broken. Before 2026-11-07 this job reported nothing,
+so it went red on the night of a real promotion and the only reason anyone knew was
+that someone went and looked. With no webhook set it annotates the run instead of
+passing quietly.
+
+**The bundle-hash wait is skipped when nothing the website is built from changed.** A promotion that
+touches only migrations, non-shared edge functions or docs rebuilds a byte-identical
+bundle, so the hash never changes. `post-deploy-smoke.yml` calls
+`scripts/web-changed.sh`, which diffs the push's before..sha range against the
+paths listed in **`scripts/web-build-inputs.txt`** (today `web/` and
+`supabase/functions/_shared/`, which the bundle imports) and, when nothing changed,
+logs why and goes straight to the page smoke. A manual run, or a before sha that is
+missing, all-zero or unreadable, is treated as "web changed" and keeps the
+15-minute wait. `web-build-inputs.yml` runs `scripts/check-web-build-inputs.mjs` on
+PRs to `main` and fails when a non-test file under `web/src` imports a path outside
+`web/` that the list does not cover.
 
 **Scheduled jobs live in the database, not in CI.** `pg_cron` (enabled by
 migration `20260914200000`) runs `sweep-stale-pending-regs` every 5 minutes on

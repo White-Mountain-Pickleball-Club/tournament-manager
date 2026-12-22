@@ -19,6 +19,7 @@ export function ConfirmModal({
   confirmLabel,
   cancelLabel = "Cancel",
   destructive = true,
+  alternate,
   onCancel,
   onConfirm,
 }: {
@@ -27,10 +28,14 @@ export function ConfirmModal({
   confirmLabel: string;
   cancelLabel?: string;
   destructive?: boolean;
+  // A second way to go ahead, shown between Cancel and the main button.
+  alternate?: { label: string; onClick: () => void | Promise<void> };
   onCancel: () => void;
   onConfirm: () => void | Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
+  // Which button is working, so only that one says so.
+  const [working, setWorking] = useState<"confirm" | "alternate" | null>(null);
+  const busy = working !== null;
 
   // Esc cancels — common-enough keyboard expectation that builders
   // shouldn't have to wire it up at every call site.
@@ -42,12 +47,12 @@ export function ConfirmModal({
     return () => window.removeEventListener("keydown", handler);
   }, [busy, onCancel]);
 
-  const onClickConfirm = async () => {
-    setBusy(true);
+  const act = async (which: "confirm" | "alternate", fn: () => void | Promise<void>) => {
+    setWorking(which);
     try {
-      await onConfirm();
+      await fn();
     } finally {
-      setBusy(false);
+      setWorking(null);
     }
   };
 
@@ -82,6 +87,7 @@ export function ConfirmModal({
           style={{
             marginTop: 20,
             display: "flex",
+            flexWrap: "wrap",
             gap: 8,
             justifyContent: "flex-end",
           }}
@@ -93,14 +99,23 @@ export function ConfirmModal({
           >
             {cancelLabel}
           </button>
+          {alternate && (
+            <button
+              onClick={() => act("alternate", alternate.onClick)}
+              disabled={busy}
+              style={secondaryBtn(busy)}
+            >
+              {working === "alternate" ? "Working…" : alternate.label}
+            </button>
+          )}
           <button
-            onClick={onClickConfirm}
+            onClick={() => act("confirm", onConfirm)}
             disabled={busy}
             style={
               destructive ? destructiveBtn(busy) : primaryBtn(busy)
             }
           >
-            {busy ? "Working…" : confirmLabel}
+            {working === "confirm" ? "Working…" : confirmLabel}
           </button>
         </div>
       </div>
@@ -167,7 +182,7 @@ function secondaryBtn(busy: boolean): CSSProperties {
     minHeight: 44,
     background: "var(--surface)",
     color: "var(--text-muted)",
-    border: "1px solid var(--border)",
+    border: "1px solid var(--border-strong)",
     borderRadius: 6,
     fontSize: 13,
     cursor: busy ? "not-allowed" : "pointer",

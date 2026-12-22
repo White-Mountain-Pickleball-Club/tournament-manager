@@ -28,6 +28,7 @@ import {
   ruleSoft,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { fetchDependents, playerName, type Dependent } from "../../lib/guardians";
 import type { Database } from "../../types/supabase";
 
 type PartnerInviteStatus =
@@ -104,14 +105,52 @@ export default function PartnerAcceptPage() {
   const location = useLocation();
 
   const [context, setContext] = useState<InviteContext | null>(null);
-  const [me, setMe] = useState<Player | null>(null);
-  const [meChecked, setMeChecked] = useState(false);
+  // The signed-in player's row, remembered WITH the auth user it was loaded
+  // for. `meChecked` is derived from that pairing rather than kept as a flag:
+  // the old flag was set true while auth was still restoring the session, so
+  // on a cold load of the emailed link a signed-in player was briefly treated
+  // as "signed in, no profile" and bounced to /profile instead of seeing the
+  // invite (#1258).
+  const [meState, setMeState] = useState<{
+    userId: string;
+    player: Player | null;
+  } | null>(null);
+  const me = user && meState?.userId === user.id ? meState.player : null;
+  const meChecked = !authLoading && (!user || meState?.userId === user.id);
   const [loading, setLoading] = useState(true);
+  // Two kinds of error, kept apart: a LOAD error (bad link, DB down) is a
+  // dead end and replaces the page; an ACTION error (Accept/Decline refused,
+  // e.g. "Not eligible") shows inline so the "Who is accepting?" choice stays
+  // on screen. One shared state used to turn every refused Accept into
+  // "Invite unavailable" — a parent who tapped Accept as themselves on a
+  // kids' event could never get back to pick their child.
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  // Set to the player refused as "Not eligible" on an invite addressed to the
+  // parent's OWN entry. Retrying can only fail the same way, so while that
+  // player is the one accepting, Accept is hidden and contacting the inviter
+  // becomes the one primary action.
+  const [ownEntryIneligibleId, setOwnEntryIneligibleId] = useState<string | null>(null);
   const [phase, setPhase] = useState<
     "ready" | "accepting" | "declining" | "accepted" | "declined"
   >("ready");
   const [showDeclineModal, setShowDeclineModal] = useState(false);
+  // A parent may accept for a child (#1258): children have no login, so a
+  // child's invite can only ever be completed by their guardian.
+  const [dependents, setDependents] = useState<Dependent[]>([]);
+  // The player being paired — the signed-in player, or one of their children.
+  // null until the player row has loaded; then defaults to whoever the invite
+  // is addressed to when that is readable, else the signed-in player.
+  const [acceptForId, setAcceptForId] = useState<string | null>(null);
+  // Set to the player id the server refused ("not the invitee"). The refusal
+  // panel shows — and Accept/Decline hide — while that player is still the one
+  // selected; picking someone else clears it.
+  const [refusedForId, setRefusedForId] = useState<string | null>(null);
+  // True when the invite is readable and addressed to me or one of my
+  // children — then there is nothing to choose.
+  const [addresseeKnown, setAddresseeKnown] = useState(false);
+  const [declineRefused, setDeclineRefused] = useState(false);
+  const [canDecline, setCanDecline] = useState(true);
 
   // ─── Load invite context (anon-callable RPC) ──────────────────────
   useEffect(() => {
@@ -148,11 +187,7 @@ export default function PartnerAcceptPage() {
 
   // ─── Resolve the auth user's player row (post-signin only) ────────
   useEffect(() => {
-    if (authLoading || !user) {
-      setMeChecked(true);
-      setMe(null);
-      return;
-    }
+    if (authLoading || !user) return;
     let cancelled = false;
     (async () => {
       const { data } = await supabase
@@ -162,15 +197,58 @@ export default function PartnerAcceptPage() {
         .is("deleted_at", null)
         .maybeSingle();
       if (cancelled) return;
-      setMe(data ?? null);
-      setMeChecked(true);
+      setMeState({ userId: user.id, player: data ?? null });
     })();
     return () => {
       cancelled = true;
     };
   }, [user, authLoading]);
 
-  if (loading || authLoading || !meChecked) {
+  // ─── Who can this player accept for, and who is the invite for? ───
+  useEffect(() => {
+    if (!me || !context) return;
+    let cancelled = false;
+    (async () => {
+      const { dependents: deps } = await fetchDependents(me.id);
+      // RLS lets the invitee — or the invitee's guardian — read the invite, so
+      // when this comes back we know exactly who it is addressed to. When it
+      // doesn't (the invite went to some other record), fall back to "me".
+      const { data: invite, error: inviteErr } = await supabase
+        .from("partner_invites")
+        .select("invitee_player_id")
+        .eq("id", context.invite_id)
+        .maybeSingle();
+      if (cancelled) return;
+      // Can this account decline? The server allows it for the invited player
+      // (by id) or when the invite's email is this sign-in email — the link
+      // alone does not count. Decide it now so Decline is never offered only
+      // to be refused after the confirm sheet promised the inviter would be
+      // told. If the lookup itself failed we don't know, so leave Decline on.
+      const emailMatches =
+        !!context.invitee_email &&
+        !!user?.email &&
+        context.invitee_email.toLowerCase() === user.email.toLowerCase();
+      setCanDecline(
+        !!inviteErr || invite?.invitee_player_id === me.id || emailMatches,
+      );
+      setDependents(deps);
+      const addressedTo = invite?.invitee_player_id ?? null;
+      const mine = [me.id, ...deps.map((d) => d.player.id)];
+      const known = addressedTo !== null && mine.includes(addressedTo);
+      setAddresseeKnown(known);
+      setAcceptForId(known ? addressedTo : me.id);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [me, context, user]);
+
+  // Stay on "Loading…" until we know who the invite is for. Showing the page
+  // earlier let a parent tap Accept as themselves on a child's invite, and
+  // made the buttons jump when the answer arrived.
+  const whoPending =
+    !!me && !!context && context.invite_status === "pending" && acceptForId === null;
+  if (loading || authLoading || !meChecked || whoPending) {
     return (
       <Shell>
         <p style={{ color: inkSoft, fontSize: 14, margin: 0 }}>Loading…</p>
@@ -185,6 +263,7 @@ export default function PartnerAcceptPage() {
         <p style={{ color: inkSoft, fontSize: 14, margin: 0 }}>
           {error ?? "Unknown error."}
         </p>
+        {context && <BackToTournament context={context} />}
       </Shell>
     );
   }
@@ -263,51 +342,52 @@ export default function PartnerAcceptPage() {
   }
 
   // ─── Accept / decline ─────────────────────────────────────────────
+  // The child being accepted for, when the parent picked one (null = myself).
+  const actingChild =
+    dependents.find((d) => d.player.id === acceptForId)?.player ?? null;
+  const isRefused = refusedForId !== null && refusedForId === (acceptForId ?? me.id);
+  const isOwnEntryIneligible =
+    ownEntryIneligibleId !== null && ownEntryIneligibleId === (acceptForId ?? me.id);
+  // What the inviter will actually SEE on the right entry in their partner
+  // list, so the advice can be followed: the mark, plus the email stored on
+  // the player (which is what the list shows — not the sign-in email).
+  const refusedHint = `Your entry says "Has an account"${
+    me.email || user?.email ? ` and shows ${me.email || user?.email}` : ""
+  }.`;
+
   const onAccept = async () => {
     if (!me) return;
-    setError(null);
+    const actorId = acceptForId ?? me.id;
+    setActionError(null);
     setPhase("accepting");
 
-    // 1. Ensure the invitee has an event_registration for this event.
-    //    If they already registered themselves independently, reuse
-    //    it; otherwise insert a fresh one with partner_status='solo'
-    //    — accept_partner_invite will bump it to 'confirmed'.
-    //    Land next to the inviter: a still-waitlisted (free) inviter gets a
-    //    free waitlisted partner — promote_from_waitlist carries the pair
-    //    over together. A promoted (pay-to-claim) or paid inviter's partner
-    //    takes the reserved spot as pending_payment and pays at checkout.
-    const joinWaitlist = context.inviter_reg_status === "waitlisted";
-    const { data: existing } = await supabase
-      .from("event_registrations")
-      .select("id")
-      .eq("event_id", context.event_id)
-      .eq("player_id", me.id)
-      .is("deleted_at", null)
-      .maybeSingle();
-    if (!existing) {
-      const { error: insErr } = await supabase
-        .from("event_registrations")
-        .insert({
-          event_id: context.event_id,
-          player_id: me.id,
-          event_fee_cents: joinWaitlist ? 0 : context.event_fee_cents,
-          status: joinWaitlist ? "waitlisted" : "pending_payment",
-          partner_status: "solo",
-        });
-      if (insErr) {
-        setError(insErr.message);
-        setPhase("ready");
-        return;
-      }
-    }
-
-    // 2. Link the two regs + mark the invite accepted, atomically.
-    const { error: rpcErr } = await supabase.rpc(
-      "accept_partner_invite",
-      { p_invite_id: context.invite_id },
-    );
+    // One call. accept_partner_invite authorizes FIRST and then creates the
+    // accepting player's registration itself, in the same transaction — so a
+    // refusal leaves nothing behind (this page used to insert a registration
+    // and then call the function, which stranded a row on every refusal).
+    //   * p_token      — the link the invitee was emailed. Lets the person
+    //                    holding it accept when the inviter picked a record
+    //                    with no login (e.g. an imported duplicate).
+    //   * p_for_player — set when a parent accepts for a child.
+    // Where the new registration lands (free waitlist beside a waitlisted
+    // inviter, otherwise awaiting payment) is decided server-side too.
+    const { error: rpcErr } = await supabase.rpc("accept_partner_invite", {
+      p_invite_id: context.invite_id,
+      p_token: token,
+      ...(actorId !== me.id ? { p_for_player: actorId } : {}),
+    });
     if (rpcErr) {
-      setError(rpcErr.message);
+      if (rpcErr.message?.includes("caller is not the invitee")) {
+        setRefusedForId(actorId);
+      } else if (terminalMessage(rpcErr.message)) {
+        // The invite can no longer be accepted by anyone here: end state.
+        setError(terminalMessage(rpcErr.message));
+      } else {
+        if (rpcErr.message.startsWith("Not eligible") && addresseeKnown && actorId === me.id) {
+          setOwnEntryIneligibleId(actorId);
+        }
+        setActionError(rpcErr.message);
+      }
       setPhase("ready");
       return;
     }
@@ -321,14 +401,24 @@ export default function PartnerAcceptPage() {
   };
 
   const onDecline = async () => {
-    setError(null);
+    setActionError(null);
     setPhase("declining");
     const { error: rpcErr } = await supabase.rpc(
       "decline_partner_invite",
       { p_invite_id: context.invite_id },
     );
     if (rpcErr) {
-      setError(rpcErr.message);
+      if (rpcErr.message.includes("caller is not the invitee")) {
+        // Decline is stricter than accept on the server (id or email only —
+        // the link doesn't count), so a refused decline says nothing about
+        // whether this player can still ACCEPT. Give it its own message and
+        // leave Accept where it is.
+        setDeclineRefused(true);
+      } else if (terminalMessage(rpcErr.message)) {
+        setError(terminalMessage(rpcErr.message));
+      } else {
+        setActionError(rpcErr.message);
+      }
       setPhase("ready");
       setShowDeclineModal(false);
       return;
@@ -354,14 +444,14 @@ export default function PartnerAcceptPage() {
             Partner confirmed!
           </h1>
           <p style={{ margin: 0, fontSize: 14 }}>
-            You're paired with{" "}
+            {actingChild ? `${actingChild.first_name} is` : "You're"} paired with{" "}
             <strong>
               {context.inviter_first_name} {context.inviter_last_name}
             </strong>{" "}
             for <strong>{context.event_name}</strong>.{" "}
             {context.inviter_reg_status === "waitlisted"
-              ? "You're on the waitlist together — nothing to pay until a spot opens."
-              : "Complete checkout to lock in your spot."}
+              ? `${actingChild ? "They're" : "You're"} on the waitlist together — nothing to pay until a spot opens.`
+              : `Complete checkout to lock in ${actingChild ? "their" : "your"} spot.`}
           </p>
         </div>
         <div style={whatsNextCard}>
@@ -457,7 +547,8 @@ export default function PartnerAcceptPage() {
               {inviterFull}
             </div>
             <div style={{ fontSize: 12, color: inkSoft }}>
-              invited you to be their partner
+              invited {actingChild ? actingChild.first_name : "you"} to be their
+              partner
             </div>
             {/* Contact info — surfaced so the invitee can verify it's
                 someone they actually know before committing. Hidden
@@ -497,13 +588,189 @@ export default function PartnerAcceptPage() {
         </div>
       </div>
 
-      {error && (
+      {/* When we can read who the invite is addressed to, say so — there is
+          nothing to choose. The chooser is only for the case where the invite
+          went to some other entry (a duplicate) and a parent has to tell us
+          whether it was meant for them or for a child. */}
+      {addresseeKnown && actingChild && (
+        <p style={{ margin: "16px 0 0", fontSize: 14, color: ink, lineHeight: 1.5 }}>
+          You're accepting for <strong>{playerName(actingChild)}</strong>, who
+          is on your account.
+        </p>
+      )}
+      {!addresseeKnown && dependents.length > 0 && (
+        <fieldset style={whoFieldsetStyle}>
+          <legend style={whoLegendStyle}>Who is accepting?</legend>
+          {[
+            { id: me.id, label: `Me — ${playerName(me)}` },
+            ...dependents.map((d) => ({
+              id: d.player.id,
+              label: `My child — ${playerName(d.player)}`,
+            })),
+          ].map((opt) => (
+            <label key={opt.id} style={whoOptionStyle}>
+              <input
+                type="radio"
+                name="accept-for"
+                checked={(acceptForId ?? me.id) === opt.id}
+                disabled={isBusy}
+                onChange={() => {
+                  setAcceptForId(opt.id);
+                  setActionError(null);
+                }}
+                style={{ margin: 0, width: 18, height: 18, flexShrink: 0 }}
+              />
+              <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{opt.label}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      {actionError && (
         <div style={{ ...statusPanelStyle("danger"), marginTop: 16 }}>
-          {error}
+          {actionError}
+          {/* Refused as the parent on an event they can't play (age,
+              gender, rating): the invite is almost always for a child. */}
+          {actionError.startsWith("Not eligible") && !actingChild && !addresseeKnown && (
+            <p style={{ margin: "6px 0 0", fontSize: 13 }}>
+              {dependents.length > 0 ? (
+                <>If this invite is for your child, choose them under{" "}
+                <strong>Who is accepting?</strong> and tap Accept again.</>
+              ) : (
+                <>If this invite is for your child, add them to your
+                account on <Link to={`/profile?return=${encodeURIComponent(
+                  `${location.pathname}${location.search}`,
+                )}`} style={declineForChildLinkStyle}>your profile</Link>, then come back to this link and
+                choose them.</>
+              )}
+            </p>
+          )}
+          {/* Sent to the parent's OWN entry: picking a child can't help (the
+              server only lets a parent accept for a child on an unowned
+              entry), so point at the people who can re-pair them. */}
+          {actionError.startsWith("Not eligible") && !actingChild && addresseeKnown && (
+            <>
+              <p style={{ margin: "6px 0 0", fontSize: 13 }}>
+                This invite was sent to your own entry. If it's meant for your
+                child, ask {context.inviter_first_name} to change their partner
+                to your child — or go back to the tournament and use{" "}
+                <strong>Need help?</strong> so the organizer can pair them.
+              </p>
+              {(context.inviter_email || context.inviter_phone) && (
+                <a
+                  href={
+                    context.inviter_email
+                      ? `mailto:${context.inviter_email}?subject=${encodeURIComponent(
+                          `Partner invite for ${context.event_name}`,
+                        )}&body=${encodeURIComponent(
+                          `Hi ${context.inviter_first_name},\n\nYour partner invite for ${context.event_name} came to my own entry, but it's meant for my child. Could you change your partner to my child and send it again?\n\nThanks!`,
+                        )}`
+                      : `tel:${context.inviter_phone}`
+                  }
+                  style={{ ...primaryBtnLarge, display: "block", marginTop: 14, textAlign: "center", textDecoration: "none" }}
+                >
+                  {context.inviter_email ? "Email" : "Call"} {context.inviter_first_name}
+                </a>
+              )}
+            </>
+          )}
         </div>
       )}
 
+      {/* Refused: this invite belongs to an account the signed-in player
+          can't act for. Say so plainly and give ONE way forward — the inviter
+          is the person who can fix it. Accept and Decline are removed: both
+          would be refused the same way. */}
+      {isRefused && (
+        <div style={{ ...statusPanelStyle("warn"), marginTop: 16 }}>
+          <strong style={{ display: "block", marginBottom: 6 }}>
+            This invite belongs to someone else's account
+          </strong>
+          {actingChild ? (
+            // A parent is refused for a child only when the invited entry
+            // already belongs to someone — possibly another family's child of
+            // the same name, which the inviter cannot tell apart by eye. So
+            // don't send them back to re-pick: the organizer can pair them.
+            <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+              It can't be accepted from yours. The tournament organizer can
+              pair {actingChild.first_name} with {context.inviter_first_name}{" "}
+              for you — go back to the tournament and use{" "}
+              <strong>Need help?</strong>
+              {!addresseeKnown &&
+                " If the invite is for someone else in your family, choose them above."}
+            </p>
+          ) : (
+            <>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+                It can't be accepted from yours. If {context.inviter_first_name}{" "}
+                meant to pick you, ask them to change their partner and choose
+                again. {refusedHint}
+                {!addresseeKnown &&
+                  dependents.length > 0 &&
+                  " If the invite is for someone else in your family, choose them above."}
+              </p>
+              {context.inviter_email ? (
+                <a
+                  href={`mailto:${context.inviter_email}?subject=${encodeURIComponent(
+                    `Partner invite for ${context.event_name}`,
+                  )}&body=${encodeURIComponent(
+                    `Hi ${context.inviter_first_name},\n\nI couldn't accept your partner invite for ${context.event_name} — it went to someone else's account. Could you change your partner and choose me again? ${refusedHint}\n\nThanks!`,
+                  )}`}
+                  style={{ ...primaryBtnLarge, display: "block", marginTop: 14, textAlign: "center", textDecoration: "none" }}
+                >
+                  Email {context.inviter_first_name}
+                </a>
+              ) : context.inviter_phone ? (
+                <a
+                  href={`tel:${context.inviter_phone}`}
+                  style={{ ...primaryBtnLarge, display: "block", marginTop: 14, textAlign: "center", textDecoration: "none" }}
+                >
+                  Call {context.inviter_first_name}
+                </a>
+              ) : (
+                <p style={{ margin: "10px 0 0", fontSize: 14, lineHeight: 1.5 }}>
+                  We don't have contact details for {context.inviter_first_name} —
+                  reach them however you normally would.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
+      {declineRefused && !isRefused && (
+        <div style={{ ...statusPanelStyle("warn"), marginTop: 16 }}>
+          <strong style={{ display: "block", marginBottom: 6 }}>
+            This invite can't be declined from your account
+          </strong>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+            You can still accept it below. If you can't play,{" "}
+            {context.inviter_email || context.inviter_phone ? (
+              <a
+                href={
+                  context.inviter_email
+                    ? `mailto:${context.inviter_email}?subject=${encodeURIComponent(
+                        `Partner invite for ${context.event_name}`,
+                      )}`
+                    : `tel:${context.inviter_phone}`
+                }
+                style={declineForChildLinkStyle}
+              >
+                let {context.inviter_first_name} know
+              </a>
+            ) : (
+              <>let {context.inviter_first_name} know</>
+            )}{" "}
+            so they can pick another partner.
+          </p>
+        </div>
+      )}
+
+      {(isRefused || isOwnEntryIneligible) && <BackToTournament context={context} />}
+
+      {!isRefused && (
       <div style={{ display: "flex", gap: 8, marginTop: 20 }}>
+        {!isOwnEntryIneligible && (
         <button
           onClick={() => void onAccept()}
           disabled={isBusy}
@@ -515,8 +782,15 @@ export default function PartnerAcceptPage() {
         >
           {phase === "accepting"
             ? "Accepting…"
-            : `Accept — I'll be ${context.inviter_first_name}'s partner`}
+            : actingChild
+              ? `Accept — ${actingChild.first_name} will be ${context.inviter_first_name}'s partner`
+              : `Accept — I'll be ${context.inviter_first_name}'s partner`}
         </button>
+        )}
+        {/* Declining is the invited player's own act; the server does not yet
+            let a parent decline for a child, so the way out is offered as a
+            line under the buttons instead. */}
+        {!actingChild && canDecline && !declineRefused && (
         <button
           onClick={() => setShowDeclineModal(true)}
           disabled={isBusy}
@@ -528,7 +802,32 @@ export default function PartnerAcceptPage() {
         >
           Decline
         </button>
+        )}
       </div>
+      )}
+
+      {!isRefused && !declineRefused && (actingChild || !canDecline) && (
+        <p style={{ margin: "14px 0 0", fontSize: 14, color: inkSoft, lineHeight: 1.5 }}>
+          {actingChild ? `${actingChild.first_name} can't play?` : "Can't play?"}{" "}
+          {context.inviter_email || context.inviter_phone ? (
+            <a
+              href={
+                context.inviter_email
+                  ? `mailto:${context.inviter_email}?subject=${encodeURIComponent(
+                      `Partner invite for ${context.event_name}`,
+                    )}`
+                  : `tel:${context.inviter_phone}`
+              }
+              style={declineForChildLinkStyle}
+            >
+              Let {context.inviter_first_name} know
+            </a>
+          ) : (
+            <>Let {context.inviter_first_name} know</>
+          )}{" "}
+          so they can pick another partner.
+        </p>
+      )}
 
       {showDeclineModal && (
         <ConfirmModal
@@ -552,6 +851,43 @@ export default function PartnerAcceptPage() {
 // ─────────────────────────────────────────────────────────────────────
 // Bits
 // ─────────────────────────────────────────────────────────────────────
+
+// Inline link, padded so the tap area reaches 44px without moving the text.
+const declineForChildLinkStyle: CSSProperties = {
+  color: ink,
+  fontWeight: 600,
+  textDecoration: "underline",
+  display: "inline-block",
+  padding: "12px 0",
+  margin: "-12px 0",
+};
+
+const whoFieldsetStyle: CSSProperties = {
+  margin: "16px 0 0",
+  padding: "10px 14px 6px",
+  border: `1px solid ${rule}`,
+  borderRadius: 10,
+  background: "#fff",
+  minWidth: 0,
+};
+
+const whoLegendStyle: CSSProperties = {
+  padding: "0 6px",
+  fontSize: 12,
+  fontWeight: 600,
+  color: inkSoft,
+};
+
+// 44px rows so each choice is a comfortable tap target on a phone.
+const whoOptionStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  minHeight: 44,
+  fontSize: 14,
+  color: ink,
+  cursor: "pointer",
+};
 
 function Shell({ children }: { children: ReactNode }) {
   return (
@@ -605,6 +941,20 @@ function InviteContextHeader({
       </div>
     </div>
   );
+}
+
+// Server refusals that mean the invite is over for this page — no button here
+// can succeed — mapped to plain words for the end-state screen. null = not one.
+function terminalMessage(raw: string): string | null {
+  if (raw.includes("invite is not pending"))
+    return "This invite has already been answered or withdrawn, so it can't be accepted or declined any more.";
+  if (raw.includes("invite not found"))
+    return "This invite no longer exists. It may have been withdrawn.";
+  if (raw.includes("inviter has no registration"))
+    return "The person who invited you is no longer registered for this event, so this invite can't be accepted.";
+  if (raw.includes("caller is the inviter"))
+    return "This is your own invite — it's waiting for your partner to answer.";
+  return null;
 }
 
 function BackToTournament({ context }: { context: InviteContext }) {

@@ -39,7 +39,15 @@ import {
   headingFontStack,
   monoFontStack,
 } from "../../lib/publicTheme";
+import {
+  buildTeams,
+  teamByAnyRegId as indexTeamsByRegId,
+  type EventRegistration,
+  type Player,
+  type Team,
+} from "../../lib/bracketTeams";
 import type { Database } from "../../types/supabase";
+import { TeamLinks } from "../../components/PlayerLink";
 
 // Court count now lives on the selected venue (locations.court_count),
 // joined in on the tournament fetch below.
@@ -47,9 +55,6 @@ type Tournament = Database["public"]["Tables"]["tournaments"]["Row"] & {
   locations: { court_count: number | null } | null;
 };
 type Event = Database["public"]["Tables"]["events"]["Row"];
-type Player = Database["public"]["Tables"]["players"]["Row"];
-type EventRegistration =
-  Database["public"]["Tables"]["event_registrations"]["Row"];
 type EventCourt = Database["public"]["Tables"]["event_courts"]["Row"];
 // started_at / ended_at / duration_seconds are newer than the generated
 // types (migration 20261002120000); extend locally until `supabase gen
@@ -58,12 +63,6 @@ type Match = Database["public"]["Tables"]["matches"]["Row"] & {
   started_at?: string | null;
   ended_at?: string | null;
   duration_seconds?: number | null;
-};
-
-type Team = {
-  captainRegId: string;
-  partnerRegId: string | null;
-  label: string;
 };
 
 type RankedSuggestion = {
@@ -217,7 +216,7 @@ export default function TournamentCourtManagerPage() {
   }, [reload]);
 
   const teamByAnyRegId = useMemo(
-    () => buildTeamLookup(regs, players),
+    () => indexTeamsByRegId(buildTeams(regs, players)),
     [regs, players],
   );
   const eventById = useMemo(
@@ -470,6 +469,41 @@ export default function TournamentCourtManagerPage() {
     await reload();
   };
 
+  // Move a court to a different event (or free it) mid-tournament. The
+  // bracket being built must not freeze court allocation: the director
+  // re-points a court here and the suggestions follow. Only the court's
+  // rows for events in play are touched — a not-yet-started event's
+  // planned courts stay as they were.
+  const onReassignCourt = async (courtNumber: number, eventId: string | null) => {
+    setError(null);
+    const activeIds = activeEvents.map((e) => e.id);
+    if (activeIds.length > 0) {
+      const { error: delErr } = await supabase
+        .from("event_courts")
+        .delete()
+        .eq("court_number", courtNumber)
+        .in("event_id", activeIds);
+      if (delErr) {
+        setError(delErr.message);
+        return;
+      }
+    }
+    if (eventId) {
+      const { error: insErr } = await supabase
+        .from("event_courts")
+        .insert({ event_id: eventId, court_number: courtNumber });
+      if (insErr) {
+        // The delete landed, so the court is now free. Reload first (reload
+        // clears the error), then say which half failed.
+        await reload();
+        const evName = activeEvents.find((e) => e.id === eventId)?.name ?? "that event";
+        setError(`Court ${courtNumber} was freed but couldn't be given to ${evName}: ${insErr.message}`);
+        return;
+      }
+    }
+    await reload();
+  };
+
   const [simulating, setSimulating] = useState(false);
 
   // Dev/test helper: load every empty court with its current
@@ -634,6 +668,9 @@ export default function TournamentCourtManagerPage() {
             {completedCount} completed · {inProgressCount} in progress ·{" "}
             {pendingCount} pending
           </p>
+          <p style={{ color: inkSoft, margin: "4px 0 0", fontSize: 13, fontFamily: bodyFontStack }}>
+            Use “Court for” on any court to move it to another event.
+          </p>
         </div>
         <button
           onClick={onSimulateRound}
@@ -744,6 +781,11 @@ export default function TournamentCourtManagerPage() {
               onLoad={(matchId) => onLoad(matchId, courtName)}
               onCancel={onCancel}
               onSubmitScore={onSubmitScore}
+              courtFor={{
+                ownerId,
+                events: activeEvents,
+                onChange: (evId) => onReassignCourt(cn, evId),
+              }}
               pickerOptions={
                 ownerId
                   ? (rankedByEvent.get(ownerId) ?? [])
@@ -825,8 +867,8 @@ export default function TournamentCourtManagerPage() {
                           {label}
                         </td>
                         <td style={tdStyle}>{ev?.name ?? "—"}</td>
-                        <td style={tdStyle}>{teamA?.label ?? "—"}</td>
-                        <td style={tdStyle}>{teamB?.label ?? "—"}</td>
+                        <td style={tdStyle}><TeamLinks team={teamA} empty="—" newTab /></td>
+                        <td style={tdStyle}><TeamLinks team={teamB} empty="—" newTab /></td>
                         <td style={{ ...tdStyle, color: inkMuted }}>
                           {score === 0 ? "Never" : relativeMinutes(score)}
                         </td>
@@ -860,6 +902,7 @@ function CourtCard({
   onLoad,
   onCancel,
   onSubmitScore,
+  courtFor,
 }: {
   courtName: string;
   owner: Event | null;
@@ -873,6 +916,7 @@ function CourtCard({
   onLoad: (matchId: string) => Promise<void>;
   onCancel: (matchId: string) => Promise<void>;
   onSubmitScore: (m: Match, a: number, b: number) => Promise<void>;
+  courtFor: CourtForProps;
 }) {
   const [busy, setBusy] = useState(false);
   const [scoreA, setScoreA] = useState("");
@@ -884,6 +928,10 @@ function CourtCard({
   // Local state resets cleanly on assignment change because the parent
   // keys this card on assigned + owner.
 
+  // New tab: this is a live board and a half-typed score would be lost.
+  const teamLinks = (regId: string | null) => (
+    <TeamLinks team={regId ? teamByAnyRegId.get(regId) : null} empty="—" newTab />
+  );
   const teamLabel = (regId: string | null) =>
     regId ? (teamByAnyRegId.get(regId)?.label ?? "—") : "—";
 
@@ -923,14 +971,15 @@ function CourtCard({
           eventName={assignedEvent?.name ?? null}
           status="In progress"
           statusColor={successFg}
+          courtFor={courtFor}
         />
         <StageBadge label={assignedStageLabel} />
         <div style={teamRow}>
-          <span style={teamNameStyle}>{teamLabel(assigned.team_a_reg_id)}</span>
+          <span style={teamNameStyle}>{teamLinks(assigned.team_a_reg_id)}</span>
         </div>
         <div style={{ ...teamRow, color: inkMuted }}>vs</div>
         <div style={teamRow}>
-          <span style={teamNameStyle}>{teamLabel(assigned.team_b_reg_id)}</span>
+          <span style={teamNameStyle}>{teamLinks(assigned.team_b_reg_id)}</span>
         </div>
 
         <MatchTimer
@@ -1052,6 +1101,7 @@ function CourtCard({
           eventName={null}
           status="Unassigned"
           statusColor={inkMuted}
+          courtFor={courtFor}
         />
         <div
           style={{
@@ -1062,7 +1112,7 @@ function CourtCard({
             fontFamily: bodyFontStack,
           }}
         >
-          Assign this court to an event from the tournament page.
+          Pick an event above to use this court.
         </div>
       </div>
     );
@@ -1075,6 +1125,7 @@ function CourtCard({
         eventName={owner.name}
         status="Empty"
         statusColor={inkMuted}
+        courtFor={courtFor}
       />
       <StageBadge label={suggestionStageLabel} />
 
@@ -1082,13 +1133,13 @@ function CourtCard({
         <>
           <div style={{ ...teamRow, color: inkSoft }}>
             <span style={{ ...teamNameStyle, fontWeight: 500 }}>
-              {teamLabel(suggestion.team_a_reg_id)}
+              {teamLinks(suggestion.team_a_reg_id)}
             </span>
           </div>
           <div style={{ ...teamRow, color: inkMuted }}>vs</div>
           <div style={{ ...teamRow, color: inkSoft }}>
             <span style={{ ...teamNameStyle, fontWeight: 500 }}>
-              {teamLabel(suggestion.team_b_reg_id)}
+              {teamLinks(suggestion.team_b_reg_id)}
             </span>
           </div>
           <div
@@ -1203,16 +1254,76 @@ function CourtCard({
   );
 }
 
+type CourtForProps = {
+  ownerId: string | null;
+  events: Event[];
+  onChange: (eventId: string | null) => Promise<void>;
+};
+
+// "Court for" picker on every court card — re-points the court at another
+// event in play (or frees it) at any time, including after the bracket is
+// built. Mobile: full-width select, 44px tap target.
+function CourtForSelect({ courtName, courtFor }: { courtName: string; courtFor: CourtForProps }) {
+  const [saving, setSaving] = useState(false);
+  return (
+    <label
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        marginTop: 6,
+        fontSize: 12,
+        color: inkSoft,
+        fontFamily: bodyFontStack,
+      }}
+    >
+      <span style={{ whiteSpace: "nowrap" }}>Court for</span>
+      <select
+        aria-label={`Event using ${courtName}`}
+        value={courtFor.ownerId ?? ""}
+        disabled={saving}
+        onChange={async (e) => {
+          setSaving(true);
+          await courtFor.onChange(e.target.value || null);
+          setSaving(false);
+        }}
+        style={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 44,
+          padding: "6px 8px",
+          fontSize: 14,
+          fontFamily: bodyFontStack,
+          color: ink,
+          background: "#fff",
+          border: `1px solid ${inkMuted}`,
+          borderRadius: 6,
+          cursor: saving ? "wait" : "pointer",
+        }}
+      >
+        <option value="">Unassigned</option>
+        {courtFor.events.map((ev) => (
+          <option key={ev.id} value={ev.id}>
+            {ev.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function CardHeader({
   courtName,
   eventName,
   status,
   statusColor,
+  courtFor,
 }: {
   courtName: string;
   eventName: string | null;
   status: string;
   statusColor: string;
+  courtFor?: CourtForProps;
 }) {
   return (
     <div style={{ marginBottom: 12 }}>
@@ -1236,11 +1347,12 @@ function CardHeader({
           {status}
         </span>
       </div>
-      {eventName && (
+      {eventName && (!courtFor || eventName !== courtFor.events.find((e) => e.id === courtFor.ownerId)?.name) && (
         <div style={{ fontSize: 12, color: inkSoft, marginTop: 2, fontFamily: bodyFontStack }}>
           {eventName}
         </div>
       )}
+      {courtFor && <CourtForSelect courtName={courtName} courtFor={courtFor} />}
     </div>
   );
 }
@@ -1275,51 +1387,6 @@ function StageBadge({ label }: { label: string | null }) {
 // ─────────────────────────────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────────────────────────────
-
-function buildTeamLookup(
-  regs: EventRegistration[],
-  players: Player[],
-): Map<string, Team> {
-  const playerById = new Map(players.map((p) => [p.id, p]));
-  const regById = new Map(regs.map((r) => [r.id, r]));
-  const lookup = new Map<string, Team>();
-
-  const seen = new Set<string>();
-  for (const r of regs) {
-    if (seen.has(r.id)) continue;
-    seen.add(r.id);
-
-    let captainReg: EventRegistration = r;
-    let partnerReg: EventRegistration | null = null;
-    if (r.partner_registration_id) {
-      const pr = regById.get(r.partner_registration_id);
-      if (pr) {
-        seen.add(pr.id);
-        if (pr.id < captainReg.id) {
-          partnerReg = captainReg;
-          captainReg = pr;
-        } else {
-          partnerReg = pr;
-        }
-      }
-    }
-
-    const captain = playerById.get(captainReg.player_id);
-    if (!captain) continue;
-    const partner = partnerReg ? playerById.get(partnerReg.player_id) : null;
-    const label = partner
-      ? `${captain.first_name} ${captain.last_name} / ${partner.first_name} ${partner.last_name}`
-      : `${captain.first_name} ${captain.last_name}`;
-    const team: Team = {
-      captainRegId: captainReg.id,
-      partnerRegId: partnerReg?.id ?? null,
-      label,
-    };
-    lookup.set(captainReg.id, team);
-    if (partnerReg) lookup.set(partnerReg.id, team);
-  }
-  return lookup;
-}
 
 // ─────────────────────────────────────────────────────────────────────
 // UI bits

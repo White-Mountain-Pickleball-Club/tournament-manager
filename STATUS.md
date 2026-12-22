@@ -5,6 +5,25 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-22 — Tournament admin home, one stage at a time (#1347): built, PR not opened yet
+
+**State:** branch `feature/admin-stage-nav`. The home opens on the stage the tournament is at (Build, Sign-ups, Set up,
+Run, Wrap up) and shows only that stage's tools, with one filled button. Everything else is under "All tools".
+Brief and evidence: `docs/design/tournament-admin-stages.md`.
+
+- Stage is worked out from existing data (`web/src/lib/tournamentStage.ts`), never stored. `?stage=` overrides it.
+- One tool list, `web/src/lib/tournamentTools.ts`. No tool was removed. No migration.
+- Changed behavior: an action that fails shows its error where it happened, instead of replacing the page; draft and
+  ready events start only through the event's guided setup.
+- The setup wizard and Schedule fit a phone (merged with main's #1349 layout; one implementation kept).
+- A result comes into view, or is said at the foot of the screen if the organizer has scrolled on; changes the automatic rules would undo are explained, not offered.
+- Design critic: twenty FAILs, then PASS on `c0098fbfeb25f85a`, all in `.design/verdicts/`.
+- Staff see no control the database would refuse on the tournaments list, home, Schedule, coupons, contacts and wizard (the event page is #1361); a save that changes no row is reported as a refusal (`web/src/lib/refused.ts`).
+- Not checked: a refund or a tournament cancellation that succeeds, and emails (server functions weren't running locally).
+- Open for Ron: should Publish always go through the review step? Both ways still work.
+- Next: #1348 (All tools on every tournament page, architecture check first),
+  #1363 (tournaments list on a phone), #1361 (event page: staff controls that silently do nothing).
+
 ## 2026-12-21 — Simpler tournament admin, organized by stage (in progress)
 
 **State:** Jony (Design Lead) is walking the five stages; no app code changed yet. Branch `feature/admin-stage-nav`.

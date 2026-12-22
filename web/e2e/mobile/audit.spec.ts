@@ -290,6 +290,22 @@ test.describe("mobile audit — layout assertions", () => {
       page.viewportSize()!.width + 1,
     );
   });
+
+  test("users and roles — populated page fits the viewport", async ({ page }, ti) => {
+    await loginAs(page, SEED.organizerEmail);
+    await page.goto(`/admin/${SEED.orgSlug}/settings/users`);
+    await expect(page.getByRole("heading", { name: "Users and Roles" }).first()).toBeVisible();
+    // Populated: at least the signed-in organizer's own row is listed.
+    await expect(page.getByText(SEED.organizerEmail).first()).toBeVisible();
+    await snap(page, ti, "org-users-and-roles");
+    await assertNoPageOverflow(page, "Users and Roles");
+    const add = page.getByRole("heading", { name: "Add a person" });
+    await add.scrollIntoViewIfNeeded();
+    const box = await add.boundingBox();
+    expect(Math.round(box!.x + box!.width), "Add panel right edge within viewport").toBeLessThanOrEqual(
+      page.viewportSize()!.width + 1,
+    );
+  });
 });
 
 // ── Screenshot-only smoke captures (artifacts, not gates) for the rest of the

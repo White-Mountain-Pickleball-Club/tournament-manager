@@ -5,13 +5,14 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import type { SupabaseClient } from "@supabase/supabase-js";
 // playoff_seeding landed in migration 20260911190000; generated types lag it.
 const untyped = supabase as unknown as SupabaseClient;
 type PlayoffSeeding = "overall" | "cross_pool";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
 import { bracketRoundsForN } from "../../lib/playoffBracket";
@@ -1254,12 +1255,10 @@ export function EventSettingsForm({
   // Page (/edit route): back-link + header around the same form.
   return (
     <div style={{ maxWidth: 720, fontFamily: bodyFontStack }}>
-      <Link
-        to={`/admin/${org.slug}/tournaments/${tournamentSlug}${mode === "edit" && event ? `/events/${event.id}` : ""}`}
-        style={{ color: courtBlue, textDecoration: "none", fontSize: 13 }}
-      >
-        ← {mode === "edit" && event ? event.name : tournament.name}
-      </Link>
+      <TournamentHeaderRow
+        backTo={`/admin/${org.slug}/tournaments/${tournamentSlug}${mode === "edit" && event ? `/events/${event.id}` : ""}`}
+        backLabel={mode === "edit" && event ? event.name : tournament.name}
+      />
       <header style={{ margin: "12px 0 24px" }}>
         <h1 style={{ margin: 0, fontSize: 22, fontFamily: displayFontStack, color: ink }}>
           {mode === "create" ? "New event" : "Edit event"}

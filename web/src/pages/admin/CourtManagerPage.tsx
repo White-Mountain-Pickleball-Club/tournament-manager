@@ -6,12 +6,13 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { assignSuggestions } from "../../lib/courtSuggestions";
 import MatchTimer from "../../components/MatchTimer";
 import { plannedMinutesFor } from "../../lib/matchTiming";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { autoTransitionEventStatus } from "../../lib/eventStatus";
 import {
   matchLabel,
@@ -29,7 +30,6 @@ import {
   cream,
   rule,
   ruleSoft,
-  courtBlue,
   successBg,
   successFg,
   dangerBg,
@@ -403,12 +403,7 @@ export default function CourtManagerPage() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       <div>
-        <Link
-          to={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`}
-          style={{ color: courtBlue, textDecoration: "none", fontSize: 13, fontFamily: bodyFontStack }}
-        >
-          ← {event.name}
-        </Link>
+        <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`} backLabel={event.name} />
         <div
           style={{
             display: "flex",

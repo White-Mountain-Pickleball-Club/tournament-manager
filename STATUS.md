@@ -4706,3 +4706,9 @@ Public tournament page now shows a grey page-shaped skeleton (header band, tab b
 
 ## 2026-12-22 — #1365 nightly E2E red after #1344 (Builder)
 Not a product bug — two test-side causes. (1) Seed tournament had no venue, so Schedule showed the "set a court count" notice and `.sched-table` never rendered (specs from #1349 landed after the last green run). Seed now creates "E2E Venue" (4 courts) and links it. (2) Users and Roles audit looked for the "Add a person" heading, which only exists after the button opens the panel; the test now clicks it first. Next: nightly re-run on `main` after merge.
+
+## 2026-12-22 — Builder: #1348 All tools menu on every tournament page
+- Extracted the All tools disclosure from `StageHome` into `AllToolsMenu` (button styles to `toolButtonStyles.ts`); new `TournamentHeaderRow` (back link + menu, hidden in print) replaces the back link on every tournament admin page except the wizard (attendees, waitlist, check-in, schedule, courts, briefing, summary, donations, coupons, contacts, PB import, bulk edit, merge events, change requests, event console/settings/court manager/pairing/pool sheets/scorecards).
+- Off the home page the menu lists navigation tools only; status changes stay on the home with their confirms. Current page is `aria-current="page"`.
+- Row fetches its own small tournament lookup (status, donations, event count) rather than taking each page's data.
+- Phone spec `mock-admin-all-tools.spec.ts` (check-in, court manager) green with the stage-home spec. Next: reviewer; design critic verdict pending at PR time.

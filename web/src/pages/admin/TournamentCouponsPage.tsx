@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Database } from "../../types/supabase";
 
@@ -200,15 +201,7 @@ export default function TournamentCouponsPage({
   return (
     <div style={outerStyle}>
       {!embedded && (
-        <nav style={{ fontSize: 13, color: "#888", marginBottom: 16 }}>
-          <Link
-            to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-            style={{ color: "#2563eb", textDecoration: "none" }}
-          >
-            {tournament.name}
-          </Link>
-          {" / Coupons"}
-        </nav>
+        <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="coupons" />
       )}
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>

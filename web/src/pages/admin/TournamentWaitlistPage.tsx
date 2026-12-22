@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
 import {
   loadWaitlists,
@@ -143,11 +144,7 @@ export default function TournamentWaitlistPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <p style={{ margin: "0 0 6px", fontSize: 13 }}>
-        <Link to={base} style={{ color: inkSoft }}>
-          ← {tournament.name}
-        </Link>
-      </p>
+      <TournamentHeaderRow backTo={base} backLabel={tournament.name} currentToolId="waitlist" />
       <h1 style={displayHeading}>Waitlist</h1>
       <p
         style={{

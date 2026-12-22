@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { useAuth } from "../../auth/AuthProvider";
 import type { Database } from "../../types/supabase";
 import {
@@ -19,7 +20,6 @@ import {
   dangerFg,
   warnBg,
   warnFg,
-  breadcrumbLinkStyle,
   pageH1Style,
   ctaPrimaryStyle,
   ctaSecondaryStyle,
@@ -238,12 +238,7 @@ export default function ChangeRequestsPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack }}>
-      <Link
-        to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-        style={breadcrumbLinkStyle}
-      >
-        ← {tournament.name}
-      </Link>
+      <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} />
 
       <div
         style={{

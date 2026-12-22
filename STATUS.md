@@ -5,6 +5,15 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-21 — Simpler tournament admin, organized by stage (in progress)
+
+**State:** Jony (Design Lead) is walking the five stages; no app code changed yet. Branch `feature/admin-stage-nav`.
+
+- Ask (Ron): work with Jony through building, registration, setup, running and post to learn which tools are needed, then simplify — "a LOT of buttons in the admin and there is no organization".
+- Baseline seen on the local stack: a game-day tournament home opens with 16 near-equal header buttons, plus up to 6 per event.
+- Local stack is up (Docker restarted once: VM network hung) with one seeded tournament per stage, slugs `stage-building|registration|setup|running|post`. Local data only.
+- Next: Jony's findings land in `docs/design/tournament-admin-stages.md`; build the structure into the real screens; check at 390 and 1280; open the PR.
+
 ## 2026-12-21 — Waitlist on a bracket's Teams tab (#1341)
 
 - Names (#1326) and Family (#1327) are LIVE on PROD: promotion #1335, merged 2026-12-21T04:24Z.

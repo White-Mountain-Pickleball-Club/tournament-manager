@@ -5,7 +5,7 @@ Checklist numbers refer to daemon `infrastructure/design-gate/CHECKLIST.md`.
 
 **The answer in one paragraph.** The tournament home shows one stage at a time: Build, Sign-ups, Set up, Run, Wrap up.
 It opens on the stage the tournament's own data points to, and the other four are one tap away. Each stage has one
-filled button and a short list of named tools. A **Tools** menu on every tournament page reaches every tool without
+filled button and a short list of named tools. A **Tools** menu on the home (every tournament page is #1348) reaches every tool without
 going home. Event cards drop from up to 10 visible controls to 2, plus one or two rows that open. No tool is lost, and nothing about what a tool
 does changes.
 
@@ -87,7 +87,7 @@ The first matching row wins. It is worked out on page load, after the existing s
 2. **Some events running, others not.** One live event opens Run. Each event card acts on its own status, so an event that
    hasn't started offers "Set up & start" next to one that is playing.
 3. **A tool needed out of its stage.** Two taps from any tournament page: Tools, then the tool.
-4. **Tool to tool.** The same Tools menu, on the same row as the back link.
+4. **Tool to tool.** The same Tools menu, on the same row as the back link. Not built yet: #1348.
 
 ### The Tools menu
 
@@ -325,6 +325,7 @@ A change can switch the stage or re-sort the cards, and its reply can take secon
 - **Touched, and what changed is still on screen:** it stays at the same height. The page moves around it, not the other way.
 - **Touched, and it has been scrolled away (or it is new, like a copy):** the page stays where it is, and the result is said at the bottom of the screen, naming the item, with Show and Dismiss. This holds for successes and refusals alike, so no result is ever silent.
 - **Confirmed in a dialog** (cancel, delete, approve, deny): the dialog stays open until the reply, so the organizer has not moved on. The result always comes into view. When the row is gone (a delete, an approved or denied refund) it is said at the bottom of the screen for ten seconds.
+- **On the tournaments list**, where Archive has no confirmation, no row ever moves: an archived or deleted row keeps its place and says so until the list is opened again, and a refusal is said at the bottom of the screen until dismissed.
 - **A refresh that fails after a save** never replaces a refusal. If the organizer has moved on, it waits at the end of the page.
 
 ## Who can change what
@@ -333,7 +334,7 @@ The database takes changes to a tournament, its events, courts, coupons and cont
 - Staff see the stages, events and read-only tools, with no control that would be refused, and one line saying who can make changes. Schedule and the tournaments list are read-only for them, and Run's filled button is Check-in.
 - Pages that only make those changes (new tournament, setup wizard, event forms, merge, court manager) turn staff away with the same line when reached by a shared link.
 - Staff tools, checked against the database rules: Attendees, Waitlist, Change requests, Check-in, Import, Offline field and Player briefing take staff changes; Donations, Contacts, Schedule and Summary report change nothing for them. The event's own page still shows staff controls it should not; that is a separate story.
-- Every save on the home, coupons and contacts asks for the row it changed. No row back is a refusal, and is said as one.
+- Every save on the tournaments list, home, coupons and contacts asks for the row it changed. No row back is a refusal, and is said as one.
 
 ## Relation to the code-only brief
 A shorter brief for the same work landed on `main` first (#1358), written from the code without the rendered stages or this branch. This file replaces it and keeps its structure: the same five stages, one filled button each, "Needs you", "All tools", and More / Courts on the event card. Where the two differ, this one describes what was built and graded:

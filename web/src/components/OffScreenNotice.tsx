@@ -35,7 +35,8 @@ function noticeHost() {
 // The result of an action that finished after the organizer scrolled away from
 // it. Shown at the foot of the screen while `element` is off screen, and gone
 // for good once it has been seen or dismissed. With no `element` there is
-// nothing left to show (a deleted row), so it is said for ten seconds.
+// nothing left to show (a deleted row), so it is said for ten seconds, or
+// until dismissed when it is a refusal.
 export function OffScreenNotice({
   message,
   element,
@@ -52,6 +53,7 @@ export function OffScreenNotice({
   useEffect(() => {
     if (done) return;
     if (!element) {
+      if (failed) return; // a reason nothing else on the page gives
       const timer = setTimeout(() => setDone(true), 10_000);
       return () => clearTimeout(timer);
     }
@@ -69,7 +71,7 @@ export function OffScreenNotice({
     );
     watcher.observe(el);
     return () => watcher.disconnect();
-  }, [element, done]);
+  }, [element, done, failed]);
   const finished = useRef(onDone);
   useEffect(() => {
     if (done) finished.current?.();
@@ -78,7 +80,7 @@ export function OffScreenNotice({
   return createPortal(
     <div
       className="off-screen-notice"
-      role={failed ? undefined : "status"}
+      role={!failed ? "status" : element ? undefined : "alert"}
       style={{
         boxSizing: "border-box",
         display: "flex",

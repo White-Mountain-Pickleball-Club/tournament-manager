@@ -830,18 +830,58 @@ test("staff are never sent to a page that only saves refused changes", async ({ 
   await expect(main.locator('a[href$="/schedule"]')).toHaveCount(0);
 });
 
-test("the tournaments list keeps a tournament whose archive or delete changed nothing", async ({ page }) => {
+for (const reply of ["refusal", "success"] as const) {
+  test(`the tournaments list never moves an organizer who scrolled on: ${reply}`, async ({ page }) => {
+    await open(page, { status: "closed" }, "active");
+    const rows = Array.from({ length: 30 }, (_, n) => ({
+      id: `t-${n}`, name: `Open ${n}`, slug: `open-${n}`, status: "closed", starts_at: at(20), ends_at: at(21), archived_at: null,
+    }));
+    await page.route("**/rest/v1/tournaments?**", async (route) => {
+      if (route.request().method() === "GET") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) });
+      await new Promise((done) => setTimeout(done, SLOW));
+      await route.fulfill({ status: 200, contentType: "application/json", body: reply === "refusal" ? "[]" : JSON.stringify([{ id: "t-0" }]) });
+    });
+    await page.goto("/admin/demo/tournaments");
+    const main = page.locator(".admin-main");
+    await main.getByRole("button", { name: "Archive", exact: true }).first().click();
+    await page.mouse.move(150, 400);
+    await page.mouse.wheel(0, 700);
+    await page.waitForTimeout(300);
+    const row = main.getByRole("link", { name: "Open 20", exact: true });
+    const before = (await row.boundingBox())!.y;
+    const notice = page.locator(".off-screen-notice");
+    await expect(notice).toContainText(reply === "refusal" ? "Couldn't archive Open 0. Nothing was changed" : "Archived Open 0.");
+    await page.waitForTimeout(300);
+    expect(Math.abs((await row.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+    await expect(main.locator("tbody tr").first().getByRole("button", { name: "Archive", exact: true })).toHaveCount(reply === "refusal" ? 1 : 0);
+  });
+}
+
+test("a refused delete on the tournaments list gives its reason", async ({ page }) => {
   await open(page, { status: "closed" }, "active");
   await page.route("**/rest/v1/tournaments?**", (route) => route.request().method() === "PATCH"
     ? route.fulfill({ status: 200, contentType: "application/json", body: "[]" }) : route.fallback());
   await page.goto("/admin/demo/tournaments");
   const main = page.locator(".admin-main");
-  await main.getByRole("button", { name: "Archive", exact: true }).click();
-  await expect(main.getByText(/Couldn't archive Winter Open\. Nothing was changed/)).toBeVisible();
   await main.getByRole("button", { name: "Delete", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(main.getByText(/Couldn't delete Winter Open\. Nothing was changed/)).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: /^Delete/ }).click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't delete Winter Open. Nothing was changed");
+  await expect(page.getByRole("alert")).toBeInViewport();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Winter Open" })).toBeVisible();
+});
+
+test("a tournaments list that can't load says so and tries again", async ({ page }) => {
+  await open(page, { status: "closed" }, "active");
+  let down = true;
+  await page.route("**/rest/v1/tournaments?**", (route) => down
+    ? route.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ message: "Server said no" }) }) : route.fallback());
+  await page.goto("/admin/demo/tournaments");
+  await expect(page.getByText("Couldn't load your tournaments. Server said no")).toBeVisible();
+  await expect(page.locator(".admin-main").getByText("Loading…")).toHaveCount(0);
+  down = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("link", { name: "Winter Open" })).toBeVisible();
 });
 
 // The database refuses by changing no rows, with no error.

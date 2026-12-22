@@ -12,6 +12,7 @@ import { assignSuggestions } from "../../lib/courtSuggestions";
 import MatchTimer from "../../components/MatchTimer";
 import { plannedMinutesFor } from "../../lib/matchTiming";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { usePlatformAdmin } from "../../hooks/usePlatformAdmin";
 import { autoTransitionEventStatus } from "../../lib/eventStatus";
 import {
   matchLabel,
@@ -505,6 +506,9 @@ export default function TournamentCourtManagerPage() {
   };
 
   const [simulating, setSimulating] = useState(false);
+  // Simulate round fills in random scores: testing only, never offered to
+  // organizers running a live tournament.
+  const isPlatformAdmin = usePlatformAdmin() === true;
 
   // Dev/test helper: load every empty court with its current
   // suggestion, then auto-score every in-progress match using random
@@ -672,19 +676,21 @@ export default function TournamentCourtManagerPage() {
             Use “Court for” on any court to move it to another event.
           </p>
         </div>
-        <button
-          onClick={onSimulateRound}
-          disabled={!canSimulate || simulating}
-          title="Loads next-best suggestions onto empty courts and auto-scores every in-progress match. Useful for stress-testing the bracket — uses random sample scores."
-          style={{
-            ...secondaryBtn,
-            fontSize: 12,
-            cursor: !canSimulate || simulating ? "not-allowed" : "pointer",
-            opacity: !canSimulate || simulating ? 0.5 : 1,
-          }}
-        >
-          {simulating ? "Simulating…" : "Simulate round"}
-        </button>
+        {isPlatformAdmin && (
+          <button
+            onClick={onSimulateRound}
+            disabled={!canSimulate || simulating}
+            title="Loads next-best suggestions onto empty courts and auto-scores every in-progress match. Useful for stress-testing the bracket — uses random sample scores."
+            style={{
+              ...secondaryBtn,
+              fontSize: 12,
+              cursor: !canSimulate || simulating ? "not-allowed" : "pointer",
+              opacity: !canSimulate || simulating ? 0.5 : 1,
+            }}
+          >
+            {simulating ? "Simulating…" : "Simulate round"}
+          </button>
+        )}
       </div>
 
       {activeEvents.length === 0 && (

@@ -752,6 +752,81 @@ test("deleting an event says so", async ({ page }) => {
   await expect(page.locator(".off-screen-notice")).toBeInViewport({ ratio: 1 });
 });
 
+async function asStaff(page: Page) {
+  await page.route("**/rest/v1/organization_members**", (route) => {
+    const single = (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object");
+    const row = { role: "staff" };
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(single ? row : [row]) });
+  });
+}
+
+test("staff see the page without controls the database would refuse", async ({ page }) => {
+  await open(page, { status: "closed" }, "complete");
+  await savedRows(page);
+  await asStaff(page);
+  for (const stage of ["build", "signups", "setup", "run", "wrapup"]) {
+    await page.goto(`/admin/demo/tournaments/winter-open?stage=${stage}`);
+    await expect(page.getByText(/^Only owners and admins can change/).first()).toBeVisible();
+    const main = page.locator(".admin-main");
+    await expect(main.getByRole("link", { name: "Open →" }).first()).toBeVisible();
+    await expect(main.getByRole("link", { name: "2 events: open", exact: true })).toBeVisible();
+    await expect(main.getByRole("button", { name: /^(More|Courts|Verify|Mark complete|Reopen|Cancel tournament|Delete|Copy$)/ })).toHaveCount(0);
+    await expect(main.getByRole("link", { name: /Edit|New event|setup|Merge/i })).toHaveCount(0);
+  }
+  await page.goto("/admin/demo/tournaments/winter-open/contacts");
+  await expect(page.getByText("Only owners and admins can change contacts.")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Add contact|Edit|Remove|Move/ })).toHaveCount(0);
+});
+
+// The database refuses by changing no rows, with no error.
+test("a save that changed nothing is never called done", async ({ page }) => {
+  await open(page, { status: "published" }, "active");
+  await savedRows(page);
+  await page.route(/\/rest\/v1\/(events|tournaments|coupons|tournament_contacts)\?/, (route) =>
+    route.request().method() === "GET" ? route.fallback() : route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
+  );
+  const refused = page.getByRole("alert").filter({ hasText: "Nothing was changed." });
+  const claimed = page.locator(".off-screen-notice").filter({ hasText: /Deleted|Removed|closed|Deactivated|Moved/ });
+  const events = page.locator("#events");
+  await events.getByRole("button", { name: /^More/ }).first().click();
+  await events.getByRole("button", { name: "Delete", exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: /delete/i }).last().click();
+  await expect(refused).toBeInViewport({ ratio: 1 });
+  await page.getByRole("button", { name: "Close registration" }).click();
+  await expect(refused.filter({ hasText: "tournament's status" })).toBeInViewport({ ratio: 1 });
+  await expect(claimed).toHaveCount(0);
+  for (const [path, press, confirm] of [["coupons", "Deactivate"], ["coupons", "Delete", "Delete"], ["contacts", "Move down"], ["contacts", "Remove", "Remove"]]) {
+    await page.goto(`/admin/demo/tournaments/winter-open/${path}`);
+    await page.getByRole("button", { name: press, exact: true }).first().click();
+    if (confirm) await page.getByRole("dialog").getByRole("button", { name: new RegExp(confirm) }).last().click();
+    await expect(refused, `${path} ${press}`).toBeInViewport({ ratio: 1 });
+    await expect(claimed).toHaveCount(0);
+  }
+});
+
+test("the page doesn't slide when a notice goes away", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft");
+  await page.route("**/rest/v1/events?**", (route) =>
+    route.request().method() === "PATCH" ? route.fulfill({ status: 204 }) : route.fallback(),
+  );
+  const events = page.locator("#events");
+  await events.getByRole("button", { name: /^More/ }).last().click();
+  await events.getByRole("button", { name: "Delete", exact: true }).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: /delete/i }).last().click();
+  const notice = page.locator(".off-screen-notice");
+  await expect(notice).toBeVisible();
+  await page.mouse.move(180, 300);
+  await page.mouse.wheel(0, 9000);
+  await page.waitForTimeout(400);
+  const y = await page.evaluate(() => window.scrollY);
+  // At the very end, nothing sits under the notice.
+  const end = (await page.getByRole("button", { name: "Cancel tournament" }).boundingBox())!;
+  expect(end.y + end.height).toBeLessThanOrEqual((await notice.boundingBox())!.y);
+  await expect(notice).toHaveCount(0, { timeout: 12_000 });
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => window.scrollY)).toBe(y);
+});
+
 test("a refresh that fails partway doesn't empty the refund requests", async ({ page }) => {
   await open(page, { status: "closed" }, "complete");
   const request = {

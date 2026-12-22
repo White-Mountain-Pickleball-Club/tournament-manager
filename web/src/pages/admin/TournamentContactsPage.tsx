@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useResults } from "../../hooks/useResults";
+import { refusal } from "../../lib/refused";
 import { useMovedOn } from "../../hooks/useMovedOn";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { ActionError } from "../../components/ActionError";
@@ -54,7 +55,8 @@ export default function TournamentContactsPage({
 }: {
   embedded?: boolean;
 }) {
-  const { org } = useCurrentOrg();
+  const { org, role } = useCurrentOrg();
+  const isAdmin = role === "owner" || role === "admin";
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
   const outerStyle = embedded
     ? { fontFamily: bodyFontStack }
@@ -229,10 +231,9 @@ export default function TournamentContactsPage({
       receives_form_messages: editDraft.receives_form_messages,
       updated_at: new Date().toISOString(),
     };
-    const { error: err } = await supabase
-      .from("tournament_contacts")
-      .update(changes)
-      .eq("id", editingId);
+    const err = refusal(
+      await supabase.from("tournament_contacts").update(changes).eq("id", editingId).select("id"),
+    );
     setEditBusy(false);
     if (err) { setEditError({ message: `Couldn't save this contact. ${err.message}`, quiet: movedOn() }); return; }
     setEditingId(null);
@@ -243,10 +244,9 @@ export default function TournamentContactsPage({
   const handleDelete = async () => {
     if (!pendingDelete) return;
     clearRowError(pendingDelete.id);
-    const { error: err } = await supabase
-      .from("tournament_contacts")
-      .update({ deleted_at: new Date().toISOString() })
-      .eq("id", pendingDelete.id);
+    const err = refusal(
+      await supabase.from("tournament_contacts").update({ deleted_at: new Date().toISOString() }).eq("id", pendingDelete.id).select("id"),
+    );
     const movedOn = mark(); // the dialog was open until now
     setPendingDelete(null);
     if (err) {
@@ -275,11 +275,12 @@ export default function TournamentContactsPage({
         supabase
           .from("tournament_contacts")
           .update({ sort_order: c.sort_order, updated_at: new Date().toISOString() })
-          .eq("id", c.id),
+          .eq("id", c.id)
+          .select("id"),
       ),
     );
     setReorderBusy(null);
-    const failed = results.find((res) => res.error)?.error;
+    const failed = results.map(refusal).find((err) => err !== null);
     if (failed) {
       // Some may have saved, so check. If that fails as well, the same message
       // says so.
@@ -331,7 +332,7 @@ export default function TournamentContactsPage({
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
         <h1 style={{ ...pageH1Style, margin: 0 }}>Tournament Contacts</h1>
-        {loaded && !showAdd && (
+        {isAdmin && loaded && !showAdd && (
           <button
             onClick={() => { setShowAdd(true); setAddDraft(emptyDraft()); setAddError(null); }}
             style={ctaPrimaryStyle}
@@ -341,7 +342,9 @@ export default function TournamentContactsPage({
         )}
       </div>
 
-      {showAdd && (
+      {!isAdmin && <p style={{ margin: "0 0 16px", fontSize: 14, color: inkSoft }}>Only owners and admins can change contacts.</p>}
+
+      {isAdmin && showAdd && (
         <div style={{ ...panelStyle, marginBottom: 8 }}>
           <h2 style={{ margin: "0 0 16px", fontSize: 15, fontWeight: 600, color: ink }}>New contact</h2>
           <ContactForm
@@ -377,7 +380,7 @@ export default function TournamentContactsPage({
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {contacts.map((c, idx) =>
-            editingId === c.id ? (
+            isAdmin && editingId === c.id ? (
               <div key={c.id} style={{ ...panelStyle, marginBottom: 8 }}>
                 <h2 style={{ margin: "0 0 16px", fontSize: 15, fontWeight: 600, color: ink }}>Edit contact</h2>
                 <ContactForm
@@ -401,6 +404,7 @@ export default function TournamentContactsPage({
             ) : (
               <ContactRow
                 key={c.id}
+                isAdmin={isAdmin}
                 contact={c}
                 idx={idx}
                 total={contacts.length}
@@ -512,6 +516,7 @@ function ContactForm({
 }
 
 function ContactRow({
+  isAdmin,
   contact,
   idx,
   total,
@@ -522,6 +527,7 @@ function ContactRow({
   onDelete,
   onMove,
 }: {
+  isAdmin: boolean;
   contact: Contact;
   idx: number;
   total: number;
@@ -536,7 +542,7 @@ function ContactRow({
   const busy = reorderBusy !== null;
   return (
     <div id={`contact-${contact.id}`} className="tm-contact-row" style={{ ...panelMutedStyle, display: "flex", gap: 12, alignItems: "flex-start" }}>
-      <div style={{ display: "flex", gap: 4, flexDirection: "column" }}>
+      {isAdmin && <div style={{ display: "flex", gap: 4, flexDirection: "column" }}>
         <button
           onClick={() => onMove(-1)}
           disabled={idx === 0 || busy}
@@ -555,7 +561,7 @@ function ContactRow({
         >
           ▼
         </button>
-      </div>
+      </div>}
 
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -581,10 +587,10 @@ function ContactRow({
         {error && <ActionError {...error} />}
       </div>
 
-      <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+      {isAdmin && <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
         <button onClick={onEdit} disabled={editDisabled} style={rowEditBtnStyle}>Edit</button>
         <button onClick={onDelete} style={rowDeleteBtnStyle}>Remove</button>
-      </div>
+      </div>}
     </div>
   );
 }

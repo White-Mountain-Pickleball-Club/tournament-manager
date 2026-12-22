@@ -74,6 +74,7 @@ import {
   panelMutedStyle,
 } from "../../lib/publicTheme";
 import { useResults } from "../../hooks/useResults";
+import { refusal } from "../../lib/refused";
 import { useMovedOn } from "../../hooks/useMovedOn";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
 import { PlayerLink } from "../../components/PlayerLink";
@@ -109,7 +110,8 @@ const eventStatusWords = (from: EventStatus | undefined, to: EventStatus) => {
   if (to === "on_hold") return "paused";
   return to === "verified" ? "verified" : "updated";
 };
-const tournamentStatusWords = (from: TournamentStatus, to: TournamentStatus) => {
+const tournamentStatusWords = (from: TournamentStatus, to: TournamentStatus, deadlinePassed: boolean) => {
+  if (to === "published" && deadlinePassed) return "Tournament published, with registration closed.";
   if (to === "published") return from === "closed" ? "Registration reopened." : "Tournament published.";
   if (to === "closed") return from === "completed" ? "Tournament reopened." : "Registration closed.";
   if (to === "completed") return "Tournament marked complete.";
@@ -354,11 +356,10 @@ export default function TournamentDetailPage() {
     {
       const next = inferTournamentStatus(tData, evs);
       if (next && next !== tData.status) {
-        const { error: trErr } = await supabase
-          .from("tournaments")
-          .update({ status: next })
-          .eq("id", tData.id);
-        if (!trErr) liveTournament = { ...tData, status: next };
+        const refused = refusal(
+          await supabase.from("tournaments").update({ status: next }).eq("id", tData.id).select("id"),
+        );
+        if (!refused) liveTournament = { ...tData, status: next };
       }
     }
     if (outdated()) return "outdated";
@@ -490,10 +491,7 @@ export default function TournamentDetailPage() {
     const action = `status:${eventId}:${status}`;
     clearFailure(eventId);
     setBusyAction(action);
-    const { error: updErr } = await supabase
-      .from("events")
-      .update({ status })
-      .eq("id", eventId);
+    const updErr = refusal(await supabase.from("events").update({ status }).eq("id", eventId).select("id"));
     release(action);
     if (updErr) {
       fail(eventId, `Couldn't change ${eventName(eventId)}. ${updErr.message}`, movedOn());
@@ -601,10 +599,13 @@ export default function TournamentDetailPage() {
     if (!pendingDeleteEvent) return;
     setDeletingEvent(true);
     clearFailure(pendingDeleteEvent.event.id);
-    const { error: updErr } = await supabase
-      .from("events")
-      .update({ deleted_at: new Date().toISOString() })
-      .eq("id", pendingDeleteEvent.event.id);
+    const updErr = refusal(
+      await supabase
+        .from("events")
+        .update({ deleted_at: new Date().toISOString() })
+        .eq("id", pendingDeleteEvent.event.id)
+        .select("id"),
+    );
     setDeletingEvent(false);
     const movedOn = mark(); // the dialog was open until now
     if (updErr) {
@@ -628,17 +629,14 @@ export default function TournamentDetailPage() {
     const action = `tstatus:${status}`;
     clearFailure("status");
     setBusyAction(action);
-    const { error: updErr } = await supabase
-      .from("tournaments")
-      .update({ status })
-      .eq("id", t.id);
+    const updErr = refusal(await supabase.from("tournaments").update({ status }).eq("id", t.id).select("id"));
     release(action);
     if (updErr) {
       fail("status", `Couldn't change the tournament's status. ${updErr.message}`, movedOn());
       show("status", movedOn);
       return;
     }
-    await refreshAfterSave("status", movedOn, () => setT((prev) => prev && { ...prev, status }), "status", tournamentStatusWords(t.status, status));
+    await refreshAfterSave("status", movedOn, () => setT((prev) => prev && { ...prev, status }), "status", tournamentStatusWords(t.status, status, !!t.registration_closes_at && new Date(t.registration_closes_at) <= new Date()));
   };
 
   const cancelTournament = async () => {
@@ -769,9 +767,11 @@ export default function TournamentDetailPage() {
     clearFailure(eventId);
     setBusyAction(action);
     const mine = eventCourts.some((c) => c.event_id === eventId && c.court_number === courtNumber);
-    const { error: courtErr } = mine
-      ? await supabase.from("event_courts").delete().eq("event_id", eventId).eq("court_number", courtNumber)
-      : await supabase.from("event_courts").insert({ event_id: eventId, court_number: courtNumber });
+    const courtErr = refusal(
+      mine
+        ? await supabase.from("event_courts").delete().eq("event_id", eventId).eq("court_number", courtNumber).select("event_id")
+        : await supabase.from("event_courts").insert({ event_id: eventId, court_number: courtNumber }).select("event_id"),
+    );
     release(action);
     if (courtErr) fail(eventId, `Couldn't change court ${courtNumber} for ${eventName(eventId)}. ${courtErr.message}`, movedOn());
     else
@@ -822,7 +822,7 @@ export default function TournamentDetailPage() {
   );
 
   const base = `/admin/${org.slug}/tournaments/${t.slug}`;
-  const canManageMoney = role === "owner" || role === "admin";
+  const canManage = role === "owner" || role === "admin";
   const stageNow = currentStage(t, events.map((s) => s.event.status), new Date());
   // The organizer's own tap wins, and lives in the address so reload, Back and
   // a shared link keep it.
@@ -847,6 +847,7 @@ export default function TournamentDetailPage() {
     readyToReview: hasVenue && events.length > 0,
     anyLive,
     players: totalPlayers ?? 0,
+    canManage,
   });
   const rows = STAGE_TOOL_ROWS[stage]
     .map((key) => tools.find((tool) => tool.key === key))
@@ -922,13 +923,13 @@ export default function TournamentDetailPage() {
   const allFinished = events.length > 0 && events.every((s) => isFinishedEvent(s.event.status));
   const unfinished = events.filter((s) => !isFinishedEvent(s.event.status)).length;
   const deadlinePassed = !!t.registration_closes_at && new Date(t.registration_closes_at) <= new Date();
-  const canStartEvent = t.status !== "cancelled" && events.some((s) => eventNextStep(s) === "Set up & start");
+  const canStartEvent = canManage && t.status !== "cancelled" && events.some((s) => eventNextStep(s) === "Set up & start");
   const eventsLine = events.length > 0 && (
     <a href="#events" style={{ ...inlineActionStyle, display: "flex" }}>
-      {events.length} {events.length === 1 ? "event" : "events"}: {shownEventActions(orderedEvents, stage)}
+      {events.length} {events.length === 1 ? "event" : "events"}: {canManage ? shownEventActions(orderedEvents, stage) : "open"}
     </a>
   );
-  const refunds = canManageMoney ? pendingWithdrawals : [];
+  const refunds = canManage ? pendingWithdrawals : [];
   const openRequests = openChangeRequestCount ?? 0;
   const isPublic = t.status === "published" || t.status === "closed" || t.status === "completed";
   const stageLabel = (key: TournamentStage) => TOURNAMENT_STAGES.find((s) => s.key === key)!.label;
@@ -958,13 +959,14 @@ export default function TournamentDetailPage() {
         <div style={{ minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", gap: "4px 10px", flexWrap: "wrap" }}>
             <h1 style={{ ...pageH1Style, overflowWrap: "anywhere" }}>{t.name}</h1>
-            <a
+            {!canManage && <TournamentStatusBadge status={t.status} />}
+            {canManage && <a
               href={cancelledPanel ? "#cancelled-panel" : "#tournament-status"}
               aria-label={`Status: ${t.status}. Change it`}
               style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 44, textDecoration: "none", color: courtBlue, fontSize: 13 }}
             >
               <TournamentStatusBadge status={t.status} /> Change
-            </a>
+            </a>}
           </div>
           <div style={{ color: inkSoft, fontSize: 14, lineHeight: 1.5 }}>
             {fmtDateRange(t.starts_at, t.ends_at)}
@@ -998,12 +1000,15 @@ export default function TournamentDetailPage() {
             style={{ ...panelMutedStyle, marginBottom: 20, scrollMarginTop: 12 }}
           >
             <div style={{ fontWeight: 600, fontSize: 15 }}>This tournament is cancelled.</div>
-            <p style={{ margin: "4px 0 12px", fontSize: 14, color: inkSoft }}>
-              Reactivating returns it to draft so you can change it and publish again.
-            </p>
+            {canManage && (
+              <p style={{ margin: "4px 0 12px", fontSize: 14, color: inkSoft }}>
+                Reactivating returns it to draft so you can change it and publish again.
+              </p>
+            )}
             {eventsLine}
             {statusMessages}
             <TournamentStatusActions
+              canManage={canManage}
               status={t.status}
               busyAction={busyAction}
               deadlinePassed={deadlinePassed}
@@ -1027,8 +1032,11 @@ export default function TournamentDetailPage() {
           >
             <div style={{ flex: "1 1 220px" }}>
               <h2 style={{ ...sectionH2Style, textTransform: "none", letterSpacing: 0, fontFamily: bodyFontStack, fontWeight: 600 }}>
-                {stage === "build" && t.status !== "draft" ? "Change what you've set up" : STAGE_PURPOSE[stage]}
+                {stage !== "build" ? STAGE_PURPOSE[stage] : !canManage ? "What's set up" : t.status !== "draft" ? "Change what you've set up" : STAGE_PURPOSE.build}
               </h2>
+              {!canManage && (
+                <p style={{ ...hintStyle, marginTop: 4 }}>Only owners and admins can change the tournament and its events.</p>
+              )}
               {eventsLine}
               {stage !== stageNow && (
                 <button type="button" onClick={() => openStage(stageNow)} style={inlineActionStyle}>
@@ -1199,7 +1207,7 @@ export default function TournamentDetailPage() {
         <section id="events" style={{ marginTop: 28, scrollMarginTop: 12 }}>
           <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 12 }}>
             <h2 style={sectionH2Style}>Events ({events.length})</h2>
-            {stage === "build" && (
+            {stage === "build" && canManage && (
               <Link to={`${base}/events/new`} style={outlineBtn}>
                 + New event
               </Link>
@@ -1207,7 +1215,9 @@ export default function TournamentDetailPage() {
           </header>
           {events.length === 0 ? (
             <Empty>
-              {stage === "build"
+              {!canManage
+                ? "No events yet."
+                : stage === "build"
                 ? "No events yet. Add one to start registering teams."
                 : t.status === "cancelled"
                   ? "No events."
@@ -1224,19 +1234,20 @@ export default function TournamentDetailPage() {
                 <p style={hintStyle}>
                   {isPublic
                     ? "No one has registered yet. Copy the public page link above to share it."
-                    : t.status === "draft"
+                    : t.status === "draft" && canManage
                       ? "No one has registered yet. Publish the tournament first, then share its public page."
                       : "No one registered."}
                 </p>
               )}
               {stage === "setup" && events.every((s) => !s.event.scheduled_start_at) && (
-                <p style={hintStyle}>No start times yet. Set them in Schedule.</p>
+                <p style={hintStyle}>No start times yet.{canManage && " Set them in Schedule."}</p>
               )}
               {orderedEvents.map((s) => (
                 <EventCard
                   key={s.event.id}
                   summary={s}
                   stage={stage}
+                  canManage={canManage}
                   courts={courts}
                   activeOwnerByCourt={activeOwnerByCourt}
                   orgSlug={org.slug}
@@ -1330,6 +1341,7 @@ export default function TournamentDetailPage() {
         {!cancelledPanel && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <TournamentStatusActions
+              canManage={canManage}
               status={t.status}
               busyAction={busyAction}
               deadlinePassed={deadlinePassed}
@@ -1475,6 +1487,7 @@ export default function TournamentDetailPage() {
 function EventCard({
   summary,
   stage,
+  canManage,
   courts,
   activeOwnerByCourt,
   orgSlug,
@@ -1489,6 +1502,8 @@ function EventCard({
 }: {
   summary: EventSummary;
   stage: TournamentStage;
+  // Staff can look; the database takes changes from owners and admins only.
+  canManage: boolean;
   courts: number[];
   activeOwnerByCourt: Map<number, string>;
   orgSlug: string;
@@ -1675,7 +1690,7 @@ function EventCard({
         </div>
 
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {planning ? edit : lead}
+          {canManage && (planning ? edit : lead)}
           <Link to={eventBase} style={outlineBtn}>
             Open →
           </Link>
@@ -1686,7 +1701,7 @@ function EventCard({
       {staleNotice}
 
       <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20, marginTop: 4 }}>
-        {!planning && (
+        {!planning && canManage && (
           <DisclosureButton
             open={open === "courts"}
             controls={`courts-${event.id}`}
@@ -1695,15 +1710,15 @@ function EventCard({
             {courtNumbers.length > 0 ? `Courts: ${courtNumbers.join(", ")}` : "Courts: none yet"}
           </DisclosureButton>
         )}
-        <DisclosureButton
+        {canManage && <DisclosureButton
           open={open === "more"}
           controls={`more-${event.id}`}
           onClick={() => setOpen(open === "more" ? null : "more")}
         >
           More: {more.slice(0, 3).map((m) => m.name).join(", ")}
-        </DisclosureButton>
+        </DisclosureButton>}
       </div>
-      {planning && courtNumbers.length > 0 && (
+      {(planning || !canManage) && courtNumbers.length > 0 && (
         <div style={{ color: inkSoft, fontSize: 13 }}>Courts: {courtNumbers.join(", ")}</div>
       )}
       <div id={`more-${event.id}`} hidden={open !== "more"}>
@@ -1814,10 +1829,11 @@ const STATUS_MEANING: Record<TournamentStatus, string> = {
 // The one filled button on the page.
 function stagePrimary(
   stage: TournamentStage,
-  o: { base: string; status: TournamentStatus; readyToReview: boolean; anyLive: boolean; players: number },
+  o: { base: string; status: TournamentStatus; readyToReview: boolean; anyLive: boolean; players: number; canManage: boolean },
 ): { label: string; to: string } | null {
   switch (stage) {
     case "build":
+      if (!o.canManage) return null;
       if (o.status !== "draft") return { label: "Edit setup", to: `${o.base}/wizard` };
       return o.readyToReview
         ? { label: "Review & publish", to: `${o.base}/wizard/review` }
@@ -1898,6 +1914,7 @@ function inferTournamentStatus(
 // requires deliberate organizer intent — open to public, reopen
 // after auto-close, or pull the plug.
 function TournamentStatusActions({
+  canManage,
   status,
   busyAction,
   deadlinePassed,
@@ -1907,6 +1924,7 @@ function TournamentStatusActions({
   onSetStatus,
   onRequestCancel,
 }: {
+  canManage: boolean;
   status: TournamentStatus;
   busyAction: string | null;
   deadlinePassed: boolean;
@@ -1916,6 +1934,7 @@ function TournamentStatusActions({
   onSetStatus: (s: TournamentStatus) => Promise<void>;
   onRequestCancel: () => void;
 }) {
+  if (!canManage) return <p style={hintStyle}>Only owners and admins can change this.</p>;
   const busy = busyAction?.startsWith("tstatus:") ?? false;
   const cancel = (
     <button
@@ -2622,6 +2641,8 @@ function CancelTournamentModal({
 }
 
 async function extractFnError(fnErr: unknown): Promise<string> {
+  // No reply at all. It may still have gone through, and this can be a refund.
+  if ((fnErr as { name?: string }).name === "FunctionsFetchError") return "No reply came back. Check your connection, then reload the page to see whether it went through.";
   const ctx = (fnErr as { context?: Response }).context;
   if (ctx) {
     try {

@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { toLocalInput } from "../../lib/scheduleTime";
 import { useResults } from "../../hooks/useResults";
+import { refusal } from "../../lib/refused";
 import { useMovedOn } from "../../hooks/useMovedOn";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { ActionError } from "../../components/ActionError";
@@ -238,10 +239,9 @@ export default function TournamentCouponsPage({
     setEditBusy(true);
     setEditError(null);
     const payload = toPayload(editDraft, tournament.id);
-    const { error: err } = await supabase
-      .from("coupons")
-      .update({ ...payload, updated_at: new Date().toISOString() })
-      .eq("id", editingId);
+    const err = refusal(
+      await supabase.from("coupons").update({ ...payload, updated_at: new Date().toISOString() }).eq("id", editingId).select("id"),
+    );
     setEditBusy(false);
     if (err) { setEditError({ message: `Couldn't save this coupon. ${err.message}`, quiet: movedOn() }); return; }
     setEditingId(null);
@@ -253,10 +253,9 @@ export default function TournamentCouponsPage({
     clearRowError(c.id);
     const movedOn = mark();
     setTogglingId(c.id);
-    const { error: err } = await supabase
-      .from("coupons")
-      .update({ active: !c.active, updated_at: new Date().toISOString() })
-      .eq("id", c.id);
+    const err = refusal(
+      await supabase.from("coupons").update({ active: !c.active, updated_at: new Date().toISOString() }).eq("id", c.id).select("id"),
+    );
     if (!err) sayResult(c.id, `${c.active ? "Deactivated" : "Activated"} ${c.code}.`, movedOn);
     if (!err) void refreshAfterSave(movedOn, (list) => list.map((x) => (x.id === c.id ? { ...x, active: !c.active } : x)));
     setTogglingId((prev) => (prev === c.id ? null : prev));
@@ -269,10 +268,9 @@ export default function TournamentCouponsPage({
   const handleDelete = async () => {
     if (!pendingDelete) return;
     clearRowError(pendingDelete.id);
-    const { error: err } = await supabase
-      .from("coupons")
-      .update({ deleted_at: new Date().toISOString() })
-      .eq("id", pendingDelete.id);
+    const err = refusal(
+      await supabase.from("coupons").update({ deleted_at: new Date().toISOString() }).eq("id", pendingDelete.id).select("id"),
+    );
     const movedOn = mark(); // the dialog was open until now
     setPendingDelete(null);
     if (err) {

@@ -401,8 +401,3 @@ textarea {
     flex-basis: 100% !important;
   }
 }
-
-/* Room to scroll the end of the page clear of a notice at the foot. */
-body:has(.off-screen-notice) {
-  padding-bottom: 180px;
-}

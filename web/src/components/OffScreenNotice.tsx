@@ -21,6 +21,14 @@ function noticeHost() {
   host.style.cssText =
     "position:fixed;left:12px;bottom:12px;z-index:900;width:min(440px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px";
   document.body.append(host);
+  // Room to scroll the end of the page clear of the notices. It only ever
+  // grows: taking it away would slide the page under the organizer's finger.
+  let room = 0;
+  new ResizeObserver(() => {
+    if (host.offsetHeight === 0) return;
+    room = Math.max(room, host.offsetHeight + 24);
+    document.body.style.paddingBottom = `${room}px`;
+  }).observe(host);
   return host;
 }
 

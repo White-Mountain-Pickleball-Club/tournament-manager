@@ -36,9 +36,9 @@ export function tournamentTools(ctx: ToolContext): TournamentTool[] {
   const base = `/admin/${ctx.orgSlug}/tournaments/${ctx.tournament.slug}`;
   const isAdmin = ctx.role === "owner" || ctx.role === "admin";
   const all: (TournamentTool | false)[] = [
-    { key: "wizard", stage: "build", label: "Tournament setup", description: "Dates, venue, prices, policies and page text", to: `${base}/wizard` },
-    { key: "newEvent", stage: "build", label: "New event", description: "Add one bracket", to: `${base}/events/new` },
-    ctx.eventCount > 0 && { key: "editEvents", stage: "build", label: "Edit all events", description: "Names, limits, fees and start times in one table", to: `${base}/events/edit` },
+    isAdmin && { key: "wizard", stage: "build", label: "Tournament setup", description: "Dates, venue, prices, policies and page text", to: `${base}/wizard` },
+    isAdmin && { key: "newEvent", stage: "build", label: "New event", description: "Add one bracket", to: `${base}/events/new` },
+    isAdmin && ctx.eventCount > 0 && { key: "editEvents", stage: "build", label: "Edit all events", description: "Names, limits, fees and start times in one table", to: `${base}/events/edit` },
     { key: "contacts", stage: "build", label: "Tournament contacts", description: "Who players can reach with questions", to: `${base}/contacts` },
     isAdmin && { key: "coupons", stage: "build", label: "Coupons", description: "Discount codes for checkout", to: `${base}/coupons` },
     { key: "attendees", stage: "signups", label: "Attendees", description: "Players, partners and payments", to: `${base}/attendees` },
@@ -48,7 +48,7 @@ export function tournamentTools(ctx: ToolContext): TournamentTool[] {
     { key: "importPb", stage: "signups", label: "Import from PickleballBrackets", description: "Bring in players who signed up there", to: `${base}/import-pb` },
     { key: "schedule", stage: "setup", label: "Schedule", description: "Start times and courts for every event", to: `${base}/schedule` },
     { key: "briefing", stage: "setup", label: "Player briefing", description: "Email players their start times and what to bring", to: `${base}/briefing` },
-    ctx.eventCount > 1 && { key: "mergeEvents", stage: "setup", label: "Merge events", description: "Combine two brackets that came up short", to: `${base}/events/merge` },
+    isAdmin && ctx.eventCount > 1 && { key: "mergeEvents", stage: "setup", label: "Merge events", description: "Combine two brackets that came up short", to: `${base}/events/merge` },
     { key: "offlineField", stage: "setup", label: "Offline field", description: "Take the teams to a venue with no internet", to: `${base}/offline-field` },
     { key: "checkin", stage: "run", label: "Check-in", description: "Mark players as they arrive", to: `${base}/checkin` },
     { key: "courts", stage: "run", label: "Court manager", description: "Send matches to courts and enter scores", to: `${base}/courts` },

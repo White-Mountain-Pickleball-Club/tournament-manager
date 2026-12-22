@@ -327,6 +327,12 @@ A change can switch the stage or re-sort the cards, and its reply can take secon
 - **Confirmed in a dialog** (cancel, delete, approve, deny): the dialog stays open until the reply, so the organizer has not moved on. The result always comes into view. When the row is gone (a delete, an approved or denied refund) it is said at the bottom of the screen for ten seconds.
 - **A refresh that fails after a save** never replaces a refusal. If the organizer has moved on, it waits at the end of the page.
 
+## Who can change what
+The database takes changes to a tournament, its events, courts, coupons and contacts from owners and admins only. It turns staff down by changing nothing, with no error. So:
+
+- Staff see the stages, events and read-only tools, with no control that would be refused, and one line saying who can make changes.
+- Every save on the home, coupons and contacts asks for the row it changed. No row back is a refusal, and is said as one.
+
 ## Relation to the code-only brief
 A shorter brief for the same work landed on `main` first (#1358), written from the code without the rendered stages or this branch. This file replaces it and keeps its structure: the same five stages, one filled button each, "Needs you", "All tools", and More / Courts on the event card. Where the two differ, this one describes what was built and graded:
 

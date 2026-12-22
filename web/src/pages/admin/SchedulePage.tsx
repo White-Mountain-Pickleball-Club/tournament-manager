@@ -9,6 +9,7 @@ import {
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import {
   fmtDuration,
   poolPlayExplanation,
@@ -934,12 +935,7 @@ export default function SchedulePage() {
 
   return (
     <div>
-      <Link
-        to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-        style={{ color: courtBlue, textDecoration: "none", fontSize: 13 }}
-      >
-        ← {tournament.name}
-      </Link>
+      <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="schedule" />
       <h1 style={{ margin: "12px 0 4px", fontSize: 22, fontFamily: headingFontStack, textTransform: "uppercase", letterSpacing: "0.04em" }}>Schedule</h1>
       <p style={{ color: inkMuted, margin: 0, fontSize: 13 }}>
         Time estimates per event based on registered teams, court allocation,

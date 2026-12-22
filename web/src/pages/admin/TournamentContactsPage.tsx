@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Database } from "../../types/supabase";
 import {
@@ -18,7 +19,6 @@ import {
   inputStyle,
   statusPanelStyle,
   bodyFontStack,
-  breadcrumbLinkStyle,
 } from "../../lib/publicTheme";
 
 type Tournament = Database["public"]["Tables"]["tournaments"]["Row"];
@@ -206,15 +206,7 @@ export default function TournamentContactsPage({
   return (
     <div style={outerStyle}>
       {!embedded && (
-        <nav style={{ fontSize: 13, color: inkMuted, marginBottom: 16 }}>
-          <Link
-            to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-            style={breadcrumbLinkStyle}
-          >
-            {tournament.name}
-          </Link>
-          {" / Tournament Contacts"}
-        </nav>
+        <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="contacts" />
       )}
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>

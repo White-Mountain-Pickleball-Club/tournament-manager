@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { matchLabel, playoffStageLabel } from "../../lib/matchLabel";
 import type { Database } from "../../types/supabase";
 import {
@@ -194,12 +195,7 @@ export default function ScorecardsPage() {
       <style>{printCss}</style>
 
       <div className="no-print" style={toolbarStyle}>
-        <Link
-          to={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`}
-          style={{ color: courtBlue, textDecoration: "none", fontSize: 13 }}
-        >
-          ← {event.name}
-        </Link>
+        <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`} backLabel={event.name} />
         <div style={{ flex: 1 }} />
         <label style={filterLabel}>
           Stage:

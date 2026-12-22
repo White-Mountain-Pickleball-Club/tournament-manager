@@ -1,10 +1,13 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { SectionTabs } from "./SectionTabs";
 import { PublicPageLink } from "./PublicPageLink";
+import { AllToolsMenu } from "./AllToolsMenu";
+import { dangerBtn, filledBtn, outlineBtn, toolBtnBase } from "./toolButtonStyles";
+
+export { filledBtn, outlineBtn };
 import {
   STAGES,
-  groupedTools,
   stageFocus,
   stageTools,
   type Stage,
@@ -12,14 +15,12 @@ import {
   type ToolContext,
 } from "../lib/tournamentStage";
 import {
-  bg,
   bodyFontStack,
   courtBlue,
-  dangerBg,
   dangerFg,
   headingFontStack,
+  bg,
   ink,
-  inkMuted,
   inkSoft,
   rule,
   warnBg,
@@ -56,7 +57,6 @@ export function StageHome({
   onAction: (a: NonNullable<Tool["action"]>) => void;
   needsYou: ReactNode;
 }) {
-  const [allOpen, setAllOpen] = useState(false);
   const focus = stageFocus(stage, ctx, readyToPublish);
   const filled = tools.find((t) => t.id === focus.id);
   const secondary = stageTools(stage, tools, focus.id);
@@ -119,27 +119,13 @@ export function StageHome({
       </div>
 
       <div style={{ marginTop: 16 }}>
-        <button
-          type="button"
-          aria-expanded={allOpen}
-          aria-controls="stage-all-tools"
-          onClick={() => setAllOpen((o) => !o)}
-          style={disclosureBtn}
-        >
-          {allOpen ? "Hide all tools ▴" : "All tools ▾"}
-        </button>
-        {allOpen && (
-          <div id="stage-all-tools" role="region" aria-label="All tools" style={{ marginTop: 8 }}>
-            {groupedTools(tools).map((g) => (
-              <div key={g.title} style={{ marginTop: 12 }}>
-                <div style={groupTitle}>{g.title}</div>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                  {g.tools.map((t) => renderTool(t, t.danger ? "danger" : "outline"))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+        <AllToolsMenu
+          id="stage-all-tools"
+          tools={tools}
+          publicPath={ctx.publicPath}
+          busy={busy}
+          onAction={onAction}
+        />
       </div>
     </section>
   );
@@ -191,42 +177,6 @@ export function NeedsRow({ count, to, label, linkLabel }: { count: number; to: s
   );
 }
 
-const base: CSSProperties = {
-  boxSizing: "border-box",
-  minHeight: 44,
-  padding: "0 16px",
-  borderRadius: 6,
-  fontSize: 13,
-  fontWeight: 600,
-  fontFamily: headingFontStack,
-  letterSpacing: "0.04em",
-  textTransform: "uppercase",
-  textDecoration: "none",
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  whiteSpace: "nowrap",
-};
-
-// Exported so the events section can use the same 44px button language.
-export const filledBtn: CSSProperties = { ...base, background: ink, color: bg, border: `2px solid ${ink}` };
-export const outlineBtn: CSSProperties = { ...base, background: "transparent", color: ink, border: `2px solid ${ink}` };
-const dangerBtn: CSSProperties = { ...base, background: dangerBg, color: dangerFg, border: `1px solid ${dangerFg}`, fontWeight: 500 };
-const linkBtn: CSSProperties = { ...base, border: `1px solid ${rule}`, color: courtBlue, background: bg, fontWeight: 600 };
+const linkBtn: CSSProperties = { ...toolBtnBase, border: `1px solid ${rule}`, color: courtBlue, background: bg, fontWeight: 600 };
 
 const noteStyle: CSSProperties = { margin: "8px 0 0", fontSize: 13, color: inkSoft, lineHeight: 1.5, fontFamily: bodyFontStack };
-const disclosureBtn: CSSProperties = {
-  ...base,
-  background: "transparent",
-  color: inkSoft,
-  border: `1px solid ${rule}`,
-  fontWeight: 500,
-};
-const groupTitle: CSSProperties = {
-  fontSize: 11,
-  color: inkMuted,
-  textTransform: "uppercase",
-  letterSpacing: "0.06em",
-  fontFamily: headingFontStack,
-  marginBottom: 6,
-};

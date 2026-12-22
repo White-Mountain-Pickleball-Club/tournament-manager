@@ -4680,3 +4680,6 @@ Reviewer asked for measured evidence. Merged `main` (clean), added `web/e2e/mobi
 
 ## 2026-12-22 — promotion gate ignores seed.sql (#1355)
 The SQL data-loss scan no longer reads `supabase/seed.sql` (local-only fixture); migrations are still judged. New test pins both. Next: review/merge.
+## 2026-12-22 — #1358 Design brief: tournament admin by stage
+- Brief written at docs/design/tournament-admin-stages.md (docs only). Derived from code, not a rendered walk: local stack was not running. Header has 20 distinct buttons (13 nav + 7 status).
+- Next: merge, then #1347 (build card) goes back to Agent Ready.

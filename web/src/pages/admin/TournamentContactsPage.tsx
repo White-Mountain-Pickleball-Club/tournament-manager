@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
+import { OffScreenNotice } from "../../components/OffScreenNotice";
 import { useMovedOn } from "../../hooks/useMovedOn";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { ActionError } from "../../components/ActionError";
@@ -153,6 +154,16 @@ export default function TournamentContactsPage({
     setError(null);
     return load("Saved, but this list couldn't refresh.", movedOn);
   };
+  // The row just changed: bring it into view, or say so at the foot of the
+  // screen if the organizer has scrolled on.
+  const [saved, setSaved] = useState<{ id: string; message: string; follow: boolean; run: number } | null>(null);
+  const savedRuns = useRef(0);
+  const sayResult = (id: string, message: string, movedOn: () => boolean) =>
+    setSaved({ id, message, follow: !movedOn(), run: ++savedRuns.current });
+  const savedRow = useCallback(() => document.getElementById(`contact-${saved?.id}`), [saved]);
+  useEffect(() => {
+    if (saved?.follow) savedRow()?.scrollIntoView({ block: "nearest" });
+  }, [saved, savedRow]);
   const [retrying, setRetrying] = useState(false);
   const retry = async () => {
     setRetrying(true);
@@ -183,6 +194,7 @@ export default function TournamentContactsPage({
     if (err) { setAddError({ message: `Couldn't save this contact. ${err.message}`, quiet: movedOn() }); return; }
     setShowAdd(false);
     setAddDraft(emptyDraft());
+    sayResult(row.id, `Added ${row.name}.`, movedOn);
     const now = new Date().toISOString();
     void refreshAfterSave(movedOn, (list) => [...list, { ...row, created_at: now, updated_at: now, deleted_at: null }]);
   };
@@ -223,17 +235,18 @@ export default function TournamentContactsPage({
     setEditBusy(false);
     if (err) { setEditError({ message: `Couldn't save this contact. ${err.message}`, quiet: movedOn() }); return; }
     setEditingId(null);
+    if (editingId) sayResult(editingId, `Saved ${changes.name}.`, movedOn);
     void refreshAfterSave(movedOn, (list) => list.map((x) => (x.id === editingId ? { ...x, ...changes } : x)));
   };
 
   const handleDelete = async () => {
     if (!pendingDelete) return;
-    const movedOn = mark();
     clearRowError(pendingDelete.id);
     const { error: err } = await supabase
       .from("tournament_contacts")
       .update({ deleted_at: new Date().toISOString() })
       .eq("id", pendingDelete.id);
+    const movedOn = mark(); // the dialog was open until now
     setPendingDelete(null);
     if (err) {
       setRowErrors((prev) => ({ ...prev, [pendingDelete.id]: { message: `Couldn't remove ${pendingDelete.name}. ${err.message}`, quiet: movedOn() } }));
@@ -277,6 +290,7 @@ export default function TournamentContactsPage({
       }
       return;
     }
+    sayResult(moved.id, `Moved ${moved.name}.`, movedOn);
     void refreshAfterSave(movedOn, (list) => {
       const place = new Map(renumbered.map((c) => [c.id, c.sort_order]));
       return list
@@ -406,6 +420,8 @@ export default function TournamentContactsPage({
         </div>
       )}
 
+      {saved && <OffScreenNotice key={saved.run} message={saved.message} element={savedRow} />}
+
       {pendingDelete && (
         <ConfirmModal
           title={`Remove "${pendingDelete.name}"?`}
@@ -517,7 +533,7 @@ function ContactRow({
 }) {
   const busy = reorderBusy !== null;
   return (
-    <div className="tm-contact-row" style={{ ...panelMutedStyle, display: "flex", gap: 12, alignItems: "flex-start" }}>
+    <div id={`contact-${contact.id}`} className="tm-contact-row" style={{ ...panelMutedStyle, display: "flex", gap: 12, alignItems: "flex-start" }}>
       <div style={{ display: "flex", gap: 4, flexDirection: "column" }}>
         <button
           onClick={() => onMove(-1)}

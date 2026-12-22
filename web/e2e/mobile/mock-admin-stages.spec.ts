@@ -211,16 +211,17 @@ test("Mark complete switches stage and keeps the status in view", async ({ page 
   await expect(page.getByText("Completed. 2 events aren't marked finished.")).toBeInViewport({ ratio: 1 });
 });
 
-test("a cancelled tournament's refund result lands on screen", async ({ page }) => {
+for (const drag of [0, 100, 1500]) test(`a cancelled tournament's refund result lands on screen after a ${drag}px scroll`, async ({ page }) => {
   await open(page, { status: "published" }, "draft");
-  await page.route("**/functions/v1/cancel-tournament", (r) =>
-    r.fulfill({
+  await page.route("**/functions/v1/cancel-tournament", async (r) => {
+    if (r.request().method() === "POST") await new Promise((done) => setTimeout(done, 1000));
+    await r.fulfill({
       status: 200,
       contentType: "application/json",
       headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
       body: JSON.stringify({ players_refunded: 3, total_refunded_cents: 6000, failures: [{ error: "x" }] }),
-    }),
-  );
+    });
+  });
   await page.route("**/rest/v1/tournaments**", async (route) => {
     const res = { id: "t-1", name: "Winter Open", slug: "winter-open", status: "cancelled", starts_at: at(20), ends_at: at(21), locations: null };
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([res]) });
@@ -229,6 +230,8 @@ test("a cancelled tournament's refund result lands on screen", async ({ page }) 
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill("Weather");
   await dialog.getByRole("button", { name: /cancel tournament|refund/i }).last().click();
+  await page.mouse.move(180, 60);
+  if (drag) await page.mouse.wheel(0, drag);
   await expect(page.getByText("1 refund failed.")).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Retry failed refunds" })).toBeInViewport({ ratio: 1 });
   await page.getByRole("link", { name: /Change it/ }).click();
@@ -560,7 +563,7 @@ for (const { path, press } of [
       const last = path ? page.locator(".admin-main button").last() : page.locator("#tournament-status-h");
       const place = async () => Math.round((await last.boundingBox())!.y);
       const before = await place();
-      const late = page.locator(".late-refusal");
+      const late = page.locator(".off-screen-notice");
       if (refused) {
         await expect(late).toBeInViewport({ ratio: 1 });
         await expect(late).toContainText("Server said no");
@@ -568,8 +571,10 @@ for (const { path, press } of [
         await late.getByRole("button", { name: "Show" }).click();
         await expect(page.getByRole("alert").filter({ hasText: "Server said no" })).toBeInViewport({ ratio: 1 });
       } else {
-        await page.waitForTimeout(SLOW + 1000);
+        await expect(late).toBeInViewport({ ratio: 1 });
+        await page.waitForTimeout(1000);
         expect(await place()).toBe(before);
+        await late.getByRole("button", { name: "Dismiss" }).click();
       }
       await expect(late).toHaveCount(0);
     });
@@ -637,6 +642,57 @@ for (const { from, event, press, on } of [
   });
 }
 
+for (const drag of [0, 20, 60]) {
+  test(`a copied event is on screen or said at the foot after a ${drag}px scroll`, async ({ page }) => {
+    await open(page, { status: "published" }, "draft");
+    const list = [1, 2, 3, 4, 5, 6].map((n) => mockEvent(`e-${n}`, "draft"));
+    await page.route("**/rest/v1/events?**", async (route) => {
+      const one = /[?&]id=eq\./.test(route.request().url());
+      if (route.request().method() === "POST") {
+        await new Promise((done) => setTimeout(done, 800));
+        const copy = { ...mockEvent("e-7", "draft"), name: "Copy of Mixed Doubles" };
+        list.push(copy);
+        return route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify(copy) });
+      }
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(one ? list[0] : list) });
+    });
+    await page.goto("/admin/demo/tournaments/winter-open");
+    const card = page.locator("#event-e-1");
+    await card.getByRole("button", { name: /^More/ }).click();
+    await card.getByRole("button", { name: "Copy", exact: true }).click();
+    await page.mouse.move(180, 300);
+    if (drag) await page.mouse.wheel(0, drag);
+    const made = page.locator("#event-e-7");
+    await expect(made).toHaveCount(1);
+    if (drag) {
+      const notice = page.locator(".off-screen-notice");
+      await expect(notice).toContainText("Copied. Copy of Mixed Doubles is at the end of the list.");
+      await expect(notice).toBeInViewport({ ratio: 1 });
+      await notice.getByRole("button", { name: "Show" }).click();
+      await expect(notice).toHaveCount(0);
+    }
+    await expect(made.getByRole("heading").first()).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("a contact added to a long list is brought into view", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft");
+  await savedRows(page, 8);
+  await page.goto("/admin/demo/tournaments/winter-open/contacts");
+  await page.getByRole("button", { name: /add contact/i }).first().click();
+  await page.getByLabel("Name *").fill("New Person");
+  let added: Record<string, unknown> | null = null;
+  await page.route("**/rest/v1/tournament_contacts**", async (route) => {
+    if (route.request().method() === "POST") {
+      added = route.request().postDataJSON() as Record<string, unknown>;
+      return route.fulfill({ status: 201 });
+    }
+    return added ? route.abort() : route.fallback();
+  });
+  await page.getByRole("button", { name: "Save contact" }).click();
+  await expect(page.getByText("New Person", { exact: true })).toBeInViewport({ ratio: 1 });
+});
+
 test("a slow refusal is still there after the next row is opened", async ({ page }) => {
   await open(page, { status: "draft" }, "draft");
   await savedRows(page, 6);
@@ -653,7 +709,7 @@ test("a slow refusal is still there after the next row is opened", async ({ page
   const field = page.getByLabel("Name *");
   await expect(field).toBeInViewport({ ratio: 1 });
   const y = (await field.boundingBox())!.y;
-  await expect(page.locator(".late-refusal")).toContainText("Couldn't move Tournament Director 1. Server said no");
+  await expect(page.locator(".off-screen-notice")).toContainText("Couldn't move Tournament Director 1. Server said no");
   expect((await field.boundingBox())!.y).toBeCloseTo(y, 0);
 });
 

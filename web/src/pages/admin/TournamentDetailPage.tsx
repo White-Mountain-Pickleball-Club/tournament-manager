@@ -73,6 +73,7 @@ import {
   inlineActionStyle,
   panelMutedStyle,
 } from "../../lib/publicTheme";
+import { OffScreenNotice } from "../../components/OffScreenNotice";
 import { useMovedOn } from "../../hooks/useMovedOn";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
 import { PlayerLink } from "../../components/PlayerLink";
@@ -100,6 +101,12 @@ const changedElement = (what: string) =>
     ? (document.getElementById("cancelled-panel") ?? document.getElementById("tournament-status"))
     : document.getElementById(`event-${what}`);
 
+// A result that finished off screen, said at the foot until it is seen.
+type Result = { run: number; message: string; element: () => HTMLElement | null };
+const onScreen = (what: string) => {
+  const box = changedElement(what)?.getBoundingClientRect();
+  return !!box && box.top < window.innerHeight - 60 && box.bottom > 60;
+};
 type Failure = { message: string; quiet: boolean };
 
 type CancelResult = {
@@ -153,6 +160,8 @@ export default function TournamentDetailPage() {
   // After a status change the page can switch stage or reorder its cards, so
   // keep hold of what changed: "status", or an event id. With `top`, put it back
   // at that height on screen; without, bring it into view.
+  const [result, setResult] = useState<Result | null>(null);
+  const run = useRef(0);
   const [reveal, setReveal] = useState<{ what: string; top?: number } | null>(null);
   useEffect(() => {
     if (!reveal) return;
@@ -412,14 +421,15 @@ export default function TournamentDetailPage() {
   const release = (action: string) => setBusyAction((prev) => (prev === action ? null : prev));
   // Call just before the page changes. Untouched since the action: bring what
   // changed into view. Otherwise go by what is on screen: if it still is, it
-  // stays at the same height; if the organizer has left it, the page stays.
-  const follow = (what: string, movedOn: () => boolean) => {
+  // stays at the same height; if the organizer has left it, the page stays and
+  // `message` says the result at the foot of the screen.
+  const follow = (what: string, movedOn: () => boolean, message?: string) => {
     if (!movedOn()) {
       setReveal({ what });
       return;
     }
-    const box = changedElement(what)?.getBoundingClientRect();
-    if (box && box.top < window.innerHeight - 60 && box.bottom > 60) setReveal({ what, top: box.top });
+    if (onScreen(what)) setReveal({ what, top: changedElement(what)?.getBoundingClientRect().top });
+    else if (message) setResult({ run: run.current, message, element: () => changedElement(what) });
   };
   const show = (what: string, movedOn: () => boolean) => {
     if (!movedOn()) setReveal({ what });
@@ -433,14 +443,17 @@ export default function TournamentDetailPage() {
     movedOn: () => boolean,
     applyLocally: () => void,
     what?: string,
+    message?: string,
   ) => {
-    if (what) follow(what, movedOn);
+    run.current += 1;
+    setResult(null);
+    if (what) follow(what, movedOn, message);
     applyLocally();
-    const result = await reload(() => {
+    const outcome = await reload(() => {
       if (what) follow(what, movedOn);
     });
-    if (result === "fresh") setStaleAt(null);
-    if (result === "failed") {
+    if (outcome === "fresh") setStaleAt(null);
+    if (outcome === "failed") {
       setStaleAt(movedOn() ? "end" : where);
       if (what) show(what, movedOn);
     }
@@ -482,6 +495,7 @@ export default function TournamentDetailPage() {
       movedOn,
       () => setEvents((prev) => prev.map((s) => (s.event.id === eventId ? { ...s, event: { ...s.event, status } } : s))),
       eventId,
+      `${eventName(eventId)} updated.`,
     );
   };
 
@@ -564,6 +578,7 @@ export default function TournamentDetailPage() {
       movedOn,
       () => setEvents((prev) => [...prev, { event: copy, teamCount: 0, courtNumbers: [] }]),
       copy.id,
+      `Copied. ${copy.name} is at the end of the list.`,
     );
   };
 
@@ -574,7 +589,6 @@ export default function TournamentDetailPage() {
   // only the dashboard hides it.
   const confirmDeleteEvent = async () => {
     if (!pendingDeleteEvent) return;
-    const movedOn = mark();
     setDeletingEvent(true);
     clearFailure(pendingDeleteEvent.event.id);
     const { error: updErr } = await supabase
@@ -582,6 +596,7 @@ export default function TournamentDetailPage() {
       .update({ deleted_at: new Date().toISOString() })
       .eq("id", pendingDeleteEvent.event.id);
     setDeletingEvent(false);
+    const movedOn = mark(); // the dialog was open until now
     if (updErr) {
       setPendingDeleteEvent(null);
       fail(pendingDeleteEvent.event.id, `Couldn't delete ${pendingDeleteEvent.event.name}. ${updErr.message}`, movedOn());
@@ -612,7 +627,7 @@ export default function TournamentDetailPage() {
       show("status", movedOn);
       return;
     }
-    await refreshAfterSave("status", movedOn, () => setT((prev) => prev && { ...prev, status }), "status");
+    await refreshAfterSave("status", movedOn, () => setT((prev) => prev && { ...prev, status }), "status", "Tournament status changed.");
   };
 
   const cancelTournament = async () => {
@@ -620,7 +635,6 @@ export default function TournamentDetailPage() {
       setCancelError("Please enter a reason for the cancellation.");
       return;
     }
-    const movedOn = mark();
     setCancelBusy(true);
     setCancelError(null);
     const { data, error: fnErr } = await supabase.functions.invoke(
@@ -632,6 +646,8 @@ export default function TournamentDetailPage() {
       setCancelError(await extractFnError(fnErr));
       return;
     }
+    // The dialog was open until now, so nobody has gone on to something else.
+    const movedOn = mark();
     setCancelResult(data as CancelResult);
     setShowCancelModal(false);
     clearFailure("status");
@@ -653,7 +669,16 @@ export default function TournamentDetailPage() {
       fail("cancel", reason, movedOn());
       return;
     }
-    setCancelResult(data as CancelResult);
+    const retried = data as CancelResult;
+    setCancelResult(retried);
+    if (movedOn()) {
+      const left = retried.failures.length;
+      setResult({
+        run: ++run.current,
+        message: left ? `${left} refund${left === 1 ? "" : "s"} still failed.` : "Every refund went through.",
+        element: () => document.getElementById("cancel-result"),
+      });
+    }
   };
 
   const openApproveModal = (wd: PendingWithdrawal) => {
@@ -680,7 +705,6 @@ export default function TournamentDetailPage() {
       );
       return;
     }
-    const movedOn = mark();
     setApproveBusy(true);
     setApproveError(null);
     const { error: fnErr } = await supabase.functions.invoke("stripe-refund", {
@@ -698,14 +722,13 @@ export default function TournamentDetailPage() {
       return;
     }
     setApprovingWithdrawal(null);
-    await refreshAfterSave("top", movedOn, () =>
+    await refreshAfterSave("top", mark(), () =>
       setPendingWithdrawals((prev) => prev.filter((w) => w.id !== approvingWithdrawal.id)),
     );
   };
 
   const submitDeny = async () => {
     if (!denyingWithdrawal) return;
-    const movedOn = mark();
     clearFailure("refunds");
     setDenyBusy(true);
     const { error: fnErr } = await supabase.functions.invoke("stripe-refund", {
@@ -720,11 +743,11 @@ export default function TournamentDetailPage() {
     if (fnErr) {
       // Stay in the dialog, where the button was pressed (same as Approve).
       const reason = await extractFnError(fnErr);
-      fail("refunds", reason, movedOn());
+      fail("refunds", reason, false);
       return;
     }
     setDenyingWithdrawal(null);
-    await refreshAfterSave("top", movedOn, () =>
+    await refreshAfterSave("top", mark(), () =>
       setPendingWithdrawals((prev) => prev.filter((w) => w.id !== denyingWithdrawal.id)),
     );
   };
@@ -742,6 +765,13 @@ export default function TournamentDetailPage() {
     if (courtErr) fail(eventId, `Couldn't change court ${courtNumber} for ${eventName(eventId)}. ${courtErr.message}`, movedOn());
     else
       await refreshAfterSave(eventId, movedOn, () => {
+        // Nothing moves, so there is nothing to follow; only say it if it's gone.
+        if (movedOn() && !onScreen(eventId))
+          setResult({
+            run: run.current,
+            message: `Court ${courtNumber} ${mine ? "taken off" : "given to"} ${eventName(eventId)}.`,
+            element: () => changedElement(eventId),
+          });
         const isThis = (c: EventCourt) => c.event_id === eventId && c.court_number === courtNumber;
         setEventCourts((prev) =>
           mine
@@ -831,6 +861,7 @@ export default function TournamentDetailPage() {
       )}
       {cancelResult && t.status === "cancelled" && (
       <div
+        id="cancel-result"
         style={{
           marginBottom: 12,
           padding: "12px 16px",
@@ -1309,6 +1340,7 @@ export default function TournamentDetailPage() {
         )}
       </section>
       {/* Last, so nothing above it moves. */}
+      {result && <OffScreenNotice key={result.run} message={result.message} element={result.element} />}
       {staleAt === "end" && <div style={{ marginTop: 20 }}>{staleNotice}</div>}
 
       {pendingDeleteEvent && (

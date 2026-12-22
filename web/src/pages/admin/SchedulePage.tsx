@@ -777,12 +777,13 @@ export default function SchedulePage() {
     const e = events.find((x) => x.id === eventId);
     if (!e || !e.scheduled_start_at) return;
     const next = !e.scheduled_pinned;
+    setRowErr((m) => ({ ...m, [eventId]: "" }));
     const { error: updErr } = await untyped
       .from("events")
       .update({ scheduled_pinned: next })
       .eq("id", eventId);
     if (updErr) {
-      setError(updErr.message);
+      setRowErr((m) => ({ ...m, [eventId]: `Couldn't ${next ? "pin" : "un-pin"} this event: ${updErr.message}` }));
       return;
     }
     setEvents((prev) => prev.map((x) => (x.id === eventId ? { ...x, scheduled_pinned: next } : x)));

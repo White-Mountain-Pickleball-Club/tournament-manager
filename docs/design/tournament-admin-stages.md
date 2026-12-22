@@ -323,6 +323,13 @@ A change can switch the stage or re-sort the cards, and its reply can take secon
 
 - **Nothing touched since the press:** bring what changed into view.
 - **Touched, and what changed is still on screen:** it stays at the same height. The page moves around it, not the other way.
-- **Touched, and it has been scrolled away:** the page stays where it is.
-- **A refusal that lands off screen** is also said at the bottom of the screen, naming the item, with Show and Dismiss.
+- **Touched, and it has been scrolled away (or it is new, like a copy):** the page stays where it is, and the result is said at the bottom of the screen, naming the item, with Show and Dismiss. This holds for successes and refusals alike, so no result is ever silent.
+- **Confirmed in a dialog** (cancel, delete, approve, deny): the dialog stays open until the reply, so the organizer has not moved on. The result always comes into view.
 - **A refresh that fails after a save** never replaces a refusal. If the organizer has moved on, it waits at the end of the page.
+
+## Relation to the code-only brief
+A shorter brief for the same work landed on `main` first (#1358), written from the code without the rendered stages or this branch. This file replaces it and keeps its structure: the same five stages, one filled button each, "Needs you", "All tools", and More / Courts on the event card. Where the two differ, this one describes what was built and graded:
+
+- Waitlisted players show as a count beside the Waitlist tool, not under "Needs you": a full bracket is normal, not something waiting on the organizer.
+- Status buttons live in the Tournament status section, reached from "Change it" beside the badge, rather than in "All tools".
+- A cancelled tournament opens on Wrap up, where its refund result is, with Reactivate there.

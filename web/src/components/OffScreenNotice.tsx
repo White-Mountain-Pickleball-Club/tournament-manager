@@ -1,0 +1,93 @@
+import { useEffect, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
+import { bodyFontStack, ctaSecondaryStyle, dangerBg, dangerFg, ink, inkMuted } from "../lib/publicTheme";
+
+const buttonStyle: CSSProperties = {
+  ...ctaSecondaryStyle,
+  display: "inline-flex",
+  alignItems: "center",
+  minHeight: 44,
+  padding: "0 14px",
+  whiteSpace: "nowrap",
+};
+
+// One place for all of them, so two at once stack: bottom left, clear of the
+// Feedback button at the bottom right.
+function noticeHost() {
+  const existing = document.getElementById("off-screen-notices");
+  if (existing) return existing;
+  const host = document.createElement("div");
+  host.id = "off-screen-notices";
+  host.style.cssText =
+    "position:fixed;left:12px;bottom:12px;z-index:900;width:min(440px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px";
+  document.body.append(host);
+  return host;
+}
+
+// The result of an action that finished after the organizer scrolled away from
+// it. Shown at the foot of the screen while `element` is off screen, and gone
+// for good once it has been seen or dismissed.
+export function OffScreenNotice({
+  message,
+  element,
+  failed = false,
+}: {
+  message: string;
+  element: () => HTMLElement | null;
+  failed?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    const el = element();
+    if (!el || done) return;
+    const watcher = new IntersectionObserver(
+      ([entry]) => {
+        // All of it, or as much as the screen can hold.
+        const seen =
+          entry.intersectionRatio > 0.95 || entry.intersectionRect.height > (entry.rootBounds?.height ?? Infinity) * 0.6;
+        setOpen(!seen);
+        if (seen) setDone(true);
+      },
+      { threshold: [0, 0.25, 0.5, 0.75, 0.96, 1] },
+    );
+    watcher.observe(el);
+    return () => watcher.disconnect();
+  }, [element, done]);
+  if (!open || done) return null;
+  return createPortal(
+    <div
+      className="off-screen-notice"
+      role={failed ? undefined : "status"}
+      style={{
+        boxSizing: "border-box",
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "center",
+        gap: 8,
+        padding: "10px 14px",
+        background: failed ? dangerBg : "#ffffff",
+        border: `1px solid ${failed ? dangerFg : inkMuted}`,
+        borderRadius: 8,
+        boxShadow: "0 4px 16px rgba(20,24,31,0.25)",
+        color: failed ? dangerFg : ink,
+        fontSize: 13,
+        fontFamily: bodyFontStack,
+      }}
+    >
+      <span style={{ flex: "1 1 180px", overflowWrap: "anywhere" }}>{message}</span>
+      <span style={{ display: "flex", gap: 8 }}>
+        <button type="button" onClick={() => {
+            element()?.scrollIntoView({ block: "center" });
+            setDone(true);
+          }} style={buttonStyle}>
+          Show
+        </button>
+        <button type="button" onClick={() => setDone(true)} style={buttonStyle}>
+          Dismiss
+        </button>
+      </span>
+    </div>,
+    noticeHost(),
+  );
+}

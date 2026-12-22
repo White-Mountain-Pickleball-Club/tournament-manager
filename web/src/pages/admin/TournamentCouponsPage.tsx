@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { toLocalInput } from "../../lib/scheduleTime";
+import { OffScreenNotice } from "../../components/OffScreenNotice";
 import { useMovedOn } from "../../hooks/useMovedOn";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { ActionError } from "../../components/ActionError";
@@ -182,6 +183,16 @@ export default function TournamentCouponsPage({
     setError(null);
     return load("Saved, but this list couldn't refresh.", movedOn);
   };
+  // The row just changed: bring it into view, or say so at the foot of the
+  // screen if the organizer has scrolled on.
+  const [saved, setSaved] = useState<{ id: string; message: string; follow: boolean; run: number } | null>(null);
+  const savedRuns = useRef(0);
+  const sayResult = (id: string, message: string, movedOn: () => boolean) =>
+    setSaved({ id, message, follow: !movedOn(), run: ++savedRuns.current });
+  const savedRow = useCallback(() => document.getElementById(`coupon-${saved?.id}`), [saved]);
+  useEffect(() => {
+    if (saved?.follow) savedRow()?.scrollIntoView({ block: "nearest" });
+  }, [saved, savedRow]);
   const [retrying, setRetrying] = useState(false);
   const retry = async () => {
     setRetrying(true);
@@ -203,6 +214,7 @@ export default function TournamentCouponsPage({
     if (err) { setAddError({ message: `Couldn't save this coupon. ${err.message}`, quiet: movedOn() }); return; }
     setShowAdd(false);
     setAddDraft(emptyDraft());
+    sayResult(id, `Added ${payload.code}.`, movedOn);
     const now = new Date().toISOString();
     void refreshAfterSave(movedOn, (list) => [
       { id, ...payload, uses_count: 0, created_at: now, updated_at: now, deleted_at: null },
@@ -232,6 +244,7 @@ export default function TournamentCouponsPage({
     setEditBusy(false);
     if (err) { setEditError({ message: `Couldn't save this coupon. ${err.message}`, quiet: movedOn() }); return; }
     setEditingId(null);
+    if (editingId) sayResult(editingId, `Saved ${payload.code}.`, movedOn);
     void refreshAfterSave(movedOn, (list) => list.map((x) => (x.id === editingId ? { ...x, ...payload } : x)));
   };
 
@@ -243,6 +256,7 @@ export default function TournamentCouponsPage({
       .from("coupons")
       .update({ active: !c.active, updated_at: new Date().toISOString() })
       .eq("id", c.id);
+    if (!err) sayResult(c.id, `${c.active ? "Deactivated" : "Activated"} ${c.code}.`, movedOn);
     if (!err) void refreshAfterSave(movedOn, (list) => list.map((x) => (x.id === c.id ? { ...x, active: !c.active } : x)));
     setTogglingId((prev) => (prev === c.id ? null : prev));
     if (err) {
@@ -253,12 +267,12 @@ export default function TournamentCouponsPage({
 
   const handleDelete = async () => {
     if (!pendingDelete) return;
-    const movedOn = mark();
     clearRowError(pendingDelete.id);
     const { error: err } = await supabase
       .from("coupons")
       .update({ deleted_at: new Date().toISOString() })
       .eq("id", pendingDelete.id);
+    const movedOn = mark(); // the dialog was open until now
     setPendingDelete(null);
     if (err) {
       setRowErrors((prev) => ({ ...prev, [pendingDelete.id]: { message: `Couldn't delete ${pendingDelete.code}. ${err.message}`, quiet: movedOn() } }));
@@ -394,6 +408,8 @@ export default function TournamentCouponsPage({
           <ActionError message={error} onRetry={retry} retrying={retrying} quiet />
         </div>
       )}
+
+      {saved && <OffScreenNotice key={saved.run} message={saved.message} element={savedRow} />}
 
       {pendingDelete && (
         <ConfirmModal
@@ -537,7 +553,7 @@ function CouponRow({
       : `${coupon.uses_count} uses`;
 
   return (
-    <div className="tm-row-card" style={rowCardStyle}>
+    <div id={`coupon-${coupon.id}`} className="tm-row-card" style={rowCardStyle}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ fontWeight: 700, fontSize: 14, fontFamily: "monospace", letterSpacing: "0.05em" }}>

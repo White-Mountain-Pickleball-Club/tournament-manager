@@ -79,3 +79,21 @@ test("a chosen stage survives reload, and All tools reaches the last tool", asyn
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
 });
+
+for (const { event, stage, line } of [
+  { event: "active", stage: "run", line: "2 events: open" },
+  { event: "on_hold", stage: "run", line: "2 events: resume or open" },
+  { event: "complete", stage: "wrapup", line: "2 events: verify or open" },
+  { event: "verified", stage: "wrapup", line: "2 events: open" },
+  { event: "draft", stage: "setup", line: "2 events: open" },
+  { event: "draft", stage: "build", line: "2 events: edit or open" },
+]) {
+  test(`the events line names only buttons the card shows: ${event} at ${stage}`, async ({ page }) => {
+    await open(page, { status: "closed" }, event, `?stage=${stage}`);
+    await expect(page.getByRole("link", { name: line, exact: true })).toBeVisible();
+    const cards = page.locator("#events");
+    for (const word of line.replace("2 events: ", "").split(" or ")) {
+      await expect(cards.locator("a, button").filter({ hasText: new RegExp(`^${word}( →)?$`, "i"), visible: true })).toHaveCount(2);
+    }
+  });
+}

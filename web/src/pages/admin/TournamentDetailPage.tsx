@@ -694,6 +694,11 @@ export default function TournamentDetailPage() {
     changeRequests: openChangeRequestCount,
   };
   const orderedEvents = orderEvents(events, stage);
+  const eventsLine = events.length > 0 && (
+    <a href="#events" style={{ ...inlineActionStyle, display: "flex" }}>
+      {events.length} {events.length === 1 ? "event" : "events"}: {shownEventActions(orderedEvents, stage)}
+    </a>
+  );
   const refunds = canManageMoney ? pendingWithdrawals : [];
   const openRequests = openChangeRequestCount ?? 0;
   const isPublic = t.status === "published" || t.status === "closed" || t.status === "completed";
@@ -815,6 +820,7 @@ export default function TournamentDetailPage() {
             <p style={{ margin: "4px 0 12px", fontSize: 14, color: inkSoft }}>
               Reactivating returns it to draft so you can change it and publish again.
             </p>
+            {eventsLine}
             <button
               onClick={() => void setTournamentStatus("draft")}
               disabled={busyAction === "tstatus"}
@@ -839,11 +845,7 @@ export default function TournamentDetailPage() {
               <h2 style={{ ...sectionH2Style, textTransform: "none", letterSpacing: 0, fontFamily: bodyFontStack, fontWeight: 600 }}>
                 {stage === "build" && t.status !== "draft" ? "Change what you've set up" : STAGE_PURPOSE[stage]}
               </h2>
-              {events.length > 0 && (
-                <a href="#events" style={{ ...inlineActionStyle, display: "flex" }}>
-                  {events.length} {events.length === 1 ? "event" : "events"}: {STAGE_EVENT_ACTIONS[stage]}
-                </a>
-              )}
+              {eventsLine}
               {stage !== stageNow && (
                 <button type="button" onClick={() => openStage(stageNow)} style={inlineActionStyle}>
                   This tournament is at {stageLabel(stageNow)} now
@@ -1302,7 +1304,8 @@ function EventCard({
   const [open, setOpen] = useState<"more" | "courts" | null>(null);
   // Before the field is locked the card is about the bracket itself; after
   // that it is about running it.
-  const planning = stage === "build" || stage === "signups";
+  const planning = isPlanningStage(stage);
+  const nextStep = eventNextStep(summary);
   const eventBase = `/admin/${orgSlug}/tournaments/${tournamentSlug}/events/${event.id}`;
   const statusBusy = busyAction === `status:${event.id}`;
   const statusButton = (label: string, next: EventStatus, style = outlineBtn) => (
@@ -1314,20 +1317,18 @@ function EventCard({
   // Setting up and starting happens in the guided setup on the event page,
   // which has the same check-in gate as every other start.
   const lead: ReactNode =
-    event.status === "draft" || event.status === "ready" ? (
-      teamCount < 2 ? (
-        <span key="lead" style={{ alignSelf: "center", color: inkSoft, fontSize: 13 }}>
-          Needs 2 teams to start
-        </span>
-      ) : (
-        <Link key="lead" to={`${eventBase}?wizard=1`} style={outlineBtn}>
-          Set up &amp; start
-        </Link>
-      )
-    ) : event.status === "on_hold" ? (
-      statusButton("Resume", "active")
-    ) : event.status === "complete" ? (
-      statusButton("Verify", "verified")
+    nextStep === "Set up & start" ? (
+      <Link key="lead" to={`${eventBase}?wizard=1`} style={outlineBtn}>
+        {nextStep}
+      </Link>
+    ) : nextStep === "Resume" ? (
+      statusButton(nextStep, "active")
+    ) : nextStep === "Verify" ? (
+      statusButton(nextStep, "verified")
+    ) : event.status === "draft" || event.status === "ready" ? (
+      <span key="lead" style={{ alignSelf: "center", color: inkSoft, fontSize: 13 }}>
+        Needs 2 teams to start
+      </span>
     ) : null;
   const edit = (
     <Link key="edit" to={`${eventBase}/edit`} style={planning ? outlineBtn : quietBtn}>
@@ -1336,9 +1337,8 @@ function EventCard({
   );
 
   const more: { name: string; node: ReactNode }[] = [];
-  const startable = teamCount >= 2 || (event.status !== "draft" && event.status !== "ready");
-  if (planning && lead && startable) {
-    more.push({ name: event.status === "on_hold" ? "resume" : event.status === "complete" ? "verify" : "start", node: lead });
+  if (planning && nextStep) {
+    more.push({ name: nextStep === "Set up & start" ? "start" : nextStep.toLowerCase(), node: lead });
   }
   if (event.status === "active" || event.status === "medal_round") {
     more.push({ name: "pause", node: statusButton("Pause", "on_hold", quietBtn) });
@@ -1566,14 +1566,24 @@ const STAGE_PURPOSE: Record<TournamentStage, string> = {
   wrapup: "Close it out",
 };
 
-// What the event cards further down let you do, named near the top.
-const STAGE_EVENT_ACTIONS: Record<TournamentStage, string> = {
-  build: "edit or open",
-  signups: "edit or open",
-  setup: "set up, start or open",
-  run: "start, pause or open",
-  wrapup: "verify or open",
-};
+const isPlanningStage = (stage: TournamentStage) => stage === "build" || stage === "signups";
+
+// The event's own next step. The card's button and the line near the top both
+// read it, so the line never names a button the cards don't show.
+function eventNextStep({ event, teamCount }: EventSummary): "Set up & start" | "Resume" | "Verify" | null {
+  if (event.status === "draft" || event.status === "ready") return teamCount >= 2 ? "Set up & start" : null;
+  if (event.status === "on_hold") return "Resume";
+  if (event.status === "complete") return "Verify";
+  return null;
+}
+
+// "resume, verify or open": the buttons showing on the cards, in card order.
+function shownEventActions(events: EventSummary[], stage: TournamentStage): string {
+  const first = isPlanningStage(stage)
+    ? ["edit"]
+    : [...new Set(events.map(eventNextStep).filter((step) => step !== null))].map((step) => step.toLowerCase());
+  return first.length > 0 ? `${first.join(", ")} or open` : "open";
+}
 
 const STATUS_MEANING: Record<TournamentStatus, string> = {
   draft: "Draft. Only your team can see it.",
@@ -1608,7 +1618,7 @@ function stagePrimary(
 }
 
 function orderEvents(events: EventSummary[], stage: TournamentStage): EventSummary[] {
-  if (stage === "build" || stage === "signups") return events;
+  if (isPlanningStage(stage)) return events;
   const rank = (s: EventSummary) =>
     stage === "run" ? (isLiveEvent(s.event.status) ? 0 : 1) : stage === "wrapup" ? (s.event.status === "verified" ? 1 : 0) : 0;
   const time = (s: EventSummary) =>

@@ -195,6 +195,9 @@ export default function SchedulePage() {
   >(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // A failed LOAD (nothing to show) — distinct from `error`, a failed SAVE,
+  // which must never replace the schedule that's already on screen.
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Anchor for auto-schedule. Defaults from tournament.starts_at the
@@ -213,6 +216,7 @@ export default function SchedulePage() {
     (async () => {
       setLoading(true);
       setError(null);
+      setLoadError(null);
 
       const { data: t, error: tErr } = await supabase
         .from("tournaments")
@@ -223,12 +227,12 @@ export default function SchedulePage() {
         .maybeSingle();
       if (cancelled) return;
       if (tErr) {
-        setError(tErr.message);
+        setLoadError(tErr.message);
         setLoading(false);
         return;
       }
       if (!t) {
-        setError("Tournament not found.");
+        setLoadError("Tournament not found.");
         setLoading(false);
         return;
       }
@@ -261,17 +265,17 @@ export default function SchedulePage() {
       ]);
       if (cancelled) return;
       if (evRes.error) {
-        setError(evRes.error.message);
+        setLoadError(evRes.error.message);
         setLoading(false);
         return;
       }
       if (courtsRes.error) {
-        setError(courtsRes.error.message);
+        setLoadError(courtsRes.error.message);
         setLoading(false);
         return;
       }
       if (regsRes.error) {
-        setError(regsRes.error.message);
+        setLoadError(regsRes.error.message);
         setLoading(false);
         return;
       }
@@ -633,15 +637,21 @@ export default function SchedulePage() {
     const [moved] = next.splice(idx, 1);
     next.splice(toIdx, 0, moved);
     const renumbered = next.map((e, i) => ({ ...e, schedule_order: i + 1 }));
+    const before = events;
     setEvents(renumbered);
     setError(null);
+    setRowErr((m) => ({ ...m, [eventId]: "" }));
     const results = await Promise.all(
       renumbered.map((e) =>
         untyped.from("events").update({ schedule_order: e.schedule_order }).eq("id", e.id),
       ),
     );
     const firstErr = results.find((r) => r.error)?.error;
-    if (firstErr) setError(`Order saved locally but not on the server: ${firstErr.message}`);
+    if (firstErr) {
+      // Put the list back the way the server has it so the page doesn't lie.
+      setEvents(before);
+      setRowErr((m) => ({ ...m, [eventId]: `Couldn't change the order: ${firstErr.message}` }));
+    }
   };
   const onMove = (eventId: string, dir: -1 | 1) => {
     const idx = events.findIndex((e) => e.id === eventId);
@@ -784,6 +794,7 @@ export default function SchedulePage() {
   // alongside; the next non-concurrent one follows at end + buffer.
   const onSetEventStart = async (eventId: string, localValue: string) => {
     setError(null);
+    setRowErr((m) => ({ ...m, [eventId]: "" }));
     setCascadeNote(null);
     const iso = localValue ? fromLocalInput(localValue) : null;
     // Typing a start time PINS the event as a day anchor; clearing it un-pins.
@@ -793,7 +804,7 @@ export default function SchedulePage() {
       .update({ scheduled_start_at: iso, scheduled_pinned: pinned })
       .eq("id", eventId);
     if (updErr) {
-      setError(updErr.message);
+      setRowErr((m) => ({ ...m, [eventId]: `Couldn't save the start time: ${updErr.message}` }));
       return;
     }
     setEvents((prev) =>
@@ -887,7 +898,7 @@ export default function SchedulePage() {
   if (!org) return null;
   if (loading)
     return <div style={{ color: inkMuted, fontSize: 14 }}>Loading…</div>;
-  if (error) {
+  if (loadError) {
     return (
       <div
         style={{
@@ -899,7 +910,7 @@ export default function SchedulePage() {
           fontSize: 13,
         }}
       >
-        {error}
+        {loadError}
       </div>
     );
   }
@@ -1089,6 +1100,14 @@ export default function SchedulePage() {
           <button onClick={() => void onToggleLock()} disabled={busy} style={{ ...detailsBtnStyle, color: warnFg, borderColor: warnFg, minHeight: 36 }}>
             Unlock
           </button>
+        </div>
+      )}
+      {error && (
+        <div
+          role="alert"
+          style={{ marginTop: 12, padding: 12, background: dangerBg, border: `1px solid ${courtRed}`, borderRadius: 6, color: dangerFg, fontSize: 13 }}
+        >
+          {error}
         </div>
       )}
       {cascadeNote && !locked && (
@@ -1340,6 +1359,11 @@ export default function SchedulePage() {
                         conflicts={overlapsByEventId.get(r.event.id) ?? []}
                         thisEventId={r.event.id}
                       />
+                      {rowErr[r.event.id] && !openDetails.has(r.event.id) && (
+                        <div role="alert" style={{ flexBasis: "100%", fontSize: 12, color: dangerFg }}>
+                          {rowErr[r.event.id]}
+                        </div>
+                      )}
                       <span style={{ display: "inline-flex", gap: 2 }}>
                         <button
                           type="button"
@@ -2002,7 +2026,12 @@ function CourtTimeline({
   const scheduled = rows.filter(
     (r) => r.scheduledStart !== null && r.scheduledEnd !== null,
   );
-  if (scheduled.length === 0) return null;
+  if (scheduled.length === 0)
+    return (
+      <p role="status" style={{ marginTop: 16, fontSize: 13, color: inkMuted }}>
+        Nothing is scheduled yet. Set a start time on an event in the Table view, or use Auto-schedule, and it will show up here.
+      </p>
+    );
 
   // Color assignment by stable event index — sorting by scheduled
   // start so colors map to chronological order, which makes the

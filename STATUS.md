@@ -4668,3 +4668,7 @@ Merged main into ux/org-users-and-roles, added the page to the nightly 390px aud
 ## 2026-12-21 — #1346 rework on PR #1193 (Users and Roles)
 - Reviewer asked: stop `Closes #1346` from closing the card with the Laura Rubin step undone; re-render the design verdict. Done: PR now closes sub-issue #1351 (the page + function); #1346 stays open for the one data step (owner adds Laura as Admin after merge, once she has signed in). Design verdict re-rendered (Playwright, mocked Supabase network, 390 + 1280): PASS.
 - Next: reviewer re-review; after merge an owner adds Laura on Users and Roles, then close #1346.
+
+## 2026-12-22 — #1352 Schedule: a failed save keeps the page
+- Load failures still show the full-page error; save failures no longer do. Start-time and order failures show on that event's row (order is rolled back); court failures show on the row even with Details & setup closed; other save errors show in a banner above the table. Calendar shows an empty-state message when nothing is scheduled.
+- Next: none.

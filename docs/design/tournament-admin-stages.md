@@ -324,7 +324,7 @@ A change can switch the stage or re-sort the cards, and its reply can take secon
 - **Nothing touched since the press:** bring what changed into view.
 - **Touched, and what changed is still on screen:** it stays at the same height. The page moves around it, not the other way.
 - **Touched, and it has been scrolled away (or it is new, like a copy):** the page stays where it is, and the result is said at the bottom of the screen, naming the item, with Show and Dismiss. This holds for successes and refusals alike, so no result is ever silent.
-- **Confirmed in a dialog** (cancel, delete, approve, deny): the dialog stays open until the reply, so the organizer has not moved on. The result always comes into view.
+- **Confirmed in a dialog** (cancel, delete, approve, deny): the dialog stays open until the reply, so the organizer has not moved on. The result always comes into view. When the row is gone (a delete, an approved or denied refund) it is said at the bottom of the screen for ten seconds.
 - **A refresh that fails after a save** never replaces a refusal. If the organizer has moved on, it waits at the end of the page.
 
 ## Relation to the code-only brief

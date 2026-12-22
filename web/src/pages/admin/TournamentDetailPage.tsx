@@ -73,7 +73,7 @@ import {
   inlineActionStyle,
   panelMutedStyle,
 } from "../../lib/publicTheme";
-import { OffScreenNotice } from "../../components/OffScreenNotice";
+import { useResults } from "../../hooks/useResults";
 import { useMovedOn } from "../../hooks/useMovedOn";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
 import { PlayerLink } from "../../components/PlayerLink";
@@ -101,8 +101,20 @@ const changedElement = (what: string) =>
     ? (document.getElementById("cancelled-panel") ?? document.getElementById("tournament-status"))
     : document.getElementById(`event-${what}`);
 
-// A result that finished off screen, said at the foot until it is seen.
-type Result = { run: number; message: string; element: () => HTMLElement | null };
+const requester = (wd: PendingWithdrawal) =>
+  [wd.playerFirstName, wd.playerLastName].filter(Boolean).join(" ") || "this player";
+const eventStatusWords = (from: EventStatus | undefined, to: EventStatus) => {
+  if (to === "active") return from === "on_hold" ? "resumed" : from === "complete" ? "reopened" : "started";
+  if (to === "complete") return from === "verified" ? "is no longer verified" : "marked complete";
+  if (to === "on_hold") return "paused";
+  return to === "verified" ? "verified" : "updated";
+};
+const tournamentStatusWords = (from: TournamentStatus, to: TournamentStatus) => {
+  if (to === "published") return from === "closed" ? "Registration reopened." : "Tournament published.";
+  if (to === "closed") return from === "completed" ? "Tournament reopened." : "Registration closed.";
+  if (to === "completed") return "Tournament marked complete.";
+  return "Tournament reactivated as a draft.";
+};
 const onScreen = (what: string) => {
   const box = changedElement(what)?.getBoundingClientRect();
   return !!box && box.top < window.innerHeight - 60 && box.bottom > 60;
@@ -160,8 +172,7 @@ export default function TournamentDetailPage() {
   // After a status change the page can switch stage or reorder its cards, so
   // keep hold of what changed: "status", or an event id. With `top`, put it back
   // at that height on screen; without, bring it into view.
-  const [result, setResult] = useState<Result | null>(null);
-  const run = useRef(0);
+  const { say, notices } = useResults();
   const [reveal, setReveal] = useState<{ what: string; top?: number } | null>(null);
   useEffect(() => {
     if (!reveal) return;
@@ -429,7 +440,7 @@ export default function TournamentDetailPage() {
       return;
     }
     if (onScreen(what)) setReveal({ what, top: changedElement(what)?.getBoundingClientRect().top });
-    else if (message) setResult({ run: run.current, message, element: () => changedElement(what) });
+    else if (message) say(message, () => changedElement(what));
   };
   const show = (what: string, movedOn: () => boolean) => {
     if (!movedOn()) setReveal({ what });
@@ -445,8 +456,6 @@ export default function TournamentDetailPage() {
     what?: string,
     message?: string,
   ) => {
-    run.current += 1;
-    setResult(null);
     if (what) follow(what, movedOn, message);
     applyLocally();
     const outcome = await reload(() => {
@@ -477,6 +486,7 @@ export default function TournamentDetailPage() {
   // confirm can call it directly.
   const applyEventStatus = async (eventId: string, status: EventStatus) => {
     const movedOn = mark();
+    const before = events.find((s) => s.event.id === eventId)?.event.status;
     const action = `status:${eventId}:${status}`;
     clearFailure(eventId);
     setBusyAction(action);
@@ -495,7 +505,7 @@ export default function TournamentDetailPage() {
       movedOn,
       () => setEvents((prev) => prev.map((s) => (s.event.id === eventId ? { ...s, event: { ...s.event, status } } : s))),
       eventId,
-      `${eventName(eventId)} updated.`,
+      `${eventName(eventId)} ${eventStatusWords(before, status)}.`,
     );
   };
 
@@ -578,7 +588,7 @@ export default function TournamentDetailPage() {
       movedOn,
       () => setEvents((prev) => [...prev, { event: copy, teamCount: 0, courtNumbers: [] }]),
       copy.id,
-      `Copied. ${copy.name} is at the end of the list.`,
+      `Copied. ${copy.name} is a new draft.`,
     );
   };
 
@@ -603,6 +613,7 @@ export default function TournamentDetailPage() {
       return;
     }
     setPendingDeleteEvent(null);
+    say(`Deleted ${pendingDeleteEvent.event.name}.`);
     await refreshAfterSave("top", movedOn, () =>
       setEvents((prev) => prev.filter((s) => s.event.id !== pendingDeleteEvent.event.id)),
     );
@@ -627,7 +638,7 @@ export default function TournamentDetailPage() {
       show("status", movedOn);
       return;
     }
-    await refreshAfterSave("status", movedOn, () => setT((prev) => prev && { ...prev, status }), "status", "Tournament status changed.");
+    await refreshAfterSave("status", movedOn, () => setT((prev) => prev && { ...prev, status }), "status", tournamentStatusWords(t.status, status));
   };
 
   const cancelTournament = async () => {
@@ -673,11 +684,7 @@ export default function TournamentDetailPage() {
     setCancelResult(retried);
     if (movedOn()) {
       const left = retried.failures.length;
-      setResult({
-        run: ++run.current,
-        message: left ? `${left} refund${left === 1 ? "" : "s"} still failed.` : "Every refund went through.",
-        element: () => document.getElementById("cancel-result"),
-      });
+      say(left ? `${left} refund${left === 1 ? "" : "s"} still failed.` : "Every refund went through.", () => document.getElementById("cancel-result"));
     }
   };
 
@@ -722,6 +729,9 @@ export default function TournamentDetailPage() {
       return;
     }
     setApprovingWithdrawal(null);
+    say(
+      `${amountCents ? `Refund of $${(amountCents / 100).toFixed(2)}` : "Withdrawal with no refund"} approved for ${requester(approvingWithdrawal)}.`,
+    );
     await refreshAfterSave("top", mark(), () =>
       setPendingWithdrawals((prev) => prev.filter((w) => w.id !== approvingWithdrawal.id)),
     );
@@ -747,6 +757,7 @@ export default function TournamentDetailPage() {
       return;
     }
     setDenyingWithdrawal(null);
+    say(`Refund denied for ${requester(denyingWithdrawal)}.`);
     await refreshAfterSave("top", mark(), () =>
       setPendingWithdrawals((prev) => prev.filter((w) => w.id !== denyingWithdrawal.id)),
     );
@@ -767,11 +778,7 @@ export default function TournamentDetailPage() {
       await refreshAfterSave(eventId, movedOn, () => {
         // Nothing moves, so there is nothing to follow; only say it if it's gone.
         if (movedOn() && !onScreen(eventId))
-          setResult({
-            run: run.current,
-            message: `Court ${courtNumber} ${mine ? "taken off" : "given to"} ${eventName(eventId)}.`,
-            element: () => changedElement(eventId),
-          });
+          say(`Court ${courtNumber} ${mine ? "taken off" : "given to"} ${eventName(eventId)}.`, () => changedElement(eventId));
         const isThis = (c: EventCourt) => c.event_id === eventId && c.court_number === courtNumber;
         setEventCourts((prev) =>
           mine
@@ -1340,7 +1347,7 @@ export default function TournamentDetailPage() {
         )}
       </section>
       {/* Last, so nothing above it moves. */}
-      {result && <OffScreenNotice key={result.run} message={result.message} element={result.element} />}
+      {notices}
       {staleAt === "end" && <div style={{ marginTop: 20 }}>{staleNotice}</div>}
 
       {pendingDeleteEvent && (

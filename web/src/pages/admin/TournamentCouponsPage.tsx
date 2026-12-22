@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { toLocalInput } from "../../lib/scheduleTime";
-import { OffScreenNotice } from "../../components/OffScreenNotice";
+import { useResults } from "../../hooks/useResults";
 import { useMovedOn } from "../../hooks/useMovedOn";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { ActionError } from "../../components/ActionError";
@@ -185,14 +185,15 @@ export default function TournamentCouponsPage({
   };
   // The row just changed: bring it into view, or say so at the foot of the
   // screen if the organizer has scrolled on.
-  const [saved, setSaved] = useState<{ id: string; message: string; follow: boolean; run: number } | null>(null);
-  const savedRuns = useRef(0);
-  const sayResult = (id: string, message: string, movedOn: () => boolean) =>
-    setSaved({ id, message, follow: !movedOn(), run: ++savedRuns.current });
-  const savedRow = useCallback(() => document.getElementById(`coupon-${saved?.id}`), [saved]);
+  const { say, notices } = useResults();
+  const [follow, setFollow] = useState<{ id: string } | null>(null);
   useEffect(() => {
-    if (saved?.follow) savedRow()?.scrollIntoView({ block: "nearest" });
-  }, [saved, savedRow]);
+    if (follow) document.getElementById(`coupon-${follow.id}`)?.scrollIntoView({ block: "nearest" });
+  }, [follow]);
+  const sayResult = (id: string, message: string, movedOn: () => boolean) => {
+    if (movedOn()) say(message, () => document.getElementById(`coupon-${id}`));
+    else setFollow({ id });
+  };
   const [retrying, setRetrying] = useState(false);
   const retry = async () => {
     setRetrying(true);
@@ -278,6 +279,7 @@ export default function TournamentCouponsPage({
       setRowErrors((prev) => ({ ...prev, [pendingDelete.id]: { message: `Couldn't delete ${pendingDelete.code}. ${err.message}`, quiet: movedOn() } }));
       return;
     }
+    say(`Deleted ${pendingDelete.code}.`);
     void refreshAfterSave(movedOn, (list) => list.filter((x) => x.id !== pendingDelete.id));
   };
 
@@ -409,7 +411,7 @@ export default function TournamentCouponsPage({
         </div>
       )}
 
-      {saved && <OffScreenNotice key={saved.run} message={saved.message} element={savedRow} />}
+      {notices}
 
       {pendingDelete && (
         <ConfirmModal

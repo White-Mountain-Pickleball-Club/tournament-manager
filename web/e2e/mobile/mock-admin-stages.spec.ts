@@ -666,7 +666,7 @@ for (const drag of [0, 20, 60]) {
     await expect(made).toHaveCount(1);
     if (drag) {
       const notice = page.locator(".off-screen-notice");
-      await expect(notice).toContainText("Copied. Copy of Mixed Doubles is at the end of the list.");
+      await expect(notice).toContainText("Copied. Copy of Mixed Doubles is a new draft.");
       await expect(notice).toBeInViewport({ ratio: 1 });
       await notice.getByRole("button", { name: "Show" }).click();
       await expect(notice).toHaveCount(0);
@@ -711,6 +711,45 @@ test("a slow refusal is still there after the next row is opened", async ({ page
   const y = (await field.boundingBox())!.y;
   await expect(page.locator(".off-screen-notice")).toContainText("Couldn't move Tournament Director 1. Server said no");
   expect((await field.boundingBox())!.y).toBeCloseTo(y, 0);
+});
+
+for (const press of ["Approve", "Deny"]) {
+  test(`${press} on the only refund request says what happened`, async ({ page }) => {
+    await open(page, { status: "closed" }, "complete");
+    let left = [{
+      id: "r-1", player_id: "p-1", withdrawal_requested_at: at(-1), withdrawal_reason: null, entitled_refund_cents: 2000,
+      players: { first_name: "Sam", last_name: "Lee" }, events: { name: "Mixed", event_fee_cents: 2000 },
+    }];
+    await page.route(/event_registrations\?.*withdrawal_requested_at/, (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(left) }),
+    );
+    await page.route("**/functions/v1/stripe-refund", async (route) => {
+      if (route.request().method() === "POST") left = [];
+      await route.fulfill({
+        status: 200, contentType: "application/json", body: "{}",
+        headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+      });
+    });
+    await page.reload();
+    await page.getByRole("button", { name: new RegExp(`^${press}`) }).first().click();
+    await page.getByRole("dialog").getByRole("button", { name: new RegExp(press, "i") }).last().click();
+    const said = press === "Approve" ? "Refund of $20.00 approved for Sam Lee." : "Refund denied for Sam Lee.";
+    await expect(page.getByText(said)).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("heading", { name: "Needs you" })).toHaveCount(0);
+  });
+}
+
+test("deleting an event says so", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft");
+  await page.route("**/rest/v1/events?**", (route) =>
+    route.request().method() === "PATCH" ? route.fulfill({ status: 204 }) : route.fallback(),
+  );
+  const card = page.locator("#events").getByRole("button", { name: /^More/ }).first();
+  await card.click();
+  await page.locator("#events").getByRole("button", { name: "Delete", exact: true }).first().click();
+  await page.getByRole("dialog").getByRole("button", { name: /delete/i }).last().click();
+  await expect(page.locator(".off-screen-notice")).toContainText(/^Deleted Mixed Doubles/);
+  await expect(page.locator(".off-screen-notice")).toBeInViewport({ ratio: 1 });
 });
 
 test("a refresh that fails partway doesn't empty the refund requests", async ({ page }) => {

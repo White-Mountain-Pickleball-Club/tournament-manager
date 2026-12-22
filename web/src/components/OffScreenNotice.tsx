@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { bodyFontStack, ctaSecondaryStyle, dangerBg, dangerFg, ink, inkMuted } from "../lib/publicTheme";
 
@@ -26,21 +26,29 @@ function noticeHost() {
 
 // The result of an action that finished after the organizer scrolled away from
 // it. Shown at the foot of the screen while `element` is off screen, and gone
-// for good once it has been seen or dismissed.
+// for good once it has been seen or dismissed. With no `element` there is
+// nothing left to show (a deleted row), so it is said for ten seconds.
 export function OffScreenNotice({
   message,
   element,
   failed = false,
+  onDone,
 }: {
   message: string;
-  element: () => HTMLElement | null;
+  element?: () => HTMLElement | null;
   failed?: boolean;
+  onDone?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(!element);
   const [done, setDone] = useState(false);
   useEffect(() => {
+    if (done) return;
+    if (!element) {
+      const timer = setTimeout(() => setDone(true), 10_000);
+      return () => clearTimeout(timer);
+    }
     const el = element();
-    if (!el || done) return;
+    if (!el) return;
     const watcher = new IntersectionObserver(
       ([entry]) => {
         // All of it, or as much as the screen can hold.
@@ -54,6 +62,10 @@ export function OffScreenNotice({
     watcher.observe(el);
     return () => watcher.disconnect();
   }, [element, done]);
+  const finished = useRef(onDone);
+  useEffect(() => {
+    if (done) finished.current?.();
+  }, [done]);
   if (!open || done) return null;
   return createPortal(
     <div
@@ -77,12 +89,12 @@ export function OffScreenNotice({
     >
       <span style={{ flex: "1 1 180px", overflowWrap: "anywhere" }}>{message}</span>
       <span style={{ display: "flex", gap: 8 }}>
-        <button type="button" onClick={() => {
+        {element && <button type="button" onClick={() => {
             element()?.scrollIntoView({ block: "center" });
             setDone(true);
           }} style={buttonStyle}>
           Show
-        </button>
+        </button>}
         <button type="button" onClick={() => setDone(true)} style={buttonStyle}>
           Dismiss
         </button>

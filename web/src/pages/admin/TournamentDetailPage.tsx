@@ -3,6 +3,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -72,6 +73,7 @@ import {
   inlineActionStyle,
   panelMutedStyle,
 } from "../../lib/publicTheme";
+import { useMovedOn } from "../../hooks/useMovedOn";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
 import { PlayerLink } from "../../components/PlayerLink";
 
@@ -90,6 +92,8 @@ type EventSummary = {
   teamCount: number;
   courtNumbers: number[];
 };
+
+type Failure = { message: string; quiet: boolean };
 
 type CancelResult = {
   players_refunded: number;
@@ -130,9 +134,15 @@ export default function TournamentDetailPage() {
   const [loading, setLoading] = useState(true);
   useReturnPlace(!loading);
   const [error, setError] = useState<string | null>(null);
-  // A failed action, shown next to what was pressed: an event id, "status",
-  // or "refunds". Load failures use `error`.
-  const [failure, setFailure] = useState<{ where: string; message: string; retry?: boolean } | null>(null);
+  // Failed actions, each shown next to what was pressed: by event id, "status",
+  // "cancel" or "refunds". Load failures use `error`.
+  const [failures, setFailures] = useState<Record<string, Failure>>({});
+  // Something saved but the refresh after it failed. Kept apart from `failures`
+  // so it can never replace one. `where` is as above, "top", or "end" when the
+  // organizer has already moved on.
+  const [staleAt, setStaleAt] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const { watch, mark } = useMovedOn();
   // After a status change the page can switch stage or reorder its cards, so
   // bring what changed back into view: "status", or an event id.
   const [reveal, setReveal] = useState<{ what: string } | null>(null);
@@ -169,9 +179,13 @@ export default function TournamentDetailPage() {
   const [denyingWithdrawal, setDenyingWithdrawal] = useState<PendingWithdrawal | null>(null);
   const [denyBusy, setDenyBusy] = useState(false);
 
-  // True when the page now shows fresh data.
-  const reload = useCallback(async (): Promise<boolean> => {
-    if (!org || !tournamentSlug) return false;
+  // Only the newest reload may change the page; a slow older one would put back
+  // what a later save has already changed.
+  const newestReload = useRef(0);
+  const reload = useCallback(async (): Promise<"fresh" | "failed" | "outdated"> => {
+    if (!org || !tournamentSlug) return "failed";
+    const turn = ++newestReload.current;
+    const outdated = () => turn !== newestReload.current;
     // Don't flip loading=true on subsequent reloads — that flashes the
     // "Loading…" skeleton on every mutation. The initial useState(true)
     // covers the first paint; after that we update in place.
@@ -184,15 +198,16 @@ export default function TournamentDetailPage() {
       .eq("slug", tournamentSlug)
       .is("deleted_at", null)
       .maybeSingle();
+    if (outdated()) return "outdated";
     if (tErr) {
       setError(tErr.message);
       setLoading(false);
-      return false;
+      return "failed";
     }
     if (!tData) {
       setError("Tournament not found.");
       setLoading(false);
-      return false;
+      return "failed";
     }
 
     // Events + their registrations + court allocations + pricing
@@ -236,6 +251,7 @@ export default function TournamentDetailPage() {
         .order("withdrawal_requested_at", { ascending: true }),
     ]);
 
+    if (outdated()) return "outdated";
     setTiers(tiersRes.data ?? []);
     setOpenChangeRequestCount(openCrRes.count ?? 0);
 
@@ -282,17 +298,17 @@ export default function TournamentDetailPage() {
     if (evRes.error) {
       setError(evRes.error.message);
       setLoading(false);
-      return false;
+      return "failed";
     }
     if (regsRes.error) {
       setError(regsRes.error.message);
       setLoading(false);
-      return false;
+      return "failed";
     }
     if (courtsRes.error) {
       setError(courtsRes.error.message);
       setLoading(false);
-      return false;
+      return "failed";
     }
 
     const evs = evRes.data ?? [];
@@ -320,6 +336,7 @@ export default function TournamentDetailPage() {
         if (!trErr) liveTournament = { ...tData, status: next };
       }
     }
+    if (outdated()) return "outdated";
     setT(liveTournament);
 
     // Player count: distinct player_id across all event_registrations
@@ -356,7 +373,7 @@ export default function TournamentDetailPage() {
     });
     setEvents(summaries);
     setLoading(false);
-    return true;
+    return "fresh";
   }, [org, tournamentSlug]);
 
   useEffect(() => {
@@ -380,36 +397,56 @@ export default function TournamentDetailPage() {
     return m;
   }, [eventCourts, events]);
 
-  // The save went through, so refresh. If only the refresh fails, show what was
-  // saved and say so where it was pressed, never the old state as current.
-  const refreshAfterSave = async (where: string, applyLocally: () => void) => {
-    if (await reload()) return;
+  const fail = (where: string, message: string, quiet: boolean) =>
+    setFailures((prev) => ({ ...prev, [where]: { message, quiet } }));
+  const release = (action: string) => setBusyAction((prev) => (prev === action ? null : prev));
+  // Bring what changed into view, unless the organizer is already elsewhere.
+  const show = (what: string, movedOn: () => boolean) => {
+    if (!movedOn()) setReveal({ what });
+  };
+
+  // The save went through: show it at once, then refresh. If only the refresh
+  // fails, say so where it was pressed.
+  const refreshAfterSave = async (where: string, movedOn: () => boolean, applyLocally: () => void) => {
     applyLocally();
-    setFailure({ where, message: "Saved, but this page couldn't refresh.", retry: true });
+    const result = await reload();
+    if (result === "fresh") setStaleAt(null);
+    if (result === "failed") setStaleAt(movedOn() ? "end" : where);
   };
 
   const retryRefresh = async () => {
-    setBusyAction("refresh");
-    if (await reload()) setFailure(null);
-    setBusyAction(null);
+    setRefreshing(true);
+    if ((await reload()) === "fresh") setStaleAt(null);
+    setRefreshing(false);
   };
+  const staleNotice = (
+    <ActionError
+      message="Saved, but this page couldn't refresh."
+      onRetry={retryRefresh}
+      retrying={refreshing}
+      quiet={staleAt === "end"}
+    />
+  );
 
   // Perform the status write. Kept separate from the gate so the override
   // confirm can call it directly.
   const applyEventStatus = async (eventId: string, status: EventStatus) => {
-    setFailure(null);
-    setBusyAction(`status:${eventId}:${status}`);
+    const movedOn = mark();
+    const action = `status:${eventId}:${status}`;
+    setFailures({});
+    setBusyAction(action);
     const { error: updErr } = await supabase
       .from("events")
       .update({ status })
       .eq("id", eventId);
-    if (updErr) setFailure({ where: eventId, message: updErr.message });
+    release(action);
+    if (updErr) fail(eventId, `Couldn't change this event. ${updErr.message}`, movedOn());
     else
-      await refreshAfterSave(eventId, () =>
-        setEvents((prev) => prev.map((s) => (s.event.id === eventId ? { ...s, event: { ...s.event, status } } : s))),
-      );
-    setBusyAction(null);
-    setReveal({ what: eventId });
+      await refreshAfterSave(eventId, movedOn, () => {
+        setEvents((prev) => prev.map((s) => (s.event.id === eventId ? { ...s, event: { ...s.event, status } } : s)));
+        show(eventId, movedOn);
+      });
+    show(eventId, movedOn);
   };
 
   // Fetch this event's spot-holding registrations and compute the check-in
@@ -459,16 +496,18 @@ export default function TournamentDetailPage() {
   // there. Cloning the whole row (minus id/timestamps) keeps this robust to new
   // columns without enumerating each field.
   const copyEvent = async (eventId: string) => {
-    setBusyAction(`copy:${eventId}`);
-    setFailure(null);
+    const movedOn = mark();
+    const action = `copy:${eventId}`;
+    setBusyAction(action);
+    setFailures({});
     const { data: src, error: fErr } = await supabase
       .from("events")
       .select("*")
       .eq("id", eventId)
       .single();
     if (fErr || !src) {
-      setBusyAction(null);
-      setFailure({ where: eventId, message: fErr?.message ?? "Couldn't load the event to copy." });
+      release(action);
+      fail(eventId, `Couldn't copy this event. ${fErr?.message ?? ""}`.trim(), movedOn());
       return;
     }
     // Drop identity/timestamps; keep every other column as-is.
@@ -477,12 +516,18 @@ export default function TournamentDetailPage() {
     const { data: copy, error: insErr } = await supabase
       .from("events")
       .insert({ ...rest, name: `Copy of ${src.name}`, status: "draft" })
-      .select("id")
+      .select("*")
       .single();
-    if (insErr) setFailure({ where: eventId, message: insErr.message });
-    else await refreshAfterSave(eventId, () => {});
-    setBusyAction(null);
-    if (copy) setReveal({ what: copy.id });
+    release(action);
+    if (insErr) {
+      fail(eventId, `Couldn't copy this event. ${insErr.message}`, movedOn());
+      return;
+    }
+    await refreshAfterSave(copy.id, movedOn, () => {
+      setEvents((prev) => [...prev, { event: copy, teamCount: 0, courtNumbers: [] }]);
+      show(copy.id, movedOn);
+    });
+    show(copy.id, movedOn);
   };
 
   // Soft-delete an event by setting deleted_at. Same pattern the rest
@@ -492,8 +537,9 @@ export default function TournamentDetailPage() {
   // only the dashboard hides it.
   const confirmDeleteEvent = async () => {
     if (!pendingDeleteEvent) return;
+    const movedOn = mark();
     setDeletingEvent(true);
-    setFailure(null);
+    setFailures({});
     const { error: updErr } = await supabase
       .from("events")
       .update({ deleted_at: new Date().toISOString() })
@@ -501,11 +547,13 @@ export default function TournamentDetailPage() {
     setDeletingEvent(false);
     if (updErr) {
       setPendingDeleteEvent(null);
-      setFailure({ where: pendingDeleteEvent.event.id, message: updErr.message });
+      fail(pendingDeleteEvent.event.id, `Couldn't delete this event. ${updErr.message}`, movedOn());
       return;
     }
     setPendingDeleteEvent(null);
-    if (!(await reload())) setEvents((prev) => prev.filter((s) => s.event.id !== pendingDeleteEvent.event.id));
+    await refreshAfterSave("top", movedOn, () =>
+      setEvents((prev) => prev.filter((s) => s.event.id !== pendingDeleteEvent.event.id)),
+    );
   };
 
   // Manual tournament-status transition. Auto-transitions to closed/
@@ -513,16 +561,22 @@ export default function TournamentDetailPage() {
   // in the header (Publish, Close registration, Cancel, Reopen, etc.).
   const setTournamentStatus = async (status: TournamentStatus) => {
     if (!t) return;
-    setFailure(null);
-    setBusyAction(`tstatus:${status}`);
+    const movedOn = mark();
+    const action = `tstatus:${status}`;
+    setFailures({});
+    setBusyAction(action);
     const { error: updErr } = await supabase
       .from("tournaments")
       .update({ status })
       .eq("id", t.id);
-    if (updErr) setFailure({ where: "status", message: updErr.message });
-    else await refreshAfterSave("status", () => setT((prev) => prev && { ...prev, status }));
-    setBusyAction(null);
-    setReveal({ what: "status" });
+    release(action);
+    if (updErr) fail("status", `Couldn't change the status. ${updErr.message}`, movedOn());
+    else
+      await refreshAfterSave("status", movedOn, () => {
+        setT((prev) => prev && { ...prev, status });
+        show("status", movedOn);
+      });
+    show("status", movedOn);
   };
 
   const cancelTournament = async () => {
@@ -530,6 +584,7 @@ export default function TournamentDetailPage() {
       setCancelError("Please enter a reason for the cancellation.");
       return;
     }
+    const movedOn = mark();
     setCancelBusy(true);
     setCancelError(null);
     const { data, error: fnErr } = await supabase.functions.invoke(
@@ -543,14 +598,18 @@ export default function TournamentDetailPage() {
     }
     setCancelResult(data as CancelResult);
     setShowCancelModal(false);
-    setFailure(null);
-    await refreshAfterSave("status", () => setT((prev) => prev && { ...prev, status: "cancelled" }));
-    setReveal({ what: "status" });
+    setFailures({});
+    await refreshAfterSave("status", movedOn, () => {
+      setT((prev) => prev && { ...prev, status: "cancelled" });
+      show("status", movedOn);
+    });
+    show("status", movedOn);
   };
 
   const retryFailedRefunds = async () => {
     if (!t) return;
-    setFailure(null);
+    const movedOn = mark();
+    setFailures({});
     setRetryBusy(true);
     const { data, error: fnErr } = await supabase.functions.invoke(
       "cancel-tournament",
@@ -558,7 +617,8 @@ export default function TournamentDetailPage() {
     );
     setRetryBusy(false);
     if (fnErr) {
-      setFailure({ where: "cancel", message: await extractFnError(fnErr) });
+      const reason = await extractFnError(fnErr);
+      fail("cancel", reason, movedOn());
       return;
     }
     setCancelResult(data as CancelResult);
@@ -588,6 +648,7 @@ export default function TournamentDetailPage() {
       );
       return;
     }
+    const movedOn = mark();
     setApproveBusy(true);
     setApproveError(null);
     const { error: fnErr } = await supabase.functions.invoke("stripe-refund", {
@@ -605,12 +666,15 @@ export default function TournamentDetailPage() {
       return;
     }
     setApprovingWithdrawal(null);
-    if (!(await reload())) setPendingWithdrawals((prev) => prev.filter((w) => w.id !== approvingWithdrawal.id));
+    await refreshAfterSave("top", movedOn, () =>
+      setPendingWithdrawals((prev) => prev.filter((w) => w.id !== approvingWithdrawal.id)),
+    );
   };
 
   const submitDeny = async () => {
     if (!denyingWithdrawal) return;
-    setFailure(null);
+    const movedOn = mark();
+    setFailures({});
     setDenyBusy(true);
     const { error: fnErr } = await supabase.functions.invoke("stripe-refund", {
       body: {
@@ -623,28 +687,39 @@ export default function TournamentDetailPage() {
     setDenyBusy(false);
     if (fnErr) {
       // Stay in the dialog, where the button was pressed (same as Approve).
-      setFailure({ where: "refunds", message: await extractFnError(fnErr) });
+      const reason = await extractFnError(fnErr);
+      fail("refunds", reason, movedOn());
       return;
     }
     setDenyingWithdrawal(null);
-    if (!(await reload())) setPendingWithdrawals((prev) => prev.filter((w) => w.id !== denyingWithdrawal.id));
+    await refreshAfterSave("top", movedOn, () =>
+      setPendingWithdrawals((prev) => prev.filter((w) => w.id !== denyingWithdrawal.id)),
+    );
   };
 
   const toggleCourt = async (eventId: string, courtNumber: number) => {
-    setFailure(null);
-    setBusyAction(`court:${eventId}:${courtNumber}`);
+    const movedOn = mark();
+    const action = `court:${eventId}:${courtNumber}`;
+    setFailures({});
+    setBusyAction(action);
     const mine = eventCourts.some((c) => c.event_id === eventId && c.court_number === courtNumber);
     const { error: courtErr } = mine
       ? await supabase.from("event_courts").delete().eq("event_id", eventId).eq("court_number", courtNumber)
       : await supabase.from("event_courts").insert({ event_id: eventId, court_number: courtNumber });
-    if (courtErr) setFailure({ where: eventId, message: courtErr.message });
+    release(action);
+    if (courtErr) fail(eventId, `Couldn't change court ${courtNumber}. ${courtErr.message}`, movedOn());
     else
-      await refreshAfterSave(eventId, () => {
+      await refreshAfterSave(eventId, movedOn, () => {
+        const isThis = (c: EventCourt) => c.event_id === eventId && c.court_number === courtNumber;
+        setEventCourts((prev) =>
+          mine
+            ? prev.filter((c) => !isThis(c))
+            : [...prev, { event_id: eventId, court_number: courtNumber, created_at: new Date().toISOString() }],
+        );
         const next = (prev: number[]) =>
           mine ? prev.filter((n) => n !== courtNumber) : [...prev, courtNumber].sort((a, b) => a - b);
         setEvents((prev) => prev.map((s) => (s.event.id === eventId ? { ...s, courtNumbers: next(s.courtNumbers) } : s)));
       });
-    setBusyAction(null);
   };
 
   if (!org) return null;
@@ -713,13 +788,10 @@ export default function TournamentDetailPage() {
   // Shown with the status buttons, wherever this stage puts them.
   const statusMessages = (
     <>
-      {failure?.where === "status" && (
+      {(failures.status || staleAt === "status") && (
         <div style={{ marginBottom: 12 }}>
-          <ActionError
-            message={failure.message}
-            onRetry={failure.retry ? retryRefresh : undefined}
-            retrying={busyAction === "refresh"}
-          />
+          {failures.status && <ActionError {...failures.status} />}
+          {staleAt === "status" && staleNotice}
         </div>
       )}
       {cancelResult && t.status === "cancelled" && (
@@ -765,7 +837,7 @@ export default function TournamentDetailPage() {
             >
               {retryBusy ? "Retrying…" : "Retry failed refunds"}
             </button>
-            {failure?.where === "cancel" && <ActionError message={failure.message} />}
+            {failures.cancel && <ActionError {...failures.cancel} />}
           </div>
         )}
       </div>
@@ -789,7 +861,7 @@ export default function TournamentDetailPage() {
   const stageLabel = (key: TournamentStage) => TOURNAMENT_STAGES.find((s) => s.key === key)!.label;
 
   return (
-    <div style={{ fontFamily: bodyFontStack, color: ink }}>
+    <div {...watch} style={{ fontFamily: bodyFontStack, color: ink }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
         <Link
           to={`/admin/${org.slug}/tournaments`}
@@ -829,15 +901,7 @@ export default function TournamentDetailPage() {
         {isPublic && <PublicPageLink path={`/t/${org.slug}/${t.slug}`} />}
       </div>
 
-      {error && !failure?.retry && (
-        <div style={{ marginBottom: 16 }}>
-          <ActionError
-            message={`Couldn't refresh this page. ${error}`}
-            onRetry={retryRefresh}
-            retrying={busyAction === "refresh"}
-          />
-        </div>
-      )}
+      {staleAt === "top" && <div style={{ marginBottom: 16 }}>{staleNotice}</div>}
 
       <SectionTabs
         tabs={TOURNAMENT_STAGES}
@@ -1008,7 +1072,7 @@ export default function TournamentDetailPage() {
                     </button>
                     <button
                       onClick={() => {
-                        setFailure(null);
+                        setFailures({});
                         setDenyingWithdrawal(wd);
                       }}
                       style={quietBtn}
@@ -1105,8 +1169,8 @@ export default function TournamentDetailPage() {
                   orgSlug={org.slug}
                   tournamentSlug={t.slug}
                   busyAction={busyAction}
-                  failure={failure?.where === s.event.id ? failure : null}
-                  onRetryRefresh={retryRefresh}
+                  failure={failures[s.event.id] ?? null}
+                  staleNotice={staleAt === s.event.id ? staleNotice : null}
                   onSetStatus={setEventStatus}
                   onToggleCourt={toggleCourt}
                   onDelete={() => setPendingDeleteEvent(s)}
@@ -1209,6 +1273,8 @@ export default function TournamentDetailPage() {
           </div>
         )}
       </section>
+      {/* Last, so nothing above it moves. */}
+      {staleAt === "end" && <div style={{ marginTop: 20 }}>{staleNotice}</div>}
 
       {pendingDeleteEvent && (
         <ConfirmModal
@@ -1316,7 +1382,7 @@ export default function TournamentDetailPage() {
               {denyBusy && (
                 <p style={{ margin: 0, color: inkMuted }}>Processing…</p>
               )}
-              {failure?.where === "refunds" && <ErrorBox message={failure.message} />}
+              {failures.refunds && <ErrorBox message={failures.refunds.message} />}
             </div>
           }
           confirmLabel={denyBusy ? "Denying…" : "Deny refund"}
@@ -1341,7 +1407,7 @@ function EventCard({
   tournamentSlug,
   busyAction,
   failure,
-  onRetryRefresh,
+  staleNotice,
   onSetStatus,
   onToggleCourt,
   onDelete,
@@ -1354,8 +1420,8 @@ function EventCard({
   orgSlug: string;
   tournamentSlug: string;
   busyAction: string | null;
-  failure: { message: string; retry?: boolean } | null;
-  onRetryRefresh: () => Promise<void>;
+  failure: Failure | null;
+  staleNotice: ReactNode;
   onSetStatus: (eventId: string, status: EventStatus) => Promise<void>;
   onToggleCourt: (eventId: string, courtNumber: number) => Promise<void>;
   onDelete: () => void;
@@ -1542,13 +1608,8 @@ function EventCard({
         </div>
       </div>
 
-      {failure && (
-        <ActionError
-          message={failure.message}
-          onRetry={failure.retry ? onRetryRefresh : undefined}
-          retrying={busyAction === "refresh"}
-        />
-      )}
+      {failure && <ActionError {...failure} />}
+      {staleNotice}
 
       <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20, marginTop: 4 }}>
         {!planning && (

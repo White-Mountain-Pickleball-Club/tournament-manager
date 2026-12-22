@@ -48,7 +48,7 @@ async function open(page: Page, tournament: object, eventStatus: string, query =
 // Saved rows with long text, so a list is measured as it really looks.
 const LONG_EMAIL = "tournament.registration.desk@whitemountain.example.org";
 const couponStart = at(-5);
-async function savedRows(page: Page, contacts = 2) {
+async function savedRows(page: Page, contacts = 2, orders?: number[]) {
   const contact = (id: string, sort_order: number) => ({
     id, sort_order, tournament_id: "t-1", name: `Tournament Director ${sort_order + 1}`, role: "Registration and on-site contact",
     phone: "(555) 123-4567", email: LONG_EMAIL, is_public: false, receives_form_messages: true,
@@ -58,7 +58,7 @@ async function savedRows(page: Page, contacts = 2) {
     starts_at: couponStart, expires_at: at(10), active: true,
   });
   const rows: Record<string, unknown[]> = {
-    tournament_contacts: Array.from({ length: contacts }, (_, i) => contact(`c-${i + 1}`, i)),
+    tournament_contacts: Array.from({ length: contacts }, (_, i) => ({ ...contact(`c-${i + 1}`, orders?.[i] ?? i), name: `Tournament Director ${i + 1}` })),
     coupons: [coupon("k-1", "EARLYBIRDREGISTRATIONDISCOUNT2026"), coupon("k-2", "CLUB20")],
   };
   for (const [table, list] of Object.entries(rows)) {
@@ -437,8 +437,102 @@ for (const path of ["coupons", "contacts"]) {
     await expect(page.getByRole("alert")).toHaveText(`Couldn't load your ${path}. Check your connection.`, { timeout: GIVES_UP });
     await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
     await expect(page.getByText(/^No (coupons|contacts)/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^\+/ })).toHaveCount(0);
   });
 }
+
+// Two things in a row on a bad connection. The first one's refresh gives up
+// seconds later, by when the organizer is on the second.
+const saysSaved = /^Saved, but this (list|page) couldn't refresh/;
+for (const { path, first, second } of [
+  { path: "coupons", first: "Deactivate", second: "Deactivate" },
+  { path: "coupons", first: "Deactivate", second: "Edit" },
+  { path: "contacts", first: "Move down", second: "Move up" },
+  { path: "contacts", first: "Move down", second: "Edit" },
+]) {
+  test(`${path}: ${first}, then ${second}: the late refresh failure moves nothing`, async ({ page }) => {
+    await open(page, { status: "draft" }, "draft");
+    await savedRows(page, 6);
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto(`/admin/demo/tournaments/winter-open/${path}`);
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await expect(button(first).first()).toBeVisible();
+    let online = true;
+    await page.route(`**/rest/v1/${path === "coupons" ? "coupons" : "tournament_contacts"}**`, (route) =>
+      route.request().method() === "GET" || !online ? route.abort() : route.fulfill({ status: 204 }),
+    );
+    await button(first).first().click();
+    // The save has landed once the row shows it.
+    await expect(path === "coupons" ? page.getByText("Inactive", { exact: true }) : page.getByText(/^Tournament Director \d$/).first()).toHaveText(
+      path === "coupons" ? "Inactive" : "Tournament Director 2",
+    );
+    online = false;
+    await button(second).last().click();
+    const own = second === "Edit" ? page.getByLabel(path === "coupons" ? "Code *" : "Name *") : page.getByRole("alert").filter({ hasText: /^Couldn't/ });
+    await expect(own).toBeInViewport({ ratio: 1 });
+    const before = await own.boundingBox();
+    await expect(page.getByRole("alert").filter({ hasText: saysSaved })).toHaveCount(second === "Move up" ? 0 : 1, { timeout: GIVES_UP });
+    if (second === "Move up") await expect(own).toContainText("may be out of date", { timeout: GIVES_UP });
+    await expect(own).toBeInViewport({ ratio: 1 });
+    if (second === "Edit") expect((await own.boundingBox())!.y).toBe(before!.y);
+  });
+}
+
+for (const [saved, refused] of [["e-1", "e-2"], ["e-2", "e-1"]]) {
+  test(`home: ${saved} saves, ${refused} is refused, and the refusal stays on screen`, async ({ page }) => {
+    await open(page, { status: "closed" }, "complete");
+    const card = (id: string) => page.locator(`#event-${id}`);
+    await expect(card(saved)).toBeVisible();
+    await page.route("**/rest/v1/tournaments**", (route) => route.abort());
+    await page.route("**/rest/v1/events**", (route) =>
+      route.request().method() === "PATCH" && route.request().url().includes(saved) ? route.fulfill({ status: 204 }) : route.abort(),
+    );
+    await card(saved).getByRole("button", { name: "Verify" }).click();
+    await expect(card(saved).getByRole("button", { name: "Verify", exact: true })).toHaveCount(0);
+    await card(refused).getByRole("button", { name: "Verify" }).click();
+    const reason = card(refused).getByRole("alert");
+    await expect(reason).toHaveText("Couldn't change this event. Check your connection.");
+    await expect(page.getByRole("alert").filter({ hasText: saysSaved })).toHaveCount(1, { timeout: GIVES_UP });
+    await expect(reason).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("home: a slow older refresh can't undo a newer save", async ({ page }) => {
+  await open(page, { status: "closed" }, "complete");
+  const status: Record<string, string> = { "e-1": "complete", "e-2": "complete" };
+  let reads = 0;
+  await page.route("**/rest/v1/events**", async (route) => {
+    const req = route.request();
+    if (req.method() === "PATCH") {
+      status[req.url().includes("e-1") ? "e-1" : "e-2"] = "verified";
+      return route.fulfill({ status: 204 });
+    }
+    // What the server held when it was asked; the first answer arrives late.
+    const body = JSON.stringify(["e-1", "e-2"].map((id) => ({ id, name: id, format: "doubles", gender: "mixed", status: status[id], created_at: T0 })));
+    if (++reads === 1) await new Promise((done) => setTimeout(done, 2500));
+    await route.fulfill({ status: 200, contentType: "application/json", body });
+  });
+  const verify = (id: string) => page.locator(`#event-${id}`).getByRole("button", { name: "Verify", exact: true });
+  await verify("e-1").click();
+  await expect.poll(() => reads).toBe(1);
+  await verify("e-2").click();
+  await expect.poll(() => reads).toBe(2);
+  await page.waitForTimeout(3000);
+  await expect(verify("e-1")).toHaveCount(0);
+  await expect(verify("e-2")).toHaveCount(0);
+});
+
+test("contacts left on one number by a half-saved move can still be moved", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft");
+  await savedRows(page, 3, [0, 0, 1]);
+  await page.goto("/admin/demo/tournaments/winter-open/contacts");
+  await expect(page.getByRole("button", { name: "Move up" }).nth(1)).toBeVisible();
+  await page.route("**/rest/v1/tournament_contacts**", (route) =>
+    route.request().method() === "GET" ? route.abort() : route.fulfill({ status: 204 }),
+  );
+  await page.getByRole("button", { name: "Move up" }).nth(1).click();
+  await expect(page.getByText(/^Tournament Director \d$/)).toHaveText([2, 1, 3].map((n) => `Tournament Director ${n}`));
+});
 
 test.describe("away from UTC", () => {
   test.use({ timezoneId: "America/New_York" });
@@ -484,7 +578,7 @@ test("copying an event brings the copy into view", async ({ page }) => {
   await page.route("**/rest/v1/events**", async (route) => {
     const single = (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object");
     if (route.request().method() === "POST") rows.push(row("copy", "Copy of Event e-1"));
-    const body = route.request().method() === "POST" ? { id: "copy" } : single ? rows[0] : rows;
+    const body = route.request().method() === "POST" ? rows.at(-1) : single ? rows[0] : rows;
     await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   });
   await page.reload();

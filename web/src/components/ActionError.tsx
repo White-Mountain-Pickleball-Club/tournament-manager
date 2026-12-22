@@ -36,15 +36,18 @@ export function ActionError({
   message,
   onRetry,
   retrying = false,
+  quiet = false,
 }: {
   message: string;
   onRetry?: () => Promise<void>;
   retrying?: boolean;
+  // Set when the organizer has moved on: show it, but leave the page where it is.
+  quiet?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    box.current?.scrollIntoView({ block: "nearest" });
-  }, [message]);
+    if (!quiet) box.current?.scrollIntoView({ block: "nearest" });
+  }, [message, quiet]);
   return (
     <div ref={box} style={{ scrollMarginBlock: 12 }}>
       {/* The browser's own words for "no connection" mean nothing to an organizer. */}

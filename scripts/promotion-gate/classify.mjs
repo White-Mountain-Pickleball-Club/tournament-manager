@@ -1,7 +1,7 @@
 // Classify a promotion's diff into (a) data loss, (b) money, (c) member-facing.
 // Pure: takes files, returns a verdict. FAILS CLOSED — see `errors` and `unclassified`.
 import { analyzeSqlDetailed } from './sql.mjs';
-import { MONEY_PATHS, MONEY_CONTENT, MEMBER_PATHS, INTERNAL_PATHS, TEST_PATH } from './rules.mjs';
+import { MONEY_PATHS, MONEY_CONTENT, MEMBER_PATHS, INTERNAL_PATHS, TEST_PATH, LOCAL_ONLY_SQL } from './rules.mjs';
 
 const any = (list, p) => list.some((re) => re.test(p));
 
@@ -16,7 +16,8 @@ export function classify(files) {
 
       const isMigration = p.startsWith('supabase/migrations/');
       // Anything under supabase/migrations/ is judged first, whatever its name — Supabase applies every .sql there.
-      if (p.endsWith('.sql') && (isMigration || !TEST_PATH.test(p))) {
+      // supabase/seed.sql is the local-only dev fixture: nothing applies it to production, so its UPDATEs are not data loss.
+      if (p.endsWith('.sql') && (isMigration || (!TEST_PATH.test(p) && !LOCAL_ONLY_SQL.test(p)))) {
         // An applied migration that is edited or removed is a rewrite of history, not an addition.
         if (isMigration && f.status !== 'added') v.a.push({ path: p, why: `an existing migration was ${f.status}` });
         else if (f.status !== 'deleted') {

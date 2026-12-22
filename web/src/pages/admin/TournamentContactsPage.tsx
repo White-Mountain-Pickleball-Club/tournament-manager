@@ -69,20 +69,23 @@ export default function TournamentContactsPage({
   const [showAdd, setShowAdd] = useState(false);
   const [addDraft, setAddDraft] = useState<DraftContact>(emptyDraft());
   const [addBusy, setAddBusy] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
+  const [addError, setAddError] = useState<RowError | null>(null);
 
   // Edit state — id of contact being edited
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<DraftContact>(emptyDraft());
   const [editBusy, setEditBusy] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<RowError | null>(null);
 
   // Delete state
   const [pendingDelete, setPendingDelete] = useState<Contact | null>(null);
 
   // Rows whose own action failed, each shown on its row.
   const [rowErrors, setRowErrors] = useState<Record<string, RowError>>({});
-  const { watch, mark } = useMovedOn();
+  // Only that row's: another row's reason may not have been read yet.
+  const clearRowError = (id: string) =>
+    setRowErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([row]) => row !== id)));
+  const mark = useMovedOn();
   // The organizer has gone on to something else: a late refresh failure is
   // shown after the list and leaves the page where it is.
   const [errorQuiet, setErrorQuiet] = useState(false);
@@ -159,7 +162,7 @@ export default function TournamentContactsPage({
 
   const handleAdd = async () => {
     if (!tournament) return;
-    if (!addDraft.name.trim()) { setAddError("Name is required."); return; }
+    if (!addDraft.name.trim()) { setAddError({ message: "Name is required.", quiet: false }); return; }
     const movedOn = mark();
     setAddBusy(true);
     setAddError(null);
@@ -177,10 +180,9 @@ export default function TournamentContactsPage({
     };
     const { error: err } = await supabase.from("tournament_contacts").insert(row);
     setAddBusy(false);
-    if (err) { setAddError(`Couldn't save this contact. ${err.message}`); return; }
+    if (err) { setAddError({ message: `Couldn't save this contact. ${err.message}`, quiet: movedOn() }); return; }
     setShowAdd(false);
     setAddDraft(emptyDraft());
-    setRowErrors({});
     const now = new Date().toISOString();
     void refreshAfterSave(movedOn, (list) => [...list, { ...row, created_at: now, updated_at: now, deleted_at: null }]);
   };
@@ -196,12 +198,12 @@ export default function TournamentContactsPage({
       receives_form_messages: c.receives_form_messages,
     });
     setEditError(null);
-    setRowErrors({});
+    clearRowError(c.id);
   };
 
   const handleSaveEdit = async () => {
     if (!editingId) return;
-    if (!editDraft.name.trim()) { setEditError("Name is required."); return; }
+    if (!editDraft.name.trim()) { setEditError({ message: "Name is required.", quiet: false }); return; }
     const movedOn = mark();
     setEditBusy(true);
     setEditError(null);
@@ -219,7 +221,7 @@ export default function TournamentContactsPage({
       .update(changes)
       .eq("id", editingId);
     setEditBusy(false);
-    if (err) { setEditError(`Couldn't save this contact. ${err.message}`); return; }
+    if (err) { setEditError({ message: `Couldn't save this contact. ${err.message}`, quiet: movedOn() }); return; }
     setEditingId(null);
     void refreshAfterSave(movedOn, (list) => list.map((x) => (x.id === editingId ? { ...x, ...changes } : x)));
   };
@@ -227,14 +229,14 @@ export default function TournamentContactsPage({
   const handleDelete = async () => {
     if (!pendingDelete) return;
     const movedOn = mark();
-    setRowErrors({});
+    clearRowError(pendingDelete.id);
     const { error: err } = await supabase
       .from("tournament_contacts")
       .update({ deleted_at: new Date().toISOString() })
       .eq("id", pendingDelete.id);
     setPendingDelete(null);
     if (err) {
-      setRowErrors((prev) => ({ ...prev, [pendingDelete.id]: { message: `Couldn't remove this contact. ${err.message}`, quiet: movedOn() } }));
+      setRowErrors((prev) => ({ ...prev, [pendingDelete.id]: { message: `Couldn't remove ${pendingDelete.name}. ${err.message}`, quiet: movedOn() } }));
       return;
     }
     void refreshAfterSave(movedOn, (list) => list.filter((x) => x.id !== pendingDelete.id));
@@ -252,7 +254,7 @@ export default function TournamentContactsPage({
     const renumbered = next.map((c, i) => ({ ...c, sort_order: i }));
     const changed = renumbered.filter((c, i) => c.sort_order !== next[i].sort_order);
     setReorderBusy(moved.id);
-    setRowErrors({});
+    clearRowError(moved.id);
     const results = await Promise.all(
       changed.map((c) =>
         supabase
@@ -266,7 +268,7 @@ export default function TournamentContactsPage({
     if (failed) {
       // Some may have saved, so check. If that fails as well, the same message
       // says so.
-      const say = (extra = "") => ({ message: `Couldn't move this contact.${extra} ${failed.message}`, quiet: movedOn() });
+      const say = (extra = "") => ({ message: `Couldn't move ${moved.name}.${extra} ${failed.message}`, quiet: movedOn() });
       const first = say();
       setRowErrors((prev) => ({ ...prev, [moved.id]: first }));
       if (await load(null)) {
@@ -298,7 +300,7 @@ export default function TournamentContactsPage({
   if (!tournament) return <div className="tm-taps tm-page" style={outerStyle}>Loading…</div>;
 
   return (
-    <div {...watch} className="tm-taps tm-page" style={outerStyle}>
+    <div className="tm-taps tm-page" style={outerStyle}>
       {!embedded && (
         <nav style={{ fontSize: 13, color: inkMuted, marginBottom: 16 }}>
           <Link
@@ -388,6 +390,7 @@ export default function TournamentContactsPage({
                 total={contacts.length}
                 reorderBusy={reorderBusy}
                 error={rowErrors[c.id] ?? null}
+                editDisabled={editBusy || reorderBusy === c.id}
                 onEdit={() => startEdit(c)}
                 onDelete={() => setPendingDelete(c)}
                 onMove={(dir) => moveContact(idx, dir)}
@@ -423,7 +426,7 @@ function ContactForm({
 }: {
   draft: DraftContact;
   onChange: (d: DraftContact) => void;
-  error: string | null;
+  error: RowError | null;
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -485,7 +488,7 @@ function ContactForm({
         </label>
       </div>
       {/* Last, so it is beside the button that was pressed. */}
-      {error && <ActionError message={error} />}
+      {error && <ActionError {...error} />}
     </div>
   );
 }
@@ -496,6 +499,7 @@ function ContactRow({
   total,
   reorderBusy,
   error,
+  editDisabled,
   onEdit,
   onDelete,
   onMove,
@@ -505,6 +509,8 @@ function ContactRow({
   total: number;
   reorderBusy: string | null;
   error: RowError | null;
+  // A form is still saving, or this row is.
+  editDisabled: boolean;
   onEdit: () => void;
   onDelete: () => void;
   onMove: (dir: -1 | 1) => void;
@@ -558,7 +564,7 @@ function ContactRow({
       </div>
 
       <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-        <button onClick={onEdit} style={rowEditBtnStyle}>Edit</button>
+        <button onClick={onEdit} disabled={editDisabled} style={rowEditBtnStyle}>Edit</button>
         <button onClick={onDelete} style={rowDeleteBtnStyle}>Remove</button>
       </div>
     </div>

@@ -101,19 +101,22 @@ export default function TournamentCouponsPage({
   const [showAdd, setShowAdd] = useState(false);
   const [addDraft, setAddDraft] = useState<DraftCoupon>(emptyDraft());
   const [addBusy, setAddBusy] = useState(false);
-  const [addError, setAddError] = useState<string | null>(null);
+  const [addError, setAddError] = useState<RowError | null>(null);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<DraftCoupon>(emptyDraft());
   const [editBusy, setEditBusy] = useState(false);
-  const [editError, setEditError] = useState<string | null>(null);
+  const [editError, setEditError] = useState<RowError | null>(null);
 
   const [pendingDelete, setPendingDelete] = useState<Coupon | null>(null);
 
   // Rows whose own action failed, each shown on its row.
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, RowError>>({});
-  const { watch, mark } = useMovedOn();
+  // Only that row's: another row's reason may not have been read yet.
+  const clearRowError = (id: string) =>
+    setRowErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([row]) => row !== id)));
+  const mark = useMovedOn();
   // The organizer has gone on to something else: a late refresh failure is
   // shown after the list and leaves the page where it is.
   const [errorQuiet, setErrorQuiet] = useState(false);
@@ -189,7 +192,7 @@ export default function TournamentCouponsPage({
   const handleAdd = async () => {
     if (!tournament) return;
     const validErr = validateDraft(addDraft);
-    if (validErr) { setAddError(validErr); return; }
+    if (validErr) { setAddError({ message: validErr, quiet: false }); return; }
     const movedOn = mark();
     setAddBusy(true);
     setAddError(null);
@@ -197,10 +200,9 @@ export default function TournamentCouponsPage({
     const payload = toPayload(addDraft, tournament.id);
     const { error: err } = await supabase.from("coupons").insert({ id, ...payload });
     setAddBusy(false);
-    if (err) { setAddError(`Couldn't save this coupon. ${err.message}`); return; }
+    if (err) { setAddError({ message: `Couldn't save this coupon. ${err.message}`, quiet: movedOn() }); return; }
     setShowAdd(false);
     setAddDraft(emptyDraft());
-    setRowErrors({});
     const now = new Date().toISOString();
     void refreshAfterSave(movedOn, (list) => [
       { id, ...payload, uses_count: 0, created_at: now, updated_at: now, deleted_at: null },
@@ -212,13 +214,13 @@ export default function TournamentCouponsPage({
     setEditingId(c.id);
     setEditDraft(couponToEditDraft(c));
     setEditError(null);
-    setRowErrors({});
+    clearRowError(c.id);
   };
 
   const handleSaveEdit = async () => {
     if (!editingId || !tournament) return;
     const validErr = validateDraft(editDraft);
-    if (validErr) { setEditError(validErr); return; }
+    if (validErr) { setEditError({ message: validErr, quiet: false }); return; }
     const movedOn = mark();
     setEditBusy(true);
     setEditError(null);
@@ -228,13 +230,13 @@ export default function TournamentCouponsPage({
       .update({ ...payload, updated_at: new Date().toISOString() })
       .eq("id", editingId);
     setEditBusy(false);
-    if (err) { setEditError(`Couldn't save this coupon. ${err.message}`); return; }
+    if (err) { setEditError({ message: `Couldn't save this coupon. ${err.message}`, quiet: movedOn() }); return; }
     setEditingId(null);
     void refreshAfterSave(movedOn, (list) => list.map((x) => (x.id === editingId ? { ...x, ...payload } : x)));
   };
 
   const handleToggleActive = async (c: Coupon) => {
-    setRowErrors({});
+    clearRowError(c.id);
     const movedOn = mark();
     setTogglingId(c.id);
     const { error: err } = await supabase
@@ -244,7 +246,7 @@ export default function TournamentCouponsPage({
     if (!err) void refreshAfterSave(movedOn, (list) => list.map((x) => (x.id === c.id ? { ...x, active: !c.active } : x)));
     setTogglingId((prev) => (prev === c.id ? null : prev));
     if (err) {
-      setRowErrors((prev) => ({ ...prev, [c.id]: { message: `Couldn't ${c.active ? "deactivate" : "activate"} this coupon. ${err.message}`, quiet: movedOn() } }));
+      setRowErrors((prev) => ({ ...prev, [c.id]: { message: `Couldn't ${c.active ? "deactivate" : "activate"} ${c.code}. ${err.message}`, quiet: movedOn() } }));
       return;
     }
   };
@@ -252,14 +254,14 @@ export default function TournamentCouponsPage({
   const handleDelete = async () => {
     if (!pendingDelete) return;
     const movedOn = mark();
-    setRowErrors({});
+    clearRowError(pendingDelete.id);
     const { error: err } = await supabase
       .from("coupons")
       .update({ deleted_at: new Date().toISOString() })
       .eq("id", pendingDelete.id);
     setPendingDelete(null);
     if (err) {
-      setRowErrors((prev) => ({ ...prev, [pendingDelete.id]: { message: `Couldn't delete this coupon. ${err.message}`, quiet: movedOn() } }));
+      setRowErrors((prev) => ({ ...prev, [pendingDelete.id]: { message: `Couldn't delete ${pendingDelete.code}. ${err.message}`, quiet: movedOn() } }));
       return;
     }
     void refreshAfterSave(movedOn, (list) => list.filter((x) => x.id !== pendingDelete.id));
@@ -280,7 +282,7 @@ export default function TournamentCouponsPage({
   if (!tournament) return <div className="tm-taps tm-page" style={outerStyle}>Loading…</div>;
 
   return (
-    <div {...watch} className="tm-taps tm-page" style={outerStyle}>
+    <div className="tm-taps tm-page" style={outerStyle}>
       {!embedded && (
         <nav style={{ fontSize: 13, color: "#6b7280", marginBottom: 16 }}>
           <Link
@@ -377,6 +379,7 @@ export default function TournamentCouponsPage({
                 isAdmin={isAdmin}
                 toggling={togglingId === c.id}
                 error={rowErrors[c.id] ?? null}
+                editDisabled={editBusy || togglingId === c.id}
                 onEdit={() => startEdit(c)}
                 onToggleActive={() => handleToggleActive(c)}
                 onDelete={() => setPendingDelete(c)}
@@ -412,7 +415,7 @@ function CouponForm({
 }: {
   draft: DraftCoupon;
   onChange: (d: DraftCoupon) => void;
-  error: string | null;
+  error: RowError | null;
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -493,7 +496,7 @@ function CouponForm({
         </label>
       </div>
       {/* Last, so it is beside the button that was pressed. */}
-      {error && <ActionError message={error} />}
+      {error && <ActionError {...error} />}
     </div>
   );
 }
@@ -513,6 +516,7 @@ function CouponRow({
   isAdmin,
   toggling,
   error,
+  editDisabled,
   onEdit,
   onToggleActive,
   onDelete,
@@ -521,6 +525,8 @@ function CouponRow({
   isAdmin: boolean;
   toggling: boolean;
   error: RowError | null;
+  // A form is still saving, or this row is.
+  editDisabled: boolean;
   onEdit: () => void;
   onToggleActive: () => void;
   onDelete: () => void;
@@ -554,7 +560,7 @@ function CouponRow({
 
       {isAdmin && (
         <div style={{ display: "flex", gap: 8, flexShrink: 0, alignItems: "center" }}>
-          <button onClick={onEdit} style={rowActionBtn}>Edit</button>
+          <button onClick={onEdit} disabled={editDisabled} style={rowActionBtn}>Edit</button>
           <button onClick={onToggleActive} disabled={toggling} style={rowActionBtn}>
             {toggling ? "Saving…" : coupon.active ? "Deactivate" : "Activate"}
           </button>

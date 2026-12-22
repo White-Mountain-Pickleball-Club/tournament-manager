@@ -48,7 +48,7 @@ async function open(page: Page, tournament: object, eventStatus: string, query =
 // Saved rows with long text, so a list is measured as it really looks.
 const LONG_EMAIL = "tournament.registration.desk@whitemountain.example.org";
 const couponStart = at(-5);
-async function savedRows(page: Page, contacts = 2, orders?: number[]) {
+async function savedRows(page: Page, count = 2, orders?: number[]) {
   const contact = (id: string, sort_order: number) => ({
     id, sort_order, tournament_id: "t-1", name: `Tournament Director ${sort_order + 1}`, role: "Registration and on-site contact",
     phone: "(555) 123-4567", email: LONG_EMAIL, is_public: false, receives_form_messages: true,
@@ -58,8 +58,8 @@ async function savedRows(page: Page, contacts = 2, orders?: number[]) {
     starts_at: couponStart, expires_at: at(10), active: true,
   });
   const rows: Record<string, unknown[]> = {
-    tournament_contacts: Array.from({ length: contacts }, (_, i) => ({ ...contact(`c-${i + 1}`, orders?.[i] ?? i), name: `Tournament Director ${i + 1}` })),
-    coupons: [coupon("k-1", "EARLYBIRDREGISTRATIONDISCOUNT2026"), coupon("k-2", "CLUB20")],
+    tournament_contacts: Array.from({ length: count }, (_, i) => ({ ...contact(`c-${i + 1}`, orders?.[i] ?? i), name: `Tournament Director ${i + 1}` })),
+    coupons: [coupon("k-1", "EARLYBIRDREGISTRATIONDISCOUNT2026"), coupon("k-2", "CLUB20"), ...Array.from({ length: Math.max(0, count - 2) }, (_, i) => coupon(`k-${i + 3}`, `EXTRA${i + 3}`))],
   };
   for (const [table, list] of Object.entries(rows)) {
     await page.route(`**/rest/v1/${table}**`, (route) =>
@@ -368,7 +368,7 @@ test("a refused move says why on a short screen, from any row", async ({ page })
     const button = page.getByRole("button", { name: "Move down" }).nth(row);
     await button.evaluate((b) => b.scrollIntoView({ block: "end" }));
     await button.click();
-    await expect(page.getByRole("alert").filter({ hasText: "Couldn't move" })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("alert").filter({ hasText: `Couldn't move Tournament Director ${row + 1}.` })).toBeInViewport({ ratio: 1 });
   }
 });
 
@@ -420,8 +420,9 @@ test("offline, a refused move keeps its reason in view", async ({ page }) => {
   await page.route("**/rest/v1/**", (route) => route.abort());
   for (let row = 0; row < 4; row++) {
     await page.getByRole("button", { name: "Move down" }).nth(row).click();
-    const alert = page.getByRole("alert");
-    await expect(alert).toContainText("Couldn't move this contact. Check your connection.");
+    // Each row keeps its own reason.
+    const alert = page.getByRole("alert").filter({ hasText: `Couldn't move Tournament Director ${row + 1}.` });
+    await expect(alert).toContainText("Check your connection.");
     await expect(alert).toBeInViewport({ ratio: 1 });
     await expect(alert).toContainText("The order shown may be out of date.", { timeout: GIVES_UP });
     await expect(alert).toHaveCount(1);
@@ -491,7 +492,7 @@ for (const [saved, refused] of [["e-1", "e-2"], ["e-2", "e-1"]]) {
     await expect(card(saved).getByRole("button", { name: "Verify", exact: true })).toHaveCount(0);
     await card(refused).getByRole("button", { name: "Verify" }).click();
     const reason = card(refused).getByRole("alert");
-    await expect(reason).toHaveText("Couldn't change this event. Check your connection.");
+    await expect(reason).toHaveText(`Couldn't change Mixed Doubles 3.5 and over ${refused}. Check your connection.`);
     await expect(page.getByRole("alert").filter({ hasText: saysSaved })).toHaveCount(1, { timeout: GIVES_UP });
     await expect(reason).toBeInViewport({ ratio: 1 });
   });
@@ -520,6 +521,104 @@ test("home: a slow older refresh can't undo a newer save", async ({ page }) => {
   await page.waitForTimeout(3000);
   await expect(verify("e-1")).toHaveCount(0);
   await expect(verify("e-2")).toHaveCount(0);
+});
+
+// The reply can take seconds. Whatever the organizer does meanwhile, the page
+// stays put, and a refusal still reaches them.
+const SLOW = 1500;
+for (const { path, press } of [
+  { path: "", press: "Verify" },
+  { path: "/coupons", press: "Deactivate" },
+  { path: "/contacts", press: "Move down" },
+]) {
+  for (const refused of [true, false]) {
+    test(`${path || "home"}: scrolling during a slow ${refused ? "refused" : "good"} save keeps the page still`, async ({ page }) => {
+      await open(page, { status: "closed" }, "complete");
+      if (path) await savedRows(page, 6);
+      else {
+        const events = [1, 2, 3, 4, 5, 6].map((n) => ({ id: `e-${n}`, name: `Event ${n}`, format: "doubles", gender: "mixed", bracket_type: "round_robin", max_teams: 8, scheduled_start_at: null, status: "complete", created_at: T0 }));
+        await page.route("**/rest/v1/events?**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(events) }));
+      }
+      await page.setViewportSize({ width: 390, height: 420 });
+      await page.goto(`/admin/demo/tournaments/winter-open${path}`);
+      const button = page.getByRole("button", { name: press, exact: true }).first();
+      await expect(button).toBeVisible();
+      await page.route(/\/rest\/v1\/(events|coupons|tournament_contacts)\?/, async (route) => {
+        if (route.request().method() === "GET") return route.fallback();
+        await new Promise((done) => setTimeout(done, SLOW));
+        await route.fulfill(refused ? { status: 500, contentType: "application/json", body: JSON.stringify({ message: "Server said no" }) } : { status: 204 });
+      });
+      await button.click();
+      await page.mouse.move(195, 400);
+      await page.mouse.wheel(0, 2000);
+      await page.waitForTimeout(400);
+      expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
+      // Where something the organizer is looking at sits: a message added
+      // further up must not move it.
+      const last = path ? page.locator(".admin-main button").last() : page.locator("#tournament-status-h");
+      const place = async () => Math.round((await last.boundingBox())!.y);
+      const before = await place();
+      const late = page.locator(".late-refusal");
+      if (refused) {
+        await expect(late).toBeInViewport({ ratio: 1 });
+        await expect(late).toContainText("Server said no");
+        expect(await place()).toBe(before);
+        await late.getByRole("button", { name: "Show" }).click();
+        await expect(page.getByRole("alert").filter({ hasText: "Server said no" })).toBeInViewport({ ratio: 1 });
+      } else {
+        await page.waitForTimeout(SLOW + 1000);
+        expect(await place()).toBe(before);
+      }
+      await expect(late).toHaveCount(0);
+    });
+  }
+}
+
+test("a slow refusal is still there after the next row is opened", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft");
+  await savedRows(page, 6);
+  await page.goto("/admin/demo/tournaments/winter-open/contacts");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(button("Edit").last()).toBeVisible();
+  await page.route("**/rest/v1/tournament_contacts?**", async (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    await new Promise((done) => setTimeout(done, SLOW));
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Server said no" }) });
+  });
+  await button("Move down").first().click();
+  await button("Edit").last().click();
+  const field = page.getByLabel("Name *");
+  await expect(field).toBeInViewport({ ratio: 1 });
+  const y = (await field.boundingBox())!.y;
+  await expect(page.locator(".late-refusal")).toContainText("Couldn't move Tournament Director 1. Server said no");
+  expect((await field.boundingBox())!.y).toBeCloseTo(y, 0);
+});
+
+test("a refresh that fails partway doesn't empty the refund requests", async ({ page }) => {
+  await open(page, { status: "closed" }, "complete");
+  const request = {
+    id: "r-1", player_id: "p-1", withdrawal_requested_at: at(-1), withdrawal_reason: null, entitled_refund_cents: 2000,
+    players: { first_name: "Sam", last_name: "Lee" }, events: { name: "Mixed", event_fee_cents: 2000 },
+  };
+  let down = false;
+  await page.route(/event_registrations\?.*withdrawal_requested_at/, (route) =>
+    down ? route.fulfill({ status: 500, contentType: "application/json", body: "{}" }) : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([request]) }),
+  );
+  await page.reload();
+  await expect(page.getByText("Sam Lee")).toBeVisible();
+  down = true;
+  await page.getByRole("button", { name: "Verify", exact: true }).first().click();
+  await expect(page.getByText(saysSaved)).toBeInViewport({ ratio: 1, timeout: GIVES_UP });
+  await expect(page.getByText("Sam Lee")).toBeVisible();
+});
+
+test("a tournament that can't load says so plainly and offers a way back", async ({ page }) => {
+  await open(page, { status: "closed" }, "complete");
+  await page.route("**/rest/v1/tournaments**", (route) => route.abort());
+  await page.reload();
+  await expect(page.getByRole("alert")).toHaveText("Couldn't load this tournament. Check your connection.", { timeout: GIVES_UP });
+  await expect(page.getByRole("link", { name: "← Tournaments" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 });
 
 test("contacts left on one number by a half-saved move can still be moved", async ({ page }) => {

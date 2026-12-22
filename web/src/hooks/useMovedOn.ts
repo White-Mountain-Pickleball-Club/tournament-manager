@@ -1,22 +1,24 @@
-import { useCallback, useRef, type HTMLAttributes } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
-// A lost connection is reported seconds after the action that met it. By then
-// the organizer may be doing something else, and the page must not jump away
-// from that. Spread `watch` on the page's root and call `mark()` when an action
-// starts; the function it returns says whether anything was pressed or typed
-// since. Scrolling doesn't count.
+const SIGNS = ["click", "keydown", "wheel", "touchmove", "mousedown"] as const;
+
+// A reply can arrive seconds after the action it belongs to. By then the
+// organizer may be reading or doing something else, and the page must not jump
+// away from that. Call `mark()` when an action starts; the function it returns
+// says whether anything was pressed, typed or scrolled since. The page's own
+// scrolling fires none of these, so it doesn't count.
 export function useMovedOn() {
   const count = useRef(0);
-  const bump = useCallback(() => {
-    count.current += 1;
+  useEffect(() => {
+    const bump = () => {
+      count.current += 1;
+    };
+    const options = { capture: true, passive: true };
+    SIGNS.forEach((sign) => window.addEventListener(sign, bump, options));
+    return () => SIGNS.forEach((sign) => window.removeEventListener(sign, bump, options));
   }, []);
-  const mark = useCallback(() => {
+  return useCallback(() => {
     const at = count.current;
     return () => count.current !== at;
   }, []);
-  const watch: Pick<HTMLAttributes<HTMLElement>, "onClickCapture" | "onKeyDownCapture"> = {
-    onClickCapture: bump,
-    onKeyDownCapture: bump,
-  };
-  return { watch, mark };
 }

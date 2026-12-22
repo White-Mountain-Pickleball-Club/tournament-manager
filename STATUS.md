@@ -4674,3 +4674,6 @@ Layout-only: wizard rail stacks above form and Schedule rows stack as label/valu
 ## 2026-12-22 — #1352 Schedule: a failed save keeps the page
 - Load failures still show the full-page error; save failures no longer do. Start-time and order failures show on that event's row (order is rolled back); court failures show on the row even with Details & setup closed; other save errors show in a banner above the table. Calendar shows an empty-state message when nothing is scheduled.
 - Next: none.
+
+## 2026-12-22 — #1349 rework (PR #1354): phone regression spec
+Reviewer asked for measured evidence. Merged `main` (clean), added `web/e2e/mobile/issue-1349-wizard-schedule-phone.spec.ts` (390px: no overflow, rail above form, Schedule buttons/links ≥44px) and a populated wizard+Schedule case in the nightly phone audit. Not run locally (needs seeded Supabase); typecheck passes. Next: reviewer re-review.

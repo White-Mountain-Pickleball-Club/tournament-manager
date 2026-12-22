@@ -810,7 +810,7 @@ export default function TournamentWizardPage() {
   // ── Render ──────────────────────────────────────────────────────
 
   return (
-    <div className="tm-wizard tm-taps" style={shellStyle}>
+    <div className="wiz-shell tm-taps" style={shellStyle}>
       <Rail
         steps={STEPS}
         current={currentStep}
@@ -825,7 +825,7 @@ export default function TournamentWizardPage() {
         sectionMeta={sectionMeta}
       />
 
-      <main ref={paneRef} tabIndex={-1} className="tm-wizard-pane" style={paneStyle}>
+      <main ref={paneRef} tabIndex={-1} className="wiz-pane" style={paneStyle}>
         {currentStep === "basics" && (
           <BasicsStep
             orgId={org.id}
@@ -1159,7 +1159,7 @@ function Rail({
     onPick(id);
   };
   return (
-    <aside className="tm-wizard-rail" style={railStyle}>
+    <aside className="wiz-rail" style={railStyle}>
       <div>
         <div style={{ fontSize: 11, color: inkMuted, textTransform: "uppercase", letterSpacing: 0.5, fontFamily: bodyFontStack }}>
           Tournament
@@ -1188,7 +1188,7 @@ function Rail({
 
       <button
         type="button"
-        className="tm-wizard-toggle"
+        className="wiz-toggle"
         aria-expanded={listOpen}
         aria-controls="wizard-sections"
         onClick={() => setListOpen((v) => !v)}
@@ -1197,7 +1197,7 @@ function Rail({
         {steps[currentIdx]?.title} · {currentIdx + 1} of {steps.length} {listOpen ? "▴" : "▾"}
       </button>
 
-      <ol id="wizard-sections" className={listOpen ? undefined : "tm-wizard-folded"} style={stepListStyle}>
+      <ol id="wizard-sections" className={listOpen ? undefined : "wiz-folded"} style={stepListStyle}>
         {steps.map((s, i) => {
           // ── Edit mode: section index — content state + current value,
           // every row clickable (never locked). ──────────────────────
@@ -1293,7 +1293,7 @@ function Rail({
         </div>
       )}
 
-      <div className={listOpen ? undefined : "tm-wizard-folded"} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div className={listOpen ? undefined : "wiz-folded"} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <button
           type="button"
           onClick={() => {

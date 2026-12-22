@@ -365,4 +365,14 @@ test.describe("mobile audit — screenshots", () => {
     await page.goto("/profile");
     await snap(page, ti, "profile");
   });
+
+  test("wizard and schedule — populated pages fit the viewport (#1349)", async ({ page }, ti) => {
+    await loginAs(page, SEED.organizerEmail);
+    for (const [route, name] of [["wizard", "tournament-wizard"], ["schedule", "tournament-schedule"]] as const) {
+      await page.goto(`/admin/${SEED.orgSlug}/tournaments/${SEED.tournamentSlug}/${route}`);
+      await expect(page.locator(route === "wizard" ? ".wiz-rail" : ".sched-table").first()).toBeVisible();
+      await snap(page, ti, name);
+      await assertNoPageOverflow(page, name);
+    }
+  });
 });

@@ -268,20 +268,20 @@ textarea {
 
 /* Tournament setup: section list beside the form on a wide screen; on a phone
    or small tablet it folds to one button above the form. */
-.tm-wizard-toggle {
+.wiz-toggle {
   display: none;
 }
 @media (max-width: 1023px) {
-  .tm-wizard {
+  .wiz-shell {
     grid-template-columns: minmax(0, 1fr) !important;
     gap: 16px !important;
   }
-  .tm-wizard-rail {
+  .wiz-rail {
     position: static !important;
     padding: 14px !important;
     gap: 12px !important;
   }
-  .tm-wizard-pane {
+  .wiz-pane {
     min-width: 0;
     padding: 18px 16px !important;
   }
@@ -289,10 +289,10 @@ textarea {
   .tm-division-table td {
     padding: 8px 6px !important;
   }
-  .tm-wizard-toggle {
+  .wiz-toggle {
     display: block;
   }
-  .tm-wizard-folded {
+  .wiz-folded {
     display: none !important;
   }
 }
@@ -300,26 +300,26 @@ textarea {
 /* A table whose rows become stacked blocks on a phone; each cell carries its
    column name in data-label. */
 @media (max-width: 1023px) {
-  .tm-stack-table,
-  .tm-stack-table > tbody {
+  .sched-table,
+  .sched-table > tbody {
     display: block;
   }
-  .tm-stack-table > thead {
+  .sched-table > thead {
     display: none;
   }
-  .tm-stack-table > tbody > tr {
+  .sched-table > tbody > tr {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px 12px;
     padding: 14px 0;
   }
-  .tm-stack-table > tbody > tr > td {
+  .sched-table > tbody > tr > td {
     order: 1;
     min-width: 0;
     padding: 0 !important;
     text-align: left !important;
   }
-  .tm-stack-table > tbody > tr > td::before {
+  .sched-table > tbody > tr > td::before {
     content: attr(data-label);
     display: block;
     margin-bottom: 2px;
@@ -327,29 +327,29 @@ textarea {
     font-weight: 500;
     color: #6b7280;
   }
-  .tm-stack-table > tbody > tr > [data-label="Event"] {
+  .sched-table > tbody > tr > [data-label="Event"] {
     order: 0;
   }
-  .tm-stack-table > tbody > tr > [data-label="Event"]::before,
-  .tm-stack-table > tbody > tr > [colspan]::before {
+  .sched-table > tbody > tr > [data-label="Event"]::before,
+  .sched-table > tbody > tr > [colspan]::before {
     content: none;
   }
-  .tm-stack-table > tbody > tr > [data-label="Courts"],
-  .tm-stack-table > tbody > tr > [data-label="Start"] {
+  .sched-table > tbody > tr > [data-label="Courts"],
+  .sched-table > tbody > tr > [data-label="Start"] {
     order: 2;
   }
-  .tm-stack-table > tbody > tr > [data-label="Event"],
-  .tm-stack-table > tbody > tr > [data-label="Courts"],
-  .tm-stack-table > tbody > tr > [data-label="Start"],
-  .tm-stack-table > tbody > tr > [colspan] {
+  .sched-table > tbody > tr > [data-label="Event"],
+  .sched-table > tbody > tr > [data-label="Courts"],
+  .sched-table > tbody > tr > [data-label="Start"],
+  .sched-table > tbody > tr > [colspan] {
     grid-column: 1 / -1;
   }
-  .tm-stack-table button,
-  .tm-stack-table > tbody > tr > td a {
+  .sched-table button,
+  .sched-table > tbody > tr > td a {
     min-height: 44px !important;
     min-width: 44px !important;
   }
-  .tm-stack-table > tbody > tr > td a {
+  .sched-table > tbody > tr > td a {
     display: inline-flex;
     align-items: center;
   }

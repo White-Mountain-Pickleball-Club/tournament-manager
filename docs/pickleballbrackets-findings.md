@@ -27,7 +27,7 @@ code on `main`. **No browsing, no login, nothing sent to PB.com for this documen
 - **Push (built, supervised-to-standing).** `pbcom-driver/` drives PB.com with Playwright as the
   org's own director: the 6-step verify wizard + Start Matches, and the score-card modal; a
   durable push ledger (`pbcom_push_ledger`, `pbcom_push_state`) makes it idempotent with
-  verify-after-write; `poll` runs on the mini (launchd, ~150 s) behind the `PBCOM_PUSH_HOST`-style
+  verify-after-write; `poll` runs on the mini (launchd, ~150 s) behind the `PBCOM-PUSH-HOST`
   singleton gate; a lapsed session records `needs_attention` and posts a Discord alert. A score
   pull (`poll-scores`, edge function `record-pbcom-score`) also exists. It never deletes on PB.com.
 

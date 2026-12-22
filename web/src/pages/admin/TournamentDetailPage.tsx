@@ -2,7 +2,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
-  useMemo,
+  useMemo, useRef,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -18,6 +18,7 @@ import { TournamentToolsMenu } from "../../components/TournamentToolsMenu";
 import {
   TOURNAMENT_STAGES,
   currentStage,
+  isFinishedEvent,
   isLiveEvent,
   parseStage,
   type TournamentStage,
@@ -130,7 +131,19 @@ export default function TournamentDetailPage() {
   const [error, setError] = useState<string | null>(null);
   // A failed action, shown next to what was pressed: an event id, "status",
   // or "refunds". Load failures use `error`.
-  const [failure, setFailure] = useState<{ where: string; message: string } | null>(null);
+  const [failure, setFailure] = useState<{ where: string; message: string; retry?: boolean } | null>(null);
+  // After a status change the page can switch stage or reorder its cards, so
+  // bring what changed back into view: "status", or an event id.
+  const [reveal, setReveal] = useState<{ what: string } | null>(null);
+  useEffect(() => {
+    if (!reveal) return;
+    const el =
+      reveal.what === "status"
+        ? (document.getElementById("cancelled-panel") ?? document.getElementById("tournament-status"))
+        : document.getElementById(`event-${reveal.what}`);
+    el?.scrollIntoView({ block: "nearest" });
+    el?.focus({ preventScroll: true });
+  }, [reveal]);
   const [showAllRefunds, setShowAllRefunds] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -155,8 +168,9 @@ export default function TournamentDetailPage() {
   const [denyingWithdrawal, setDenyingWithdrawal] = useState<PendingWithdrawal | null>(null);
   const [denyBusy, setDenyBusy] = useState(false);
 
-  const reload = useCallback(async () => {
-    if (!org || !tournamentSlug) return;
+  // True when the page now shows fresh data.
+  const reload = useCallback(async (): Promise<boolean> => {
+    if (!org || !tournamentSlug) return false;
     // Don't flip loading=true on subsequent reloads — that flashes the
     // "Loading…" skeleton on every mutation. The initial useState(true)
     // covers the first paint; after that we update in place.
@@ -172,12 +186,12 @@ export default function TournamentDetailPage() {
     if (tErr) {
       setError(tErr.message);
       setLoading(false);
-      return;
+      return false;
     }
     if (!tData) {
       setError("Tournament not found.");
       setLoading(false);
-      return;
+      return false;
     }
 
     // Events + their registrations + court allocations + pricing
@@ -267,17 +281,17 @@ export default function TournamentDetailPage() {
     if (evRes.error) {
       setError(evRes.error.message);
       setLoading(false);
-      return;
+      return false;
     }
     if (regsRes.error) {
       setError(regsRes.error.message);
       setLoading(false);
-      return;
+      return false;
     }
     if (courtsRes.error) {
       setError(courtsRes.error.message);
       setLoading(false);
-      return;
+      return false;
     }
 
     const evs = evRes.data ?? [];
@@ -341,6 +355,7 @@ export default function TournamentDetailPage() {
     });
     setEvents(summaries);
     setLoading(false);
+    return true;
   }, [org, tournamentSlug]);
 
   useEffect(() => {
@@ -364,6 +379,20 @@ export default function TournamentDetailPage() {
     return m;
   }, [eventCourts, events]);
 
+  // The save went through, so refresh. If only the refresh fails, show what was
+  // saved and say so where it was pressed, never the old state as current.
+  const refreshAfterSave = async (where: string, applyLocally: () => void) => {
+    if (await reload()) return;
+    applyLocally();
+    setFailure({ where, message: "Saved, but this page couldn't refresh.", retry: true });
+  };
+
+  const retryRefresh = async () => {
+    setBusyAction("refresh");
+    if (await reload()) setFailure(null);
+    setBusyAction(null);
+  };
+
   // Perform the status write. Kept separate from the gate so the override
   // confirm can call it directly.
   const applyEventStatus = async (eventId: string, status: EventStatus) => {
@@ -374,8 +403,12 @@ export default function TournamentDetailPage() {
       .update({ status })
       .eq("id", eventId);
     if (updErr) setFailure({ where: eventId, message: updErr.message });
-    else await reload();
+    else
+      await refreshAfterSave(eventId, () =>
+        setEvents((prev) => prev.map((s) => (s.event.id === eventId ? { ...s, event: { ...s.event, status } } : s))),
+      );
     setBusyAction(null);
+    setReveal({ what: eventId });
   };
 
   // Fetch this event's spot-holding registrations and compute the check-in
@@ -446,7 +479,7 @@ export default function TournamentDetailPage() {
       status: "draft",
     });
     if (insErr) setFailure({ where: eventId, message: insErr.message });
-    else await reload();
+    else await refreshAfterSave(eventId, () => {});
     setBusyAction(null);
   };
 
@@ -470,7 +503,7 @@ export default function TournamentDetailPage() {
       return;
     }
     setPendingDeleteEvent(null);
-    await reload();
+    if (!(await reload())) setEvents((prev) => prev.filter((s) => s.event.id !== pendingDeleteEvent.event.id));
   };
 
   // Manual tournament-status transition. Auto-transitions to closed/
@@ -485,8 +518,9 @@ export default function TournamentDetailPage() {
       .update({ status })
       .eq("id", t.id);
     if (updErr) setFailure({ where: "status", message: updErr.message });
-    else await reload();
+    else await refreshAfterSave("status", () => setT((prev) => prev && { ...prev, status }));
     setBusyAction(null);
+    setReveal({ what: "status" });
   };
 
   const cancelTournament = async () => {
@@ -507,7 +541,9 @@ export default function TournamentDetailPage() {
     }
     setCancelResult(data as CancelResult);
     setShowCancelModal(false);
-    await reload();
+    setFailure(null);
+    await refreshAfterSave("status", () => setT((prev) => prev && { ...prev, status: "cancelled" }));
+    setReveal({ what: "status" });
   };
 
   const retryFailedRefunds = async () => {
@@ -567,7 +603,7 @@ export default function TournamentDetailPage() {
       return;
     }
     setApprovingWithdrawal(null);
-    await reload();
+    if (!(await reload())) setPendingWithdrawals((prev) => prev.filter((w) => w.id !== approvingWithdrawal.id));
   };
 
   const submitDeny = async () => {
@@ -589,7 +625,7 @@ export default function TournamentDetailPage() {
       return;
     }
     setDenyingWithdrawal(null);
-    await reload();
+    if (!(await reload())) setPendingWithdrawals((prev) => prev.filter((w) => w.id !== denyingWithdrawal.id));
   };
 
   const toggleCourt = async (eventId: string, courtNumber: number) => {
@@ -600,7 +636,12 @@ export default function TournamentDetailPage() {
       ? await supabase.from("event_courts").delete().eq("event_id", eventId).eq("court_number", courtNumber)
       : await supabase.from("event_courts").insert({ event_id: eventId, court_number: courtNumber });
     if (courtErr) setFailure({ where: eventId, message: courtErr.message });
-    else await reload();
+    else
+      await refreshAfterSave(eventId, () => {
+        const next = (prev: number[]) =>
+          mine ? prev.filter((n) => n !== courtNumber) : [...prev, courtNumber].sort((a, b) => a - b);
+        setEvents((prev) => prev.map((s) => (s.event.id === eventId ? { ...s, courtNumbers: next(s.courtNumbers) } : s)));
+      });
     setBusyAction(null);
   };
 
@@ -667,12 +708,73 @@ export default function TournamentDetailPage() {
     changeRequests: openChangeRequestCount,
   };
   const orderedEvents = orderEvents(events, stage);
-  // Above the buttons, so it is on screen where the button was pressed.
-  const statusFailure = failure?.where === "status" && (
-    <div style={{ marginBottom: 12 }}>
-      <ErrorBox message={failure.message} />
-    </div>
+  // Shown with the status buttons, wherever this stage puts them.
+  const statusMessages = (
+    <>
+      {failure?.where === "status" && (
+        <div style={{ marginBottom: 12 }}>
+          <ActionError
+            message={failure.message}
+            onRetry={failure.retry ? retryRefresh : undefined}
+            retrying={busyAction === "refresh"}
+          />
+        </div>
+      )}
+      {cancelResult && t.status === "cancelled" && (
+      <div
+        style={{
+          marginBottom: 12,
+          padding: "12px 16px",
+          background: successBg,
+          border: `1px solid ${successFg}`,
+          borderRadius: 8,
+          fontSize: 13,
+          color: successFg,
+        }}
+      >
+        <div style={{ fontWeight: 600, marginBottom: 4 }}>Tournament cancelled.</div>
+        <div>
+          {cancelResult.players_refunded}{" "}
+          {cancelResult.players_refunded === 1 ? "player" : "players"} refunded — $
+          {(cancelResult.total_refunded_cents / 100).toFixed(2)} total.
+        </div>
+        {cancelResult.failures.length > 0 && (
+          <div style={{ marginTop: 8 }}>
+            <div style={{ color: dangerFg }}>
+              {cancelResult.failures.length} refund
+              {cancelResult.failures.length === 1 ? "" : "s"} failed.
+            </div>
+            <button
+              onClick={retryFailedRefunds}
+              disabled={retryBusy}
+              style={{
+                marginTop: 6,
+                padding: "0 14px",
+                minHeight: 44,
+                background: dangerBg,
+                color: dangerFg,
+                border: `1px solid ${dangerFg}`,
+                borderRadius: 6,
+                fontSize: 13,
+                cursor: retryBusy ? "not-allowed" : "pointer",
+                fontFamily: "inherit",
+                fontWeight: 500,
+              }}
+            >
+              {retryBusy ? "Retrying…" : "Retry failed refunds"}
+            </button>
+            {failure?.where === "cancel" && <ActionError message={failure.message} />}
+          </div>
+        )}
+      </div>
+      )}
+    </>
   );
+  // A cancelled tournament keeps its one control at the top of Wrap up.
+  const cancelledPanel = t.status === "cancelled" && stage === "wrapup";
+  const allFinished = events.length > 0 && events.every((s) => isFinishedEvent(s.event.status));
+  const unfinished = events.filter((s) => !isFinishedEvent(s.event.status)).length;
+  const deadlinePassed = !!t.registration_closes_at && new Date(t.registration_closes_at) <= new Date();
   const canStartEvent = t.status !== "cancelled" && events.some((s) => eventNextStep(s) === "Set up & start");
   const eventsLine = events.length > 0 && (
     <a href="#events" style={{ ...inlineActionStyle, display: "flex" }}>
@@ -710,7 +812,7 @@ export default function TournamentDetailPage() {
           <div style={{ display: "flex", alignItems: "center", gap: "4px 10px", flexWrap: "wrap" }}>
             <h1 style={{ ...pageH1Style, overflowWrap: "anywhere" }}>{t.name}</h1>
             <a
-              href="#tournament-status"
+              href={cancelledPanel ? "#cancelled-panel" : "#tournament-status"}
               aria-label={`Status: ${t.status}. Change it`}
               style={{ display: "inline-flex", alignItems: "center", gap: 6, minHeight: 44, textDecoration: "none", color: courtBlue, fontSize: 13 }}
             >
@@ -725,59 +827,13 @@ export default function TournamentDetailPage() {
         {isPublic && <PublicPageLink path={`/t/${org.slug}/${t.slug}`} />}
       </div>
 
-      {error && (
+      {error && !failure?.retry && (
         <div style={{ marginBottom: 16 }}>
-          <ErrorBox message={`Couldn't refresh this page. ${error}`} />
-        </div>
-      )}
-
-      {/* Cancellation result — shown after a successful cancel or retry */}
-      {cancelResult && (
-        <div
-          style={{
-            marginTop: 16,
-            padding: "12px 16px",
-            background: successBg,
-            border: `1px solid ${successFg}`,
-            borderRadius: 8,
-            fontSize: 13,
-            color: successFg,
-          }}
-        >
-          <div style={{ fontWeight: 600, marginBottom: 4 }}>Tournament cancelled.</div>
-          <div>
-            {cancelResult.players_refunded}{" "}
-            {cancelResult.players_refunded === 1 ? "player" : "players"} refunded — $
-            {(cancelResult.total_refunded_cents / 100).toFixed(2)} total.
-          </div>
-          {cancelResult.failures.length > 0 && (
-            <div style={{ marginTop: 8 }}>
-              <div style={{ color: dangerFg }}>
-                {cancelResult.failures.length} refund
-                {cancelResult.failures.length === 1 ? "" : "s"} failed.
-              </div>
-              <button
-                onClick={retryFailedRefunds}
-                disabled={retryBusy}
-                style={{
-                  marginTop: 6,
-                  padding: "0 14px",
-                  minHeight: 44,
-                  background: dangerBg,
-                  color: dangerFg,
-                  border: `1px solid ${dangerFg}`,
-                  borderRadius: 6,
-                  fontSize: 13,
-                  cursor: retryBusy ? "not-allowed" : "pointer",
-                  fontFamily: "inherit",
-                  fontWeight: 500,
-                }}
-              >
-                {retryBusy ? "Retrying…" : "Retry failed refunds"}
-              </button>
-              {failure?.where === "cancel" && <ErrorBox message={failure.message} />}
-            </div>
-          )}
+          <ActionError
+            message={`Couldn't refresh this page. ${error}`}
+            onRetry={retryRefresh}
+            retrying={busyAction === "refresh"}
+          />
         </div>
       )}
 
@@ -794,17 +850,26 @@ export default function TournamentDetailPage() {
         <div key={key} role="tabpanel" id={`stage-panel-${key}`} aria-labelledby={`stage-tab-${key}`} hidden />
       ))}
       <div role="tabpanel" id={`stage-panel-${stage}`} aria-labelledby={`stage-tab-${stage}`}>
-        {t.status === "cancelled" && stage === "wrapup" ? (
-          <div style={{ ...panelMutedStyle, marginBottom: 20 }}>
+        {cancelledPanel ? (
+          <div
+            id="cancelled-panel"
+            tabIndex={-1}
+            role="group"
+            aria-label="Tournament status"
+            style={{ ...panelMutedStyle, marginBottom: 20, scrollMarginTop: 12 }}
+          >
             <div style={{ fontWeight: 600, fontSize: 15 }}>This tournament is cancelled.</div>
             <p style={{ margin: "4px 0 12px", fontSize: 14, color: inkSoft }}>
               Reactivating returns it to draft so you can change it and publish again.
             </p>
             {eventsLine}
-            {statusFailure}
+            {statusMessages}
             <TournamentStatusActions
               status={t.status}
               busyAction={busyAction}
+              deadlinePassed={deadlinePassed}
+              allFinished={allFinished}
+              deadlineHref={`${base}/wizard/basics`}
               onSetStatus={setTournamentStatus}
               onRequestCancel={() => setShowCancelModal(true)}
             />
@@ -1004,7 +1069,9 @@ export default function TournamentDetailPage() {
             <Empty>
               {stage === "build"
                 ? "No events yet. Add one to start registering teams."
-                : "No events yet. Add them under Build."}
+                : t.status === "cancelled"
+                  ? "No events."
+                  : "No events yet. Add them under Build."}
             </Empty>
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -1035,7 +1102,8 @@ export default function TournamentDetailPage() {
                   orgSlug={org.slug}
                   tournamentSlug={t.slug}
                   busyAction={busyAction}
-                  failure={failure?.where === s.event.id ? failure.message : null}
+                  failure={failure?.where === s.event.id ? failure : null}
+                  onRetryRefresh={retryRefresh}
                   onSetStatus={setEventStatus}
                   onToggleCourt={toggleCourt}
                   onDelete={() => setPendingDeleteEvent(s)}
@@ -1105,20 +1173,28 @@ export default function TournamentDetailPage() {
       {/* Status changes: one place, the same at every stage. */}
       <section
         id="tournament-status"
+        tabIndex={-1}
         aria-labelledby="tournament-status-h"
         style={{ marginTop: 36, paddingTop: 20, borderTop: `1px solid ${rule}`, scrollMarginTop: 12 }}
       >
         <h2 id="tournament-status-h" style={{ ...sectionH2Style, marginBottom: 4 }}>
           Tournament status
         </h2>
-        <p style={{ margin: "0 0 12px", fontSize: 14, color: inkSoft }}>{STATUS_MEANING[t.status]}</p>
+        <p role="status" style={{ margin: "0 0 12px", fontSize: 14, color: inkSoft }}>
+          {t.status === "completed" && unfinished > 0
+            ? `Completed. ${unfinished} ${unfinished === 1 ? "event isn't" : "events aren't"} marked finished.`
+            : STATUS_MEANING[t.status]}
+        </p>
         {/* Wrap up already offers Reactivate at the top of a cancelled tournament. */}
-        {!(t.status === "cancelled" && stage === "wrapup") && statusFailure}
-        {!(t.status === "cancelled" && stage === "wrapup") && (
+        {!cancelledPanel && statusMessages}
+        {!cancelledPanel && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <TournamentStatusActions
               status={t.status}
               busyAction={busyAction}
+              deadlinePassed={deadlinePassed}
+              allFinished={allFinished}
+              deadlineHref={`${base}/wizard/basics`}
               onSetStatus={setTournamentStatus}
               onRequestCancel={() => {
                 setCancelReason("");
@@ -1136,9 +1212,8 @@ export default function TournamentDetailPage() {
           body={
             <div>
               The event will disappear from the dashboard. Match history,
-              standings, and team registrations stay in the database — if
-              this turns out to be a mistake, an admin can restore the
-              event by clearing its <code>deleted_at</code> column.
+              standings, and team registrations are kept, so support can restore it if this
+              turns out to be a mistake.
               {pendingDeleteEvent.teamCount > 0 && (
                 <div style={{ marginTop: 8 }}>
                   <strong>{pendingDeleteEvent.teamCount}</strong>{" "}
@@ -1262,6 +1337,7 @@ function EventCard({
   tournamentSlug,
   busyAction,
   failure,
+  onRetryRefresh,
   onSetStatus,
   onToggleCourt,
   onDelete,
@@ -1274,7 +1350,8 @@ function EventCard({
   orgSlug: string;
   tournamentSlug: string;
   busyAction: string | null;
-  failure: string | null;
+  failure: { message: string; retry?: boolean } | null;
+  onRetryRefresh: () => Promise<void>;
   onSetStatus: (eventId: string, status: EventStatus) => Promise<void>;
   onToggleCourt: (eventId: string, courtNumber: number) => Promise<void>;
   onDelete: () => void;
@@ -1375,7 +1452,12 @@ function EventCard({
 
   return (
     <div
+      id={`event-${event.id}`}
+      role="group"
+      aria-label={event.name}
+      tabIndex={-1}
       style={{
+        scrollMarginBlock: 12,
         padding: "14px 16px 8px",
         background: "#ffffff",
         border: `1px solid ${rule}`,
@@ -1456,7 +1538,13 @@ function EventCard({
         </div>
       </div>
 
-      {failure && <ErrorBox message={failure} />}
+      {failure && (
+        <ActionError
+          message={failure.message}
+          onRetry={failure.retry ? onRetryRefresh : undefined}
+          retrying={busyAction === "refresh"}
+        />
+      )}
 
       <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20, marginTop: 4 }}>
         {!planning && (
@@ -1673,11 +1761,17 @@ function inferTournamentStatus(
 function TournamentStatusActions({
   status,
   busyAction,
+  deadlinePassed,
+  allFinished,
+  deadlineHref,
   onSetStatus,
   onRequestCancel,
 }: {
   status: TournamentStatus;
   busyAction: string | null;
+  deadlinePassed: boolean;
+  allFinished: boolean;
+  deadlineHref: string;
   onSetStatus: (s: TournamentStatus) => Promise<void>;
   onRequestCancel: () => void;
 }) {
@@ -1693,10 +1787,21 @@ function TournamentStatusActions({
       Cancel tournament
     </button>
   );
+  // The page closes registration once the deadline passes, and completes a
+  // tournament once every event is finished (inferTournamentStatus). Say so
+  // instead of offering a button that would be undone at once.
+  const note = (text: ReactNode) => <p style={{ ...hintStyle, flexBasis: "100%" }}>{text}</p>;
+  const deadlineLink = (label: string) => (
+    <Link to={deadlineHref} style={{ ...inlineActionStyle, display: "inline-flex" }}>
+      {label}
+    </Link>
+  );
   switch (status) {
     case "draft":
       return (
         <>
+          {deadlinePassed &&
+            note(<>The sign-up deadline has passed, so publishing now keeps registration closed. {deadlineLink("Change the deadline")}</>)}
           <StatusButton
             label="Publish"
             busyLabel="Publishing…"
@@ -1727,15 +1832,19 @@ function TournamentStatusActions({
     case "closed":
       return (
         <>
-          <StatusButton
-            label="Reopen registration"
-            busyLabel="Reopening registration…"
-            busy={busyAction === "tstatus:published"}
-            disabled={busy}
-            style={outlineBtn}
-            onClick={() => void onSetStatus("published")}
-            title="Reopen registration."
-          />
+          {deadlinePassed ? (
+            note(<>Registration can't reopen because the sign-up deadline has passed. {deadlineLink("Move the deadline")}</>)
+          ) : (
+            <StatusButton
+              label="Reopen registration"
+              busyLabel="Reopening registration…"
+              busy={busyAction === "tstatus:published"}
+              disabled={busy}
+              style={outlineBtn}
+              onClick={() => void onSetStatus("published")}
+              title="Reopen registration."
+            />
+          )}
           <StatusButton
             label="Mark complete"
             busyLabel="Marking complete…"
@@ -1749,6 +1858,7 @@ function TournamentStatusActions({
         </>
       );
     case "completed":
+      if (allFinished) return note("To reopen the tournament, reopen an event first.");
       return (
         <StatusButton
           label="Reopen"
@@ -1919,6 +2029,33 @@ function ErrorBox({ message }: { message: string }) {
       }}
     >
       {message}
+    </div>
+  );
+}
+
+// A failed action's reason. Scrolls itself into view, because the button that
+// was pressed may have moved or gone.
+function ActionError({
+  message,
+  onRetry,
+  retrying = false,
+}: {
+  message: string;
+  onRetry?: () => Promise<void>;
+  retrying?: boolean;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    box.current?.scrollIntoView({ block: "nearest" });
+  }, [message]);
+  return (
+    <div ref={box} style={{ scrollMarginBlock: 12 }}>
+      <ErrorBox message={message} />
+      {onRetry && (
+        <button type="button" onClick={() => void onRetry()} disabled={retrying} style={{ ...outlineBtn, marginTop: 8 }}>
+          {retrying ? "Trying…" : "Try again"}
+        </button>
+      )}
     </div>
   );
 }

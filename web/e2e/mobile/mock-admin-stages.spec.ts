@@ -20,6 +20,7 @@ async function open(page: Page, tournament: object, eventStatus: string, query =
     const single = (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object");
     const pick = (rows: unknown[]) => route.fulfill(json(single ? (rows[0] ?? null) : rows));
     if (u.includes("/rpc/")) return route.fulfill(json([]));
+    if (route.request().method() !== "GET") return route.fulfill({ status: 204 });
     if (u.includes("/organizations")) return pick([ORG]);
     if (u.includes("/organization_members")) return pick([{ role: "owner" }]);
     if (u.includes("/tournaments")) {
@@ -108,6 +109,23 @@ async function failSlowly(page: Page, table: string) {
   });
 }
 
+// A save that works: later reads return the new status.
+async function saveSticks(page: Page, start = "closed") {
+  let status = start;
+  await page.route("**/rest/v1/tournaments**", async (route) => {
+    if (route.request().method() === "PATCH") {
+      status = route.request().postDataJSON().status;
+      return route.fulfill({ status: 204 });
+    }
+    const row = {
+      id: "t-1", name: "Winter Open", slug: "winter-open", status, locations: null, location_name: "Demo Courts",
+      starts_at: at(20), ends_at: at(21), registration_opens_at: at(-5), registration_closes_at: at(10),
+    };
+    const single = (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object");
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(single ? row : [row]) });
+  });
+}
+
 for (const { status, label, busy } of [
   { status: "draft", label: "Publish", busy: "Publishing…" },
   { status: "published", label: "Close registration", busy: "Closing registration…" },
@@ -117,7 +135,7 @@ for (const { status, label, busy } of [
   { status: "cancelled", label: "Reactivate", busy: "Reactivating…" },
 ]) {
   test(`${label} on a ${status} tournament shows it is working, and why it failed`, async ({ page }) => {
-    await open(page, { status }, status === "completed" ? "verified" : "draft");
+    await open(page, { status }, status === "completed" ? "active" : "draft");
     await failSlowly(page, "tournaments");
     if (status !== "cancelled") await page.getByRole("link", { name: /Change it/ }).click();
     await page.getByRole("button", { name: label, exact: true }).click();
@@ -152,4 +170,65 @@ test("hints only point at controls that are on the page", async ({ page }) => {
   await page.getByRole("tab", { name: "Run" }).click();
   await expect(page.getByText("Nothing is live.", { exact: true })).toBeVisible();
   await expect(page.getByText("Start an event below")).toHaveCount(0);
+});
+
+// After a save the page may switch stage; what changed has to stay on screen.
+test("Mark complete switches stage and keeps the status in view", async ({ page }) => {
+  await open(page, { status: "closed" }, "active");
+  await saveSticks(page);
+  await page.getByRole("link", { name: /Change it/ }).click();
+  await page.locator("#tournament-status").getByRole("button", { name: "Mark complete" }).click();
+  await expect(page.getByRole("tab", { name: "Wrap up", selected: true })).toHaveCount(1);
+  await expect(page.getByText("Completed. 2 events aren't marked finished.")).toBeInViewport({ ratio: 1 });
+});
+
+test("a cancelled tournament's refund result lands on screen", async ({ page }) => {
+  await open(page, { status: "published" }, "draft");
+  await page.route("**/functions/v1/cancel-tournament", (r) =>
+    r.fulfill({
+      status: 200,
+      contentType: "application/json",
+      headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+      body: JSON.stringify({ players_refunded: 3, total_refunded_cents: 6000, failures: [{ error: "x" }] }),
+    }),
+  );
+  await page.route("**/rest/v1/tournaments**", async (route) => {
+    const res = { id: "t-1", name: "Winter Open", slug: "winter-open", status: "cancelled", starts_at: at(20), ends_at: at(21), locations: null };
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([res]) });
+  });
+  await page.getByRole("button", { name: "Cancel tournament" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox").fill("Weather");
+  await dialog.getByRole("button", { name: /cancel tournament|refund/i }).last().click();
+  await expect(page.getByText("1 refund failed.")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Retry failed refunds" })).toBeInViewport({ ratio: 1 });
+  await page.getByRole("link", { name: /Change it/ }).click();
+  await expect(page.getByRole("button", { name: "Reactivate" })).toBeInViewport({ ratio: 1 });
+});
+
+test("a saved status shows even when the refresh after it fails", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft");
+  await page.route("**/rest/v1/tournaments**", (route) =>
+    route.request().method() === "PATCH"
+      ? route.fulfill({ status: 204 })
+      : route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Offline" }) }),
+  );
+  await page.getByRole("link", { name: /Change it/ }).click();
+  await page.getByRole("button", { name: "Publish", exact: true }).click();
+  await expect(page.getByText("Saved, but this page couldn't refresh.")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText(/^Published\. Players can see it/)).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
+  await page.unroute("**/rest/v1/tournaments**");
+  await saveSticks(page, "published");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Saved, but this page couldn't refresh.")).toHaveCount(0);
+});
+
+test("a status change that would be undone is explained, not offered", async ({ page }) => {
+  await open(page, { status: "closed", registration_closes_at: at(-1) }, "draft");
+  await expect(page.getByRole("button", { name: "Reopen registration" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Move the deadline" })).toHaveAttribute("href", /\/wizard\/basics$/);
+  await open(page, { status: "completed" }, "verified");
+  await expect(page.getByText("reopen an event first")).toBeVisible();
+  await expect(page.locator("#tournament-status").getByRole("button")).toHaveCount(0);
 });

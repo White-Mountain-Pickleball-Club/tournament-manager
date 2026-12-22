@@ -9,6 +9,13 @@ const at = (days: number) => new Date(Date.now() + days * DAY).toISOString();
 const T0 = "2026-12-14T00:00:00Z";
 const ORG = { id: "org-1", name: "Demo Club", slug: "demo", stripe_account_status: "not_connected", stripe_account_id: null, created_at: T0, updated_at: T0, deleted_at: null };
 
+const mockEvent = (id: string, status: string) => ({
+  id, name: `Mixed Doubles 3.5 and over ${id}`, format: "doubles", gender: "mixed", bracket_type: "round_robin",
+  status, max_teams: 8, scheduled_start_at: null,
+  created_at: T0, pool_count: 1, play_each_team_times: 1, points_to_win: 11, win_by: 2,
+  teams_advancing_to_playoff: 4, playoff_rounds: 1, medal_match_format: "single",
+});
+
 async function open(page: Page, tournament: object, eventStatus: string, query = "") {
   const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   const user = { id: "u-1", aud: "authenticated", role: "authenticated", email: "org@example.com", app_metadata: {}, user_metadata: {}, created_at: T0 };
@@ -31,12 +38,7 @@ async function open(page: Page, tournament: object, eventStatus: string, query =
       }]);
     }
     if (u.includes("/events")) {
-      return pick(["e-1", "e-2"].map((id) => ({
-        id, name: `Mixed Doubles 3.5 and over ${id}`, format: "doubles", gender: "mixed", bracket_type: "round_robin",
-        status: eventStatus, max_teams: 8, scheduled_start_at: null,
-        created_at: T0, pool_count: 1, play_each_team_times: 1, points_to_win: 11, win_by: 2,
-        teams_advancing_to_playoff: 4, playoff_rounds: 1, medal_match_format: "single",
-      })));
+      return pick(["e-1", "e-2"].map((id) => mockEvent(id, eventStatus)));
     }
     return pick([]);
   });
@@ -572,6 +574,67 @@ for (const { path, press } of [
       await expect(late).toHaveCount(0);
     });
   }
+}
+
+// A small drag while the save is out, then the page switches stage or re-sorts:
+// what changed stays where the organizer was looking at it.
+for (const { from, event, press, on } of [
+  { from: "closed", event: "active", press: "Mark complete", on: "status" },
+  { from: "draft", event: "draft", press: "Publish", on: "status" },
+  { from: "published", event: "draft", press: "Close registration", on: "status" },
+  { from: "completed", event: "active", press: "Reopen", on: "status" },
+  { from: "cancelled", event: "draft", press: "Reactivate", on: "status" },
+  { from: "closed", event: "active", press: "Mark complete", on: "event" },
+]) {
+  test(`${on}: a small drag during ${press} from ${from} keeps the result on screen`, async ({ page }) => {
+    await open(page, { status: from }, event);
+    let tournament = from;
+    const statuses: Record<string, string> = Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [`e-${n}`, event]));
+    const wait = () => new Promise((done) => setTimeout(done, 600));
+    await page.route("**/rest/v1/tournaments?**", async (route) => {
+      if (route.request().method() === "PATCH") {
+        await wait();
+        tournament = (route.request().postDataJSON() as { status: string }).status;
+        return route.fulfill({ status: 204 });
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify([{ id: "t-1", name: "Winter Open", slug: "winter-open", status: tournament, locations: null, location_name: "Demo Courts", starts_at: at(20), ends_at: at(21), registration_opens_at: at(-5), registration_closes_at: at(10), accepts_donations: true }]),
+      });
+    });
+    await page.route("**/rest/v1/events?**", async (route) => {
+      const req = route.request();
+      if (req.method() === "PATCH") {
+        await wait();
+        statuses[/id=eq\.(e-\d)/.exec(req.url())![1]] = (req.postDataJSON() as { status: string }).status;
+        return route.fulfill({ status: 204 });
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(Object.entries(statuses).map(([id, status]) => mockEvent(id, status))),
+      });
+    });
+    for (const size of [{ width: 390, height: 844 }, { width: 360, height: 664 }]) {
+      tournament = from;
+      for (const id of Object.keys(statuses)) statuses[id] = event;
+      await page.setViewportSize(size);
+      await page.goto("/admin/demo/tournaments/winter-open");
+      const place = on === "status" ? page.locator("#cancelled-panel, #tournament-status").first() : page.locator("#event-e-1");
+      await expect(page.locator("#event-e-1")).toBeVisible();
+      if (on === "event") await place.getByRole("button", { name: /^More/ }).click();
+      const button = place.getByRole("button", { name: press, exact: true });
+      await button.evaluate((b) => b.scrollIntoView({ block: "center" }));
+      await button.click();
+      await page.mouse.move(180, 300);
+      await page.mouse.wheel(0, -60);
+      await expect(button).toHaveCount(0);
+      await page.waitForTimeout(800);
+      const result = on === "status" ? page.locator("#cancelled-panel, #tournament-status p[role=status]").first() : place.getByRole("heading").first();
+      await expect(result, `${size.width}px`).toBeInViewport({ ratio: 1 });
+    }
+  });
 }
 
 test("a slow refusal is still there after the next row is opened", async ({ page }) => {

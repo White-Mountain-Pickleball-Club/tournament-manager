@@ -11,14 +11,21 @@ const retryStyle: CSSProperties = {
   whiteSpace: "nowrap",
 };
 
-// Bottom left, clear of the Feedback button at the bottom right.
+// One place for all of them, so two at once stack: bottom left, clear of the
+// Feedback button at the bottom right.
+function lateHost() {
+  const existing = document.getElementById("late-refusals");
+  if (existing) return existing;
+  const host = document.createElement("div");
+  host.id = "late-refusals";
+  host.style.cssText =
+    "position:fixed;left:12px;bottom:12px;z-index:900;width:min(440px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px";
+  document.body.append(host);
+  return host;
+}
+
 const lateStyle: CSSProperties = {
-  position: "fixed",
-  left: 12,
-  bottom: 12,
-  zIndex: 900,
   boxSizing: "border-box",
-  width: "min(440px, calc(100vw - 24px))",
   display: "flex",
   flexWrap: "wrap",
   alignItems: "center",
@@ -77,6 +84,7 @@ export function ActionError({
   // with a retry) lost nothing and can wait.
   const refusedLate = quiet && !onRetry;
   const [offScreen, setOffScreen] = useState(false);
+  const watching = useRef<IntersectionObserver | null>(null);
   useEffect(() => {
     if (!refusedLate || !box.current) return;
     const watcher = new IntersectionObserver(
@@ -87,6 +95,7 @@ export function ActionError({
       },
       { threshold: [0, 0.96, 1] },
     );
+    watching.current = watcher;
     watcher.observe(box.current);
     return () => watcher.disconnect();
   }, [refusedLate, message]);
@@ -104,12 +113,15 @@ export function ActionError({
             <button type="button" onClick={() => box.current?.scrollIntoView({ block: "center" })} style={retryStyle}>
               Show
             </button>
-            <button type="button" onClick={() => setOffScreen(false)} style={retryStyle}>
+            <button type="button" onClick={() => {
+                watching.current?.disconnect();
+                setOffScreen(false);
+              }} style={retryStyle}>
               Dismiss
             </button>
             </span>
           </div>,
-          document.body,
+          lateHost(),
         )}
       {onRetry && (
         <button type="button" onClick={() => void onRetry()} disabled={retrying} style={{ ...retryStyle, marginTop: 8 }}>

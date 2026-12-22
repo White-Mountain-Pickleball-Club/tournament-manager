@@ -93,6 +93,13 @@ type EventSummary = {
   courtNumbers: number[];
 };
 
+// The status heading and up to three lines saying what the status means.
+const STATUS_RESULT_HEIGHT = 140;
+const changedElement = (what: string) =>
+  what === "status"
+    ? (document.getElementById("cancelled-panel") ?? document.getElementById("tournament-status"))
+    : document.getElementById(`event-${what}`);
+
 type Failure = { message: string; quiet: boolean };
 
 type CancelResult = {
@@ -144,16 +151,21 @@ export default function TournamentDetailPage() {
   const [refreshing, setRefreshing] = useState(false);
   const mark = useMovedOn();
   // After a status change the page can switch stage or reorder its cards, so
-  // bring what changed back into view: "status", or an event id.
-  const [reveal, setReveal] = useState<{ what: string } | null>(null);
+  // keep hold of what changed: "status", or an event id. With `top`, put it back
+  // at that height on screen; without, bring it into view.
+  const [reveal, setReveal] = useState<{ what: string; top?: number } | null>(null);
   useEffect(() => {
     if (!reveal) return;
-    const el =
-      reveal.what === "status"
-        ? (document.getElementById("cancelled-panel") ?? document.getElementById("tournament-status"))
-        : document.getElementById(`event-${reveal.what}`);
-    el?.scrollIntoView({ block: "nearest" });
-    el?.focus({ preventScroll: true });
+    const el = changedElement(reveal.what);
+    if (!el) return;
+    if (reveal.top !== undefined) {
+      // The status says its result under its heading, so let that much show.
+      const hidden = reveal.what === "status" ? Math.max(0, reveal.top + STATUS_RESULT_HEIGHT - window.innerHeight) : 0;
+      window.scrollBy(0, el.getBoundingClientRect().top - reveal.top + hidden);
+      return;
+    }
+    el.scrollIntoView({ block: "nearest" });
+    el.focus({ preventScroll: true });
   }, [reveal]);
   const [showAllRefunds, setShowAllRefunds] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -182,7 +194,8 @@ export default function TournamentDetailPage() {
   // Only the newest reload may change the page; a slow older one would put back
   // what a later save has already changed.
   const newestReload = useRef(0);
-  const reload = useCallback(async (): Promise<"fresh" | "failed" | "outdated"> => {
+  // `beforeApply` runs just before the new data is shown.
+  const reload = useCallback(async (beforeApply?: () => void): Promise<"fresh" | "failed" | "outdated"> => {
     if (!org || !tournamentSlug) return "failed";
     const turn = ++newestReload.current;
     const outdated = () => turn !== newestReload.current;
@@ -329,6 +342,7 @@ export default function TournamentDetailPage() {
       }
     }
     if (outdated()) return "outdated";
+    beforeApply?.();
     setT(liveTournament);
 
     // Player count: distinct player_id across all event_registrations
@@ -396,18 +410,40 @@ export default function TournamentDetailPage() {
     setFailures((prev) => Object.fromEntries(Object.entries(prev).filter(([at]) => at !== where)));
   const eventName = (id: string) => events.find((s) => s.event.id === id)?.event.name ?? "this event";
   const release = (action: string) => setBusyAction((prev) => (prev === action ? null : prev));
-  // Bring what changed into view, unless the organizer is already elsewhere.
+  // Call just before the page changes. Untouched since the action: bring what
+  // changed into view. Otherwise go by what is on screen: if it still is, it
+  // stays at the same height; if the organizer has left it, the page stays.
+  const follow = (what: string, movedOn: () => boolean) => {
+    if (!movedOn()) {
+      setReveal({ what });
+      return;
+    }
+    const box = changedElement(what)?.getBoundingClientRect();
+    if (box && box.top < window.innerHeight - 60 && box.bottom > 60) setReveal({ what, top: box.top });
+  };
   const show = (what: string, movedOn: () => boolean) => {
     if (!movedOn()) setReveal({ what });
   };
 
   // The save went through: show it at once, then refresh. If only the refresh
-  // fails, say so where it was pressed.
-  const refreshAfterSave = async (where: string, movedOn: () => boolean, applyLocally: () => void) => {
+  // fails, say so where it was pressed. `what` is the thing to follow, if the
+  // page can move it.
+  const refreshAfterSave = async (
+    where: string,
+    movedOn: () => boolean,
+    applyLocally: () => void,
+    what?: string,
+  ) => {
+    if (what) follow(what, movedOn);
     applyLocally();
-    const result = await reload();
+    const result = await reload(() => {
+      if (what) follow(what, movedOn);
+    });
     if (result === "fresh") setStaleAt(null);
-    if (result === "failed") setStaleAt(movedOn() ? "end" : where);
+    if (result === "failed") {
+      setStaleAt(movedOn() ? "end" : where);
+      if (what) show(what, movedOn);
+    }
   };
 
   const retryRefresh = async () => {
@@ -436,13 +472,17 @@ export default function TournamentDetailPage() {
       .update({ status })
       .eq("id", eventId);
     release(action);
-    if (updErr) fail(eventId, `Couldn't change ${eventName(eventId)}. ${updErr.message}`, movedOn());
-    else
-      await refreshAfterSave(eventId, movedOn, () => {
-        setEvents((prev) => prev.map((s) => (s.event.id === eventId ? { ...s, event: { ...s.event, status } } : s)));
-        show(eventId, movedOn);
-      });
-    show(eventId, movedOn);
+    if (updErr) {
+      fail(eventId, `Couldn't change ${eventName(eventId)}. ${updErr.message}`, movedOn());
+      show(eventId, movedOn);
+      return;
+    }
+    await refreshAfterSave(
+      eventId,
+      movedOn,
+      () => setEvents((prev) => prev.map((s) => (s.event.id === eventId ? { ...s, event: { ...s.event, status } } : s))),
+      eventId,
+    );
   };
 
   // Fetch this event's spot-holding registrations and compute the check-in
@@ -519,11 +559,12 @@ export default function TournamentDetailPage() {
       fail(eventId, `Couldn't copy ${eventName(eventId)}. ${insErr.message}`, movedOn());
       return;
     }
-    await refreshAfterSave(copy.id, movedOn, () => {
-      setEvents((prev) => [...prev, { event: copy, teamCount: 0, courtNumbers: [] }]);
-      show(copy.id, movedOn);
-    });
-    show(copy.id, movedOn);
+    await refreshAfterSave(
+      copy.id,
+      movedOn,
+      () => setEvents((prev) => [...prev, { event: copy, teamCount: 0, courtNumbers: [] }]),
+      copy.id,
+    );
   };
 
   // Soft-delete an event by setting deleted_at. Same pattern the rest
@@ -566,13 +607,12 @@ export default function TournamentDetailPage() {
       .update({ status })
       .eq("id", t.id);
     release(action);
-    if (updErr) fail("status", `Couldn't change the tournament's status. ${updErr.message}`, movedOn());
-    else
-      await refreshAfterSave("status", movedOn, () => {
-        setT((prev) => prev && { ...prev, status });
-        show("status", movedOn);
-      });
-    show("status", movedOn);
+    if (updErr) {
+      fail("status", `Couldn't change the tournament's status. ${updErr.message}`, movedOn());
+      show("status", movedOn);
+      return;
+    }
+    await refreshAfterSave("status", movedOn, () => setT((prev) => prev && { ...prev, status }), "status");
   };
 
   const cancelTournament = async () => {
@@ -595,11 +635,7 @@ export default function TournamentDetailPage() {
     setCancelResult(data as CancelResult);
     setShowCancelModal(false);
     clearFailure("status");
-    await refreshAfterSave("status", movedOn, () => {
-      setT((prev) => prev && { ...prev, status: "cancelled" });
-      show("status", movedOn);
-    });
-    show("status", movedOn);
+    await refreshAfterSave("status", movedOn, () => setT((prev) => prev && { ...prev, status: "cancelled" }), "status");
   };
 
   const retryFailedRefunds = async () => {

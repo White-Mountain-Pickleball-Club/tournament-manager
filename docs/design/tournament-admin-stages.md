@@ -317,3 +317,12 @@ announcement; a second connected mailbox was not searched. No email shows the ru
    first requires a venue and an event, and warns about a missing cancellation policy or payments. This design keeps both
    and makes the reviewed one the main button. Recommended: drop the unchecked one. It changes behaviour, so it is not
    assumed here.
+
+## What the page does after a change
+A change can switch the stage or re-sort the cards, and its reply can take seconds. The rule:
+
+- **Nothing touched since the press:** bring what changed into view.
+- **Touched, and what changed is still on screen:** it stays at the same height. The page moves around it, not the other way.
+- **Touched, and it has been scrolled away:** the page stays where it is.
+- **A refusal that lands off screen** is also said at the bottom of the screen, naming the item, with Show and Dismiss.
+- **A refresh that fails after a save** never replaces a refusal. If the organizer has moved on, it waits at the end of the page.

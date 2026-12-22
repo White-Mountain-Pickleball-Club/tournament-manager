@@ -19,7 +19,7 @@ function noticeHost() {
   const host = document.createElement("div");
   host.id = "off-screen-notices";
   host.style.cssText =
-    "position:fixed;left:12px;bottom:12px;z-index:900;width:min(440px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px";
+    "position:fixed;left:12px;bottom:12px;z-index:900;width:min(440px,calc(100vw - 24px));display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto";
   document.body.append(host);
   // Room to scroll the end of the page clear of the notices. It only ever
   // grows: taking it away would slide the page under the organizer's finger.
@@ -61,13 +61,14 @@ export function OffScreenNotice({
     if (!el) return;
     const watcher = new IntersectionObserver(
       ([entry]) => {
-        // All of it, or as much as the screen can hold.
+        // All of its height, or as much as the screen can hold. Not its width:
+        // a table row can be wider than a phone.
         const seen =
-          entry.intersectionRatio > 0.95 || entry.intersectionRect.height > (entry.rootBounds?.height ?? Infinity) * 0.6;
+          entry.intersectionRect.height > entry.boundingClientRect.height * 0.95 || entry.intersectionRect.height > (entry.rootBounds?.height ?? Infinity) * 0.6;
         setOpen(!seen);
         if (seen) setDone(true);
       },
-      { threshold: [0, 0.25, 0.5, 0.75, 0.96, 1] },
+      { threshold: Array.from({ length: 101 }, (_, i) => i / 100) },
     );
     watcher.observe(el);
     return () => watcher.disconnect();

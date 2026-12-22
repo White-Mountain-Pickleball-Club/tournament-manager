@@ -857,6 +857,47 @@ for (const reply of ["refusal", "success"] as const) {
   });
 }
 
+test("the tournaments list on a phone: successes clear once seen, refusals stay until dismissed", async ({ page }) => {
+  await open(page, { status: "closed" }, "active");
+  const rows = Array.from({ length: 6 }, (_, n) => ({
+    id: `t-${n}`, name: `Open ${n}`, slug: `open-${n}`, status: "closed", starts_at: at(20), ends_at: at(21), archived_at: null,
+  }));
+  await page.route("**/rest/v1/tournaments?**", (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(rows) });
+    if (/id=eq\.t-0/.test(route.request().url())) return route.abort("internetdisconnected");
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: "x" }]) });
+  });
+  await page.goto("/admin/demo/tournaments");
+  const archive = page.locator(".admin-main").getByRole("button", { name: "Archive", exact: true });
+  await archive.first().click();
+  const refusal = page.getByRole("alert");
+  await expect(refusal).toContainText("Couldn't archive Open 0. Check your connection.");
+  for (let n = 0; n < 4; n++) await archive.nth(1).click();
+  await expect(archive).toHaveCount(2);
+  await expect(refusal).toHaveCount(1);
+  await expect(page.locator(".off-screen-notice")).toHaveCount(1);
+  await refusal.getByRole("button", { name: "Dismiss" }).click();
+  await expect(refusal).toHaveCount(0);
+});
+
+test("a late reply never adds a row to the tournaments list that is open now", async ({ page }) => {
+  await open(page, { status: "closed" }, "active");
+  let loads = 0;
+  await page.route("**/rest/v1/tournaments?**", async (route) => {
+    if (route.request().method() === "GET") { loads += 1; return route.fallback(); }
+    await new Promise((done) => setTimeout(done, SLOW));
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: "t-1" }]) });
+  });
+  await page.goto("/admin/demo/tournaments");
+  await page.locator(".admin-main").getByRole("button", { name: "Archive", exact: true }).click();
+  await page.getByRole("tab", { name: "Archived" }).click();
+  await expect(page.getByRole("button", { name: "Unarchive" })).toBeVisible();
+  const before = loads;
+  await expect(page.locator(".off-screen-notice")).toContainText("Archived Winter Open. Open this list again to see it.");
+  await page.waitForTimeout(500);
+  expect(loads).toBe(before);
+});
+
 test("a refused delete on the tournaments list gives its reason", async ({ page }) => {
   await open(page, { status: "closed" }, "active");
   await page.route("**/rest/v1/tournaments?**", (route) => route.request().method() === "PATCH"
@@ -869,6 +910,15 @@ test("a refused delete on the tournaments list gives its reason", async ({ page 
   await expect(page.getByRole("alert")).toBeInViewport();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(main.getByRole("link", { name: "Winter Open" })).toBeVisible();
+});
+
+test("deleting says when paid registrations couldn't be counted", async ({ page }) => {
+  await open(page, { status: "closed" }, "active");
+  await page.route("**/rest/v1/registrations?**", (route) => route.fulfill({ status: 400 }));
+  await page.goto("/admin/demo/tournaments");
+  await page.locator(".admin-main").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Couldn't check for paid registrations.");
+  await expect(page.getByRole("button", { name: "Delete anyway" })).toBeVisible();
 });
 
 test("a tournaments list that can't load says so and tries again", async ({ page }) => {

@@ -86,12 +86,12 @@ The first matching row wins. It is worked out on page load, after the existing s
    other settings stay where they are, inside those tools.
 2. **Some events running, others not.** One live event opens Run. Each event card acts on its own status, so an event that
    hasn't started offers "Set up & start" next to one that is playing.
-3. **A tool needed out of its stage.** Two taps from any tournament page: Tools, then the tool.
+3. **A tool needed out of its stage.** Two taps from the home: Tools, then the tool.
 4. **Tool to tool.** The same Tools menu, on the same row as the back link. Not built yet: #1348.
 
 ### The Tools menu
 
-One menu, the same contents and order on every page, grouped under the stage names. It is a menu, not a strip (13), and its
+One menu on the home, the same contents and order at every stage, grouped under the stage names. It is a menu, not a strip (13), and its
 groups hold at most five items (11).
 
 - **Build:** Tournament setup · New event · Edit all events · Tournament contacts · Coupons (owners and admins)

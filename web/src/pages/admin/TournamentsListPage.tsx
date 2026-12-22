@@ -132,13 +132,16 @@ export default function TournamentsListPage() {
     err: { message: string } | null,
     words: { row: string; done: string; failed: string },
   ) {
-    if (err) return say(`${words.failed} ${err.message}`, undefined, true);
-    if (shownView.current === from) {
+    if (err) return say(`${words.failed} ${err.message}`, undefined, true, t.id);
+    const row = () => document.getElementById(`tournament-${t.id}`);
+    if (shownView.current === from && row()) {
       setGone((prev) => ({ ...prev, [t.id]: words.row }));
-      say(words.done, () => document.getElementById(`tournament-${t.id}`));
+      say(words.done, row, false, t.id);
+      // The pressed button is gone, so the keyboard carries on from its row.
+      if (document.activeElement === document.body) row()?.focus({ preventScroll: true });
     } else {
-      say(words.done);
-      setReload((n) => n + 1);
+      // The other list is open now. Adding the row to it would move the rest.
+      say(words.row === "Deleted" ? words.done : `${words.done} Open this list again to see it.`, undefined, false, t.id);
     }
   }
 
@@ -152,8 +155,8 @@ export default function TournamentsListPage() {
       .select("id"));
     setLoadingAction((prev) => (prev === t.id ? null : prev));
     finish(t, from, err, archived
-      ? { row: "Archived", done: `Archived ${t.name}. It's in the Archived list.`, failed: `Couldn't archive ${t.name}.` }
-      : { row: "Unarchived", done: `Unarchived ${t.name}. It's in the Current list.`, failed: `Couldn't unarchive ${t.name}.` });
+      ? { row: "Archived", done: `Archived ${t.name}.`, failed: `Couldn't archive ${t.name}.` }
+      : { row: "Unarchived", done: `Unarchived ${t.name}.`, failed: `Couldn't unarchive ${t.name}.` });
   }
 
   async function initiateDelete(t: Tournament) {
@@ -272,7 +275,7 @@ export default function TournamentsListPage() {
             {tournaments.map((t) => {
               const busy = loadingAction === t.id || pendingDeleteId === t.id;
               return (
-                <tr key={t.id} id={`tournament-${t.id}`} style={{ borderBottom: `1px solid ${rule}`, background: gone[t.id] ? cream : undefined }}>
+                <tr key={t.id} id={`tournament-${t.id}`} tabIndex={-1} style={{ borderBottom: `1px solid ${rule}`, background: gone[t.id] ? cream : undefined }}>
                   <td style={{ ...tdStyle, fontWeight: 500 }}>
                     {gone[t.id] === "Deleted" ? t.name : <Link
                       to={`/admin/${org.slug}/tournaments/${t.slug}`}
@@ -286,7 +289,11 @@ export default function TournamentsListPage() {
                     </Link>}
                   </td>
                   <td style={tdStyle}>
-                    <StatusBadge status={t.status} />
+                    {/* Said here and by the buttons: a phone shows only one of the two. */}
+                    <div style={{ position: "relative" }}>
+                      {gone[t.id] && <span style={{ position: "absolute", left: 0, fontSize: 13, fontWeight: 600, color: inkSoft }}>{gone[t.id]}</span>}
+                      <div style={{ visibility: gone[t.id] ? "hidden" : undefined }}><StatusBadge status={t.status} /></div>
+                    </div>
                   </td>
                   <td style={{ ...tdStyle, color: inkSoft }}>
                     {fmtDate(t.starts_at)} – {fmtDate(t.ends_at)}
@@ -303,7 +310,7 @@ export default function TournamentsListPage() {
                   >
                     {/* The buttons keep their space, so no column or row shifts. */}
                     <div style={{ position: "relative" }}>
-                    {gone[t.id] && <span style={{ position: "absolute", right: 0, fontWeight: 600, color: inkSoft }}>{gone[t.id]}</span>}
+                    {gone[t.id] && <span aria-hidden style={{ position: "absolute", right: 0, fontWeight: 600, color: inkSoft }}>{gone[t.id]}</span>}
                     <div style={{ visibility: gone[t.id] ? "hidden" : undefined }}>
                     {view === "current" ? (
                       <button

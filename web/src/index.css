@@ -188,6 +188,22 @@ canvas {
   animation: checkout-spin 0.8s linear infinite;
 }
 
+/* Loading skeleton pulse (TournamentPageSkeleton). Opacity only; static under
+   reduced motion. */
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+.skeleton-pulse {
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-pulse {
+    animation: none;
+    opacity: 0.8;
+  }
+}
+
 /* Print rules: hide app chrome (sidebar + page padding) so a route can
    render to-paper exactly. Pages that print add their own per-card
    styles inside a <style> tag scoped via a wrapper class. */

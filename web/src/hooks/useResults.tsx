@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { OffScreenNotice } from "../components/OffScreenNotice";
 
-type Result = { id: string; message: string; element?: () => HTMLElement | null; failed?: boolean };
+type Result = { id: string; message: string; element?: () => HTMLElement | null; failed?: boolean; about?: string };
 
 // What an action did, said at the foot of the screen. With `element`, only
 // while that is off screen. Without one (the row is gone), it is always said.
@@ -9,8 +9,17 @@ type Result = { id: string; message: string; element?: () => HTMLElement | null;
 export function useResults() {
   const [results, setResults] = useState<Result[]>([]);
   const say = useCallback(
-    (message: string, element?: Result["element"], failed = false) =>
-      setResults((prev) => [...prev.slice(-2), { id: crypto.randomUUID(), message, element, failed }]),
+    (message: string, element?: Result["element"], failed = false, about?: string) =>
+      setResults((prev) => {
+        // The newest word about a thing replaces the last one. Past three, the
+        // oldest successes go; a refusal stays until it is dismissed.
+        const kept = prev.filter((r) => !about || r.about !== about);
+        const recent = kept.slice(-2);
+        return [
+          ...kept.filter((r) => r.failed || recent.includes(r)),
+          { id: crypto.randomUUID(), message, element, failed, about },
+        ];
+      }),
     [],
   );
   const drop = useCallback((id: string) => setResults((prev) => prev.filter((r) => r.id !== id)), []);

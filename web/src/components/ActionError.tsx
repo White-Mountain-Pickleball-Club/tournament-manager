@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, type CSSProperties } from "react";
 import { bodyFontStack, ctaSecondaryStyle, dangerBg, dangerFg } from "../lib/publicTheme";
+import { plainReason } from "../lib/refused";
 import { OffScreenNotice } from "./OffScreenNotice";
 
 const retryStyle: CSSProperties = {
@@ -55,8 +56,7 @@ export function ActionError({
   // nothing and can wait.
   const refusedLate = quiet && !onRetry;
   const element = useCallback(() => box.current, []);
-  // The browser's own words for "no connection" mean nothing to an organizer.
-  const words = message.replace(/(TypeError: )?(Failed to fetch|Load failed|NetworkError).*$/, "Check your connection.");
+  const words = plainReason(message);
   return (
     <div ref={box} style={{ scrollMarginBlock: 12 }}>
       <ErrorBox message={words} />

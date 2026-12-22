@@ -97,3 +97,59 @@ for (const { event, stage, line } of [
     }
   });
 }
+
+// A save that takes a moment and then fails: the pressed button says so, and
+// the reason lands on screen.
+async function failSlowly(page: Page, table: string) {
+  await page.route(`**/rest/v1/${table}**`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    await new Promise((done) => setTimeout(done, 700));
+    await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Server said no" }) });
+  });
+}
+
+for (const { status, label, busy } of [
+  { status: "draft", label: "Publish", busy: "Publishing…" },
+  { status: "published", label: "Close registration", busy: "Closing registration…" },
+  { status: "closed", label: "Reopen registration", busy: "Reopening registration…" },
+  { status: "closed", label: "Mark complete", busy: "Marking complete…" },
+  { status: "completed", label: "Reopen", busy: "Reopening…" },
+  { status: "cancelled", label: "Reactivate", busy: "Reactivating…" },
+]) {
+  test(`${label} on a ${status} tournament shows it is working, and why it failed`, async ({ page }) => {
+    await open(page, { status }, status === "completed" ? "verified" : "draft");
+    await failSlowly(page, "tournaments");
+    if (status !== "cancelled") await page.getByRole("link", { name: /Change it/ }).click();
+    await page.getByRole("button", { name: label, exact: true }).click();
+    await expect(page.getByRole("button", { name: busy, exact: true })).toBeDisabled();
+    await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole("button", { name: label, exact: true })).toBeEnabled();
+  });
+}
+
+for (const { event, label, busy } of [
+  { event: "active", label: "Pause", busy: "Pausing…" },
+  { event: "active", label: "Mark complete", busy: "Marking complete…" },
+  { event: "on_hold", label: "Resume", busy: "Resuming…" },
+  { event: "complete", label: "Verify", busy: "Verifying…" },
+  { event: "complete", label: "Reopen", busy: "Reopening…" },
+  { event: "verified", label: "Unverify", busy: "Unverifying…" },
+]) {
+  test(`${label} on an event shows it is working, and why it failed`, async ({ page }) => {
+    await open(page, { status: "closed" }, event, "?stage=run");
+    await failSlowly(page, "events");
+    if (!["Resume", "Verify"].includes(label)) await page.locator("#events").getByRole("button", { name: /^More:/ }).first().click();
+    await page.locator("#events").getByRole("button", { name: label, exact: true }).first().click();
+    await expect(page.getByRole("button", { name: busy, exact: true })).toBeDisabled();
+    await expect(page.getByRole("alert")).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("hints only point at controls that are on the page", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft", "?stage=signups");
+  await expect(page.getByText("Publish the tournament first")).toBeVisible();
+  await expect(page.getByText("Copy the public page link above")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Run" }).click();
+  await expect(page.getByText("Nothing is live.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Start an event below")).toHaveCount(0);
+});

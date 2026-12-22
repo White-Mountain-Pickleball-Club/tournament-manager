@@ -368,17 +368,14 @@ export default function TournamentDetailPage() {
   // confirm can call it directly.
   const applyEventStatus = async (eventId: string, status: EventStatus) => {
     setFailure(null);
-    setBusyAction(`status:${eventId}`);
+    setBusyAction(`status:${eventId}:${status}`);
     const { error: updErr } = await supabase
       .from("events")
       .update({ status })
       .eq("id", eventId);
+    if (updErr) setFailure({ where: eventId, message: updErr.message });
+    else await reload();
     setBusyAction(null);
-    if (updErr) {
-      setFailure({ where: eventId, message: updErr.message });
-      return;
-    }
-    await reload();
   };
 
   // Fetch this event's spot-holding registrations and compute the check-in
@@ -410,7 +407,7 @@ export default function TournamentDetailPage() {
     if (status === "active") {
       const current = events.find((s) => s.event.id === eventId)?.event;
       if (current && (current.status === "draft" || current.status === "ready")) {
-        setBusyAction(`status:${eventId}`);
+        setBusyAction(`status:${eventId}:${status}`);
         const gate = await fetchEventCheckInGate(eventId);
         setBusyAction(null);
         if (gate && !gate.allCheckedIn) {
@@ -448,12 +445,9 @@ export default function TournamentDetailPage() {
       name: `Copy of ${src.name}`,
       status: "draft",
     });
+    if (insErr) setFailure({ where: eventId, message: insErr.message });
+    else await reload();
     setBusyAction(null);
-    if (insErr) {
-      setFailure({ where: eventId, message: insErr.message });
-      return;
-    }
-    await reload();
   };
 
   // Soft-delete an event by setting deleted_at. Same pattern the rest
@@ -485,17 +479,14 @@ export default function TournamentDetailPage() {
   const setTournamentStatus = async (status: TournamentStatus) => {
     if (!t) return;
     setFailure(null);
-    setBusyAction("tstatus");
+    setBusyAction(`tstatus:${status}`);
     const { error: updErr } = await supabase
       .from("tournaments")
       .update({ status })
       .eq("id", t.id);
+    if (updErr) setFailure({ where: "status", message: updErr.message });
+    else await reload();
     setBusyAction(null);
-    if (updErr) {
-      setFailure({ where: "status", message: updErr.message });
-      return;
-    }
-    await reload();
   };
 
   const cancelTournament = async () => {
@@ -604,31 +595,13 @@ export default function TournamentDetailPage() {
   const toggleCourt = async (eventId: string, courtNumber: number) => {
     setFailure(null);
     setBusyAction(`court:${eventId}:${courtNumber}`);
-    const existing = eventCourts.find(
-      (c) => c.event_id === eventId && c.court_number === courtNumber,
-    );
-    if (existing) {
-      const { error: delErr } = await supabase
-        .from("event_courts")
-        .delete()
-        .eq("event_id", eventId)
-        .eq("court_number", courtNumber);
-      setBusyAction(null);
-      if (delErr) {
-        setFailure({ where: eventId, message: delErr.message });
-        return;
-      }
-    } else {
-      const { error: insErr } = await supabase
-        .from("event_courts")
-        .insert({ event_id: eventId, court_number: courtNumber });
-      setBusyAction(null);
-      if (insErr) {
-        setFailure({ where: eventId, message: insErr.message });
-        return;
-      }
-    }
-    await reload();
+    const mine = eventCourts.some((c) => c.event_id === eventId && c.court_number === courtNumber);
+    const { error: courtErr } = mine
+      ? await supabase.from("event_courts").delete().eq("event_id", eventId).eq("court_number", courtNumber)
+      : await supabase.from("event_courts").insert({ event_id: eventId, court_number: courtNumber });
+    if (courtErr) setFailure({ where: eventId, message: courtErr.message });
+    else await reload();
+    setBusyAction(null);
   };
 
   if (!org) return null;
@@ -694,6 +667,13 @@ export default function TournamentDetailPage() {
     changeRequests: openChangeRequestCount,
   };
   const orderedEvents = orderEvents(events, stage);
+  // Above the buttons, so it is on screen where the button was pressed.
+  const statusFailure = failure?.where === "status" && (
+    <div style={{ marginBottom: 12 }}>
+      <ErrorBox message={failure.message} />
+    </div>
+  );
+  const canStartEvent = t.status !== "cancelled" && events.some((s) => eventNextStep(s) === "Set up & start");
   const eventsLine = events.length > 0 && (
     <a href="#events" style={{ ...inlineActionStyle, display: "flex" }}>
       {events.length} {events.length === 1 ? "event" : "events"}: {shownEventActions(orderedEvents, stage)}
@@ -821,14 +801,13 @@ export default function TournamentDetailPage() {
               Reactivating returns it to draft so you can change it and publish again.
             </p>
             {eventsLine}
-            <button
-              onClick={() => void setTournamentStatus("draft")}
-              disabled={busyAction === "tstatus"}
-              style={outlineBtn}
-            >
-              Reactivate
-            </button>
-            {failure?.where === "status" && <ErrorBox message={failure.message} />}
+            {statusFailure}
+            <TournamentStatusActions
+              status={t.status}
+              busyAction={busyAction}
+              onSetStatus={setTournamentStatus}
+              onRequestCancel={() => setShowCancelModal(true)}
+            />
           </div>
         ) : (
           <div
@@ -1030,10 +1009,18 @@ export default function TournamentDetailPage() {
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               {stage === "run" && !anyLive && (
-                <p style={hintStyle}>Nothing is live yet. Start an event below when its players are in.</p>
+                <p style={hintStyle}>
+                  {canStartEvent ? "Nothing is live yet. Start an event below when its players are in." : "Nothing is live."}
+                </p>
               )}
               {stage === "signups" && totalPlayers === 0 && (
-                <p style={hintStyle}>No one has registered yet. Copy the public page link above to share it.</p>
+                <p style={hintStyle}>
+                  {isPublic
+                    ? "No one has registered yet. Copy the public page link above to share it."
+                    : t.status === "draft"
+                      ? "No one has registered yet. Publish the tournament first, then share its public page."
+                      : "No one registered."}
+                </p>
               )}
               {stage === "setup" && events.every((s) => !s.event.scheduled_start_at) && (
                 <p style={hintStyle}>No start times yet. Set them in Schedule.</p>
@@ -1126,11 +1113,12 @@ export default function TournamentDetailPage() {
         </h2>
         <p style={{ margin: "0 0 12px", fontSize: 14, color: inkSoft }}>{STATUS_MEANING[t.status]}</p>
         {/* Wrap up already offers Reactivate at the top of a cancelled tournament. */}
+        {!(t.status === "cancelled" && stage === "wrapup") && statusFailure}
         {!(t.status === "cancelled" && stage === "wrapup") && (
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             <TournamentStatusActions
               status={t.status}
-              busy={busyAction === "tstatus"}
+              busyAction={busyAction}
               onSetStatus={setTournamentStatus}
               onRequestCancel={() => {
                 setCancelReason("");
@@ -1139,9 +1127,6 @@ export default function TournamentDetailPage() {
               }}
             />
           </div>
-        )}
-        {failure?.where === "status" && !(t.status === "cancelled" && stage === "wrapup") && (
-          <ErrorBox message={failure.message} />
         )}
       </section>
 
@@ -1194,7 +1179,7 @@ export default function TournamentDetailPage() {
             </div>
           }
           confirmLabel={
-            busyAction === `status:${startGate.eventId}` ? "Starting…" : "Start anyway"
+            busyAction?.startsWith(`status:${startGate.eventId}:`) ? "Starting…" : "Start anyway"
           }
           onCancel={() => setStartGate(null)}
           onConfirm={async () => {
@@ -1307,11 +1292,17 @@ function EventCard({
   const planning = isPlanningStage(stage);
   const nextStep = eventNextStep(summary);
   const eventBase = `/admin/${orgSlug}/tournaments/${tournamentSlug}/events/${event.id}`;
-  const statusBusy = busyAction === `status:${event.id}`;
-  const statusButton = (label: string, next: EventStatus, style = outlineBtn) => (
-    <button key={label} type="button" onClick={() => void onSetStatus(event.id, next)} disabled={statusBusy} style={style}>
-      {label}
-    </button>
+  const statusBusy = busyAction?.startsWith(`status:${event.id}:`) ?? false;
+  const statusButton = (label: string, busyLabel: string, next: EventStatus, style = outlineBtn) => (
+    <StatusButton
+      key={label}
+      label={label}
+      busyLabel={busyLabel}
+      busy={busyAction === `status:${event.id}:${next}`}
+      disabled={statusBusy}
+      style={style}
+      onClick={() => void onSetStatus(event.id, next)}
+    />
   );
 
   // Setting up and starting happens in the guided setup on the event page,
@@ -1322,9 +1313,9 @@ function EventCard({
         {nextStep}
       </Link>
     ) : nextStep === "Resume" ? (
-      statusButton(nextStep, "active")
+      statusButton(nextStep, "Resuming…", "active")
     ) : nextStep === "Verify" ? (
-      statusButton(nextStep, "verified")
+      statusButton(nextStep, "Verifying…", "verified")
     ) : event.status === "draft" || event.status === "ready" ? (
       <span key="lead" style={{ alignSelf: "center", color: inkSoft, fontSize: 13 }}>
         Needs 2 teams to start
@@ -1341,11 +1332,11 @@ function EventCard({
     more.push({ name: nextStep === "Set up & start" ? "start" : nextStep.toLowerCase(), node: lead });
   }
   if (event.status === "active" || event.status === "medal_round") {
-    more.push({ name: "pause", node: statusButton("Pause", "on_hold", quietBtn) });
-    more.push({ name: "mark complete", node: statusButton("Mark complete", "complete", quietBtn) });
+    more.push({ name: "pause", node: statusButton("Pause", "Pausing…", "on_hold", quietBtn) });
+    more.push({ name: "mark complete", node: statusButton("Mark complete", "Marking complete…", "complete", quietBtn) });
   }
-  if (event.status === "complete") more.push({ name: "reopen", node: statusButton("Reopen", "active", quietBtn) });
-  if (event.status === "verified") more.push({ name: "unverify", node: statusButton("Unverify", "complete", quietBtn) });
+  if (event.status === "complete") more.push({ name: "reopen", node: statusButton("Reopen", "Reopening…", "active", quietBtn) });
+  if (event.status === "verified") more.push({ name: "unverify", node: statusButton("Unverify", "Unverifying…", "complete", quietBtn) });
   if (!planning) more.push({ name: "edit", node: edit });
   more.push({
     name: "copy",
@@ -1681,21 +1672,22 @@ function inferTournamentStatus(
 // after auto-close, or pull the plug.
 function TournamentStatusActions({
   status,
-  busy,
+  busyAction,
   onSetStatus,
   onRequestCancel,
 }: {
   status: TournamentStatus;
-  busy: boolean;
+  busyAction: string | null;
   onSetStatus: (s: TournamentStatus) => Promise<void>;
   onRequestCancel: () => void;
 }) {
+  const busy = busyAction?.startsWith("tstatus:") ?? false;
   const cancel = (
     <button
       key="cancel"
       onClick={onRequestCancel}
       disabled={busy}
-      style={dangerBtn(busy)}
+      style={busy ? { ...dangerBtn(true), opacity: 0.6 } : dangerBtn(false)}
       title="All paid registrations are refunded per the cancellation policy."
     >
       Cancel tournament
@@ -1705,76 +1697,115 @@ function TournamentStatusActions({
     case "draft":
       return (
         <>
-          <button
-            onClick={() => void onSetStatus("published")}
+          <StatusButton
+            label="Publish"
+            busyLabel="Publishing…"
+            busy={busyAction === "tstatus:published"}
             disabled={busy}
             style={outlineBtn}
+            onClick={() => void onSetStatus("published")}
             title="Open the tournament for registration. Public tournament page becomes visible."
-          >
-            Publish
-          </button>
+          />
           {cancel}
         </>
       );
     case "published":
       return (
         <>
-          <button
-            onClick={() => void onSetStatus("closed")}
+          <StatusButton
+            label="Close registration"
+            busyLabel="Closing registration…"
+            busy={busyAction === "tstatus:closed"}
             disabled={busy}
             style={outlineBtn}
+            onClick={() => void onSetStatus("closed")}
             title="Close registration. Tournament keeps running; new sign-ups blocked."
-          >
-            Close registration
-          </button>
+          />
           {cancel}
         </>
       );
     case "closed":
       return (
         <>
-          <button
+          <StatusButton
+            label="Reopen registration"
+            busyLabel="Reopening registration…"
+            busy={busyAction === "tstatus:published"}
+            disabled={busy}
+            style={outlineBtn}
             onClick={() => void onSetStatus("published")}
-            disabled={busy}
-            style={outlineBtn}
             title="Reopen registration."
-          >
-            Reopen registration
-          </button>
-          <button
-            onClick={() => void onSetStatus("completed")}
+          />
+          <StatusButton
+            label="Mark complete"
+            busyLabel="Marking complete…"
+            busy={busyAction === "tstatus:completed"}
             disabled={busy}
             style={outlineBtn}
+            onClick={() => void onSetStatus("completed")}
             title="Mark the tournament complete. Auto-fires when every event is complete/verified."
-          >
-            Mark complete
-          </button>
+          />
           {cancel}
         </>
       );
     case "completed":
       return (
-        <button
-          onClick={() => void onSetStatus("closed")}
+        <StatusButton
+          label="Reopen"
+          busyLabel="Reopening…"
+          busy={busyAction === "tstatus:closed"}
           disabled={busy}
           style={outlineBtn}
+          onClick={() => void onSetStatus("closed")}
           title="Reopen the tournament — drops back to closed so events can be unverified or replayed."
-        >
-          Reopen
-        </button>
+        />
       );
     case "cancelled":
       return (
-        <button
-          onClick={() => void onSetStatus("draft")}
+        <StatusButton
+          label="Reactivate"
+          busyLabel="Reactivating…"
+          busy={busyAction === "tstatus:draft"}
           disabled={busy}
           style={outlineBtn}
+          onClick={() => void onSetStatus("draft")}
           title="Restore the tournament to draft so it can be reconfigured + republished."
-        >
-          Reactivate
-        </button>
+        />
       );
   }
+}
+
+// A button that saves a status. The pressed one says what it is doing; its
+// neighbours dim until the page shows the result.
+function StatusButton({
+  label,
+  busyLabel,
+  busy,
+  disabled,
+  style,
+  title,
+  onClick,
+}: {
+  label: string;
+  busyLabel: string;
+  busy: boolean;
+  disabled: boolean;
+  style: CSSProperties;
+  title?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-busy={busy}
+      title={title}
+      style={disabled ? { ...style, opacity: busy ? 1 : 0.6, cursor: "not-allowed", background: cream } : style}
+    >
+      {busy ? busyLabel : label}
+    </button>
+  );
 }
 
 function TournamentStatusBadge({ status }: { status: TournamentStatus }) {

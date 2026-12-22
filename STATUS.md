@@ -4697,3 +4697,9 @@ Public tournament page now shows a grey page-shaped skeleton (header band, tab b
 - Removed a stray #1272 entry that belonged to another card; dropped two superseded rework notes.
 - Critic re-run on the current head with a rendered pass (390 + 1280); PASS committed under the new UI hash.
 - Phone spec corrected: the old tab-position check measured the wrong element and the real tab bar sits far below the header, so it now pins the header band's top only. Ran green on Pixel 5 against the branch preview; iPhone (WebKit) runs only in CI/regression.
+
+## 2026-12-22 — Builder: #1347 tournament admin home, one stage at a time
+- Five stage tabs (Build, Sign-ups, Set up, Run, Wrap up) opening on the stage the tournament is at; one filled button per stage; "Needs you" band (refund requests, change requests, waitlist, failed refunds); All tools disclosure; per-event row is now main button + Open + More menu, with Courts as a disclosure. Chosen stage lives in `?stage=`.
+- New: `lib/tournamentStage.ts` (stage rules + one shared tool list), `StageHome`, `ActionMenu`; `SectionTabs` got a `compact` variant; `PublicPageLink` got `tall`.
+- Phone spec `mock-admin-stage-home.spec.ts` green on Pixel 5; critic PASS committed.
+- Next: reviewer. Not rendered: Build/Sign-ups/Set up/Wrap up bodies with real data.

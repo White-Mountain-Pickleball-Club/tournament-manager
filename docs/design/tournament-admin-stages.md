@@ -330,7 +330,7 @@ A change can switch the stage or re-sort the cards, and its reply can take secon
 ## Who can change what
 The database takes changes to a tournament, its events, courts, coupons and contacts from owners and admins only. It turns staff down by changing nothing, with no error. So:
 
-- Staff see the stages, events and read-only tools, with no control that would be refused, and one line saying who can make changes. Schedule is read-only for them, and Run's filled button is Check-in.
+- Staff see the stages, events and read-only tools, with no control that would be refused, and one line saying who can make changes. Schedule and the tournaments list are read-only for them, and Run's filled button is Check-in.
 - Pages that only make those changes (new tournament, setup wizard, event forms, merge, court manager) turn staff away with the same line when reached by a shared link.
 - Staff tools, checked against the database rules: Attendees, Waitlist, Change requests, Check-in, Import, Offline field and Player briefing take staff changes; Donations, Contacts, Schedule and Summary report change nothing for them. The event's own page still shows staff controls it should not; that is a separate story.
 - Every save on the home, coupons and contacts asks for the row it changed. No row back is a refusal, and is said as one.

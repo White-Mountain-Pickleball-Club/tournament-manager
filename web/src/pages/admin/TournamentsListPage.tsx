@@ -2,11 +2,13 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { refusal } from "../../lib/refused";
 import {
   compactTierPriceLabel,
   groupTiersByTournament,
   type PricingTier,
 } from "../../lib/pricingTiers";
+import { ActionError } from "../../components/ActionError";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Database } from "../../types/supabase";
 import {
@@ -42,6 +44,8 @@ interface DeleteCandidate {
 
 export default function TournamentsListPage() {
   const { org, role } = useCurrentOrg();
+  // The database takes tournament changes from owners and admins only.
+  const canManage = role === "owner" || role === "admin";
   const [view, setView] = useState<View>("current");
   const [tournaments, setTournaments] = useState<Tournament[] | null>(null);
   // Pricing tiers for the listed tournaments, keyed by tournament id.
@@ -107,13 +111,14 @@ export default function TournamentsListPage() {
   async function handleArchive(t: Tournament) {
     setLoadingAction(t.id);
     setActionError(null);
-    const { error } = await supabase
+    const error = refusal(await supabase
       .from("tournaments")
       .update({ archived_at: new Date().toISOString() })
-      .eq("id", t.id);
+      .eq("id", t.id)
+      .select("id"));
     setLoadingAction(null);
     if (error) {
-      setActionError(error.message);
+      setActionError(`Couldn't archive ${t.name}. ${error.message}`);
       return;
     }
     setTournaments((prev) => prev?.filter((x) => x.id !== t.id) ?? prev);
@@ -122,13 +127,14 @@ export default function TournamentsListPage() {
   async function handleUnarchive(t: Tournament) {
     setLoadingAction(t.id);
     setActionError(null);
-    const { error } = await supabase
+    const error = refusal(await supabase
       .from("tournaments")
       .update({ archived_at: null })
-      .eq("id", t.id);
+      .eq("id", t.id)
+      .select("id"));
     setLoadingAction(null);
     if (error) {
-      setActionError(error.message);
+      setActionError(`Couldn't unarchive ${t.name}. ${error.message}`);
       return;
     }
     setTournaments((prev) => prev?.filter((x) => x.id !== t.id) ?? prev);
@@ -147,13 +153,17 @@ export default function TournamentsListPage() {
   }
 
   async function executeDelete(t: Tournament) {
-    const { error } = await supabase
+    const error = refusal(await supabase
       .from("tournaments")
       .update({ deleted_at: new Date().toISOString() })
-      .eq("id", t.id);
-    if (error) throw error;
-    setTournaments((prev) => prev?.filter((x) => x.id !== t.id) ?? prev);
+      .eq("id", t.id)
+      .select("id"));
     setDeleteCandidate(null);
+    if (error) {
+      setActionError(`Couldn't delete ${t.name}. ${error.message}`);
+      return;
+    }
+    setTournaments((prev) => prev?.filter((x) => x.id !== t.id) ?? prev);
   }
 
   if (!org) return null;
@@ -182,7 +192,7 @@ export default function TournamentsListPage() {
         >
           Tournaments
         </h1>
-        {role !== "staff" && <Link to={`/admin/${org.slug}/tournaments/new`} style={ctaPrimaryStyle}>
+        {canManage && <Link to={`/admin/${org.slug}/tournaments/new`} style={ctaPrimaryStyle}>
           + New tournament
         </Link>}
       </header>
@@ -208,7 +218,7 @@ export default function TournamentsListPage() {
         ))}
       </div>
 
-      {actionError && <ErrorPanel message={actionError} />}
+      {actionError && <div style={{ marginBottom: 16 }}><ActionError message={actionError} /></div>}
       {error && <ErrorPanel message={error} />}
 
       {tournaments === null ? (
@@ -226,7 +236,7 @@ export default function TournamentsListPage() {
           }}
         >
           {view === "current"
-            ? "No active tournaments. Create your first one to get started."
+            ? `No active tournaments.${canManage ? " Create your first one to get started." : ""}`
             : "No archived tournaments."}
         </div>
       ) : (
@@ -239,7 +249,7 @@ export default function TournamentsListPage() {
               <th style={thStyle}>Status</th>
               <th style={thStyle}>Dates</th>
               <th style={thStyle}>Entry fee</th>
-              <th style={thStyle}></th>
+              {canManage && <th style={thStyle}></th>}
             </tr>
           </thead>
           <tbody>
@@ -268,7 +278,7 @@ export default function TournamentsListPage() {
                   <td style={{ ...tdStyle, color: inkSoft }}>
                     {compactTierPriceLabel(tiersByTournament.get(t.id) ?? [])}
                   </td>
-                  <td
+                  {canManage && <td
                     style={{
                       ...tdStyle,
                       textAlign: "right",
@@ -299,7 +309,7 @@ export default function TournamentsListPage() {
                     >
                       {pendingDeleteId === t.id ? "…" : "Delete"}
                     </button>
-                  </td>
+                  </td>}
                 </tr>
               );
             })}

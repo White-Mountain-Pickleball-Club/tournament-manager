@@ -1209,7 +1209,7 @@ export default function SchedulePage() {
       )}
 
       {rows.length === 0 ? (
-        <Empty>No events yet. Add one to start scheduling.</Empty>
+        <Empty>No events yet.{canManage && " Add one to start scheduling."}</Empty>
       ) : (
         <>
         <div className="no-print">
@@ -1269,6 +1269,7 @@ export default function SchedulePage() {
             <CourtTimeline
               courtCount={courtCount}
               rows={rows}
+              canManage={canManage}
             />
           )}
 
@@ -2040,9 +2041,11 @@ const EVENT_PALETTE = [
 function CourtTimeline({
   courtCount,
   rows,
+  canManage,
 }: {
   courtCount: number;
   rows: EventRow[];
+  canManage: boolean;
 }) {
   const scheduled = rows.filter(
     (r) => r.scheduledStart !== null && r.scheduledEnd !== null,
@@ -2050,7 +2053,7 @@ function CourtTimeline({
   if (scheduled.length === 0)
     return (
       <p role="status" style={{ marginTop: 16, fontSize: 13, color: inkMuted }}>
-        Nothing is scheduled yet. Set a start time on an event in the Table view, or use Auto-schedule, and it will show up here.
+        Nothing is scheduled yet.{canManage && " Set a start time on an event in the Table view, or use Auto-schedule, and it will show up here."}
       </p>
     );
 

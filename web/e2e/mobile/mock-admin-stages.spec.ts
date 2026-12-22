@@ -811,6 +811,11 @@ test("staff are never sent to a page that only saves refused changes", async ({ 
   await expect(main.getByRole("button", { name: /schedule$|Move|pin|court \d/i }).filter({ hasNotText: "Print schedule" })).toHaveCount(0);
   await expect(main.getByRole("link", { name: /Setup/ })).toHaveCount(0);
   await expect(main.getByText(/auto-schedule|drag|unlock/i)).toHaveCount(0);
+  await page.goto(`${home}/schedule?view=calendar`);
+  await expect(main.getByText("Nothing is scheduled yet.", { exact: true })).toBeVisible();
+  await page.goto("/admin/demo/tournaments");
+  await expect(main.getByRole("link", { name: "Winter Open" })).toBeVisible();
+  await expect(main.getByRole("button", { name: /Archive$|Delete/ })).toHaveCount(0);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
@@ -823,6 +828,20 @@ test("staff are never sent to a page that only saves refused changes", async ({ 
   await page.goto(`${home}/briefing`);
   await expect(page.getByText(/An owner or admin can set start times/)).toBeVisible();
   await expect(main.locator('a[href$="/schedule"]')).toHaveCount(0);
+});
+
+test("the tournaments list keeps a tournament whose archive or delete changed nothing", async ({ page }) => {
+  await open(page, { status: "closed" }, "active");
+  await page.route("**/rest/v1/tournaments?**", (route) => route.request().method() === "PATCH"
+    ? route.fulfill({ status: 200, contentType: "application/json", body: "[]" }) : route.fallback());
+  await page.goto("/admin/demo/tournaments");
+  const main = page.locator(".admin-main");
+  await main.getByRole("button", { name: "Archive", exact: true }).click();
+  await expect(main.getByText(/Couldn't archive Winter Open\. Nothing was changed/)).toBeVisible();
+  await main.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(main.getByText(/Couldn't delete Winter Open\. Nothing was changed/)).toBeVisible();
+  await expect(main.getByRole("link", { name: "Winter Open" })).toBeVisible();
 });
 
 // The database refuses by changing no rows, with no error.

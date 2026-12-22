@@ -1173,7 +1173,7 @@ function Rail({
             marginTop: 6,
             padding: "2px 8px",
             background: editMode && statusLabel === "published" ? successBg : ruleSoft,
-            color: editMode && statusLabel === "published" ? successFg : inkMuted,
+            color: editMode && statusLabel === "published" ? successFg : inkSoft,
             borderRadius: 3,
             fontSize: 10,
             fontWeight: 600,
@@ -1192,7 +1192,7 @@ function Rail({
         aria-expanded={listOpen}
         aria-controls="wizard-sections"
         onClick={() => setListOpen((v) => !v)}
-        style={{ ...btnGhost, color: ink, border: `1px solid ${inkMuted}`, textAlign: "left", width: "100%" }}
+        style={{ ...btnGhost, color: ink, textAlign: "left", width: "100%" }}
       >
         {steps[currentIdx]?.title} · {currentIdx + 1} of {steps.length} {listOpen ? "▴" : "▾"}
       </button>
@@ -3151,7 +3151,7 @@ const btnGhost: CSSProperties = {
   padding: "9px 18px",
   background: "transparent",
   color: inkSoft,
-  border: `1px solid ${rule}`,
+  border: `1px solid ${inkMuted}`,
   borderRadius: 6,
   fontSize: 13,
   cursor: "pointer",

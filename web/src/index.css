@@ -358,6 +358,7 @@ textarea {
 /* Setup, coupons, contacts and Schedule: everything you tap is at least 44px,
    and a label sits above its field instead of beside it. */
 @media (max-width: 1023px) {
+  .tm-taps input:not([type="checkbox"]):not([type="radio"]),
   .tm-taps button,
   .tm-taps select,
   .tm-taps summary,
@@ -365,6 +366,15 @@ textarea {
   .tm-taps label:has(> input[type="checkbox"]),
   .tm-taps label:has(> input[type="radio"]) {
     min-height: 44px !important;
+  }
+  .tm-taps button {
+    min-width: 44px;
+  }
+  .tm-taps {
+    overflow-wrap: break-word;
+  }
+  .tm-page {
+    padding: 0 !important;
   }
   .tm-taps a {
     display: inline-flex;
@@ -377,8 +387,13 @@ textarea {
     grid-template-columns: minmax(0, 1fr) !important;
     gap: 4px !important;
   }
-  .tm-row-card {
+  .tm-row-card,
+  .tm-contact-row {
     flex-wrap: wrap;
+    overflow-wrap: anywhere;
+  }
+  .tm-contact-row > :last-child {
+    flex-basis: 100%;
   }
   .tm-row-card > :first-child {
     flex-basis: 100% !important;

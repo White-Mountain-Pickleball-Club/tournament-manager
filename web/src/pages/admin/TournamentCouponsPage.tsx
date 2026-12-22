@@ -103,6 +103,9 @@ export default function TournamentCouponsPage({
 
   const [pendingDelete, setPendingDelete] = useState<Coupon | null>(null);
 
+  // A row's own action that failed, shown on that row.
+  const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
+
   const isAdmin = role === "owner" || role === "admin";
 
   const load = useCallback(async () => {
@@ -176,31 +179,41 @@ export default function TournamentCouponsPage({
   };
 
   const handleToggleActive = async (c: Coupon) => {
-    await supabase
+    setRowError(null);
+    const { error: err } = await supabase
       .from("coupons")
       .update({ active: !c.active, updated_at: new Date().toISOString() })
       .eq("id", c.id);
+    if (err) {
+      setRowError({ id: c.id, message: `Couldn't ${c.active ? "deactivate" : "activate"} this coupon. ${err.message}` });
+      return;
+    }
     void load();
   };
 
   const handleDelete = async () => {
     if (!pendingDelete) return;
-    await supabase
+    setRowError(null);
+    const { error: err } = await supabase
       .from("coupons")
       .update({ deleted_at: new Date().toISOString() })
       .eq("id", pendingDelete.id);
     setPendingDelete(null);
+    if (err) {
+      setRowError({ id: pendingDelete.id, message: `Couldn't delete this coupon. ${err.message}` });
+      return;
+    }
     void load();
   };
 
-  if (!org || loading) return <div className="tm-taps" style={outerStyle}>Loading…</div>;
-  if (error) return <div className="tm-taps" style={outerStyle}><div style={errorStyle}>{error}</div></div>;
+  if (!org || loading) return <div className="tm-taps tm-page" style={outerStyle}>Loading…</div>;
+  if (error) return <div className="tm-taps tm-page" style={outerStyle}><div style={errorStyle}>{error}</div></div>;
   if (!tournament) return null;
 
   return (
-    <div className="tm-taps" style={outerStyle}>
+    <div className="tm-taps tm-page" style={outerStyle}>
       {!embedded && (
-        <nav style={{ fontSize: 13, color: "#888", marginBottom: 16 }}>
+        <nav style={{ fontSize: 13, color: "#6b7280", marginBottom: 16 }}>
           <Link
             to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
             style={{ color: "#2563eb", textDecoration: "none" }}
@@ -211,7 +224,7 @@ export default function TournamentCouponsPage({
         </nav>
       )}
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
         <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Coupons</h1>
         {isAdmin && !showAdd && (
           <button
@@ -285,6 +298,7 @@ export default function TournamentCouponsPage({
                 key={c.id}
                 coupon={c}
                 isAdmin={isAdmin}
+                error={rowError?.id === c.id ? rowError.message : null}
                 onEdit={() => startEdit(c)}
                 onToggleActive={() => handleToggleActive(c)}
                 onDelete={() => setPendingDelete(c)}
@@ -318,9 +332,8 @@ function CouponForm({
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      {error && <div style={inlineErrorStyle}>{error}</div>}
-      <div className="tm-field-row" style={fieldRowStyle}>
-        <label style={labelStyle}>Code *</label>
+      <label className="tm-field-row" style={fieldRowStyle}>
+        <span style={labelStyle}>Code *</span>
         <input
           style={inputStyle}
           value={draft.code}
@@ -328,9 +341,9 @@ function CouponForm({
           placeholder="e.g. SUMMER20"
           autoFocus
         />
-      </div>
-      <div className="tm-field-row" style={fieldRowStyle}>
-        <label style={labelStyle}>Type *</label>
+      </label>
+      <label className="tm-field-row" style={fieldRowStyle}>
+        <span style={labelStyle}>Type *</span>
         <select
           style={inputStyle}
           value={draft.discount_type}
@@ -339,11 +352,11 @@ function CouponForm({
           <option value="percent">Percent off (%)</option>
           <option value="fixed_amount">Fixed amount ($)</option>
         </select>
-      </div>
-      <div className="tm-field-row" style={fieldRowStyle}>
-        <label style={labelStyle}>
+      </label>
+      <label className="tm-field-row" style={fieldRowStyle}>
+        <span style={labelStyle}>
           {draft.discount_type === "percent" ? "% off *" : "$ off *"}
-        </label>
+        </span>
         <input
           style={inputStyle}
           type="number"
@@ -354,9 +367,9 @@ function CouponForm({
           onChange={(e) => onChange({ ...draft, discount_value: e.target.value })}
           placeholder={draft.discount_type === "percent" ? "1–100" : "e.g. 10.00"}
         />
-      </div>
-      <div className="tm-field-row" style={fieldRowStyle}>
-        <label style={labelStyle}>Max uses</label>
+      </label>
+      <label className="tm-field-row" style={fieldRowStyle}>
+        <span style={labelStyle}>Max uses</span>
         <input
           style={inputStyle}
           type="number"
@@ -366,25 +379,25 @@ function CouponForm({
           onChange={(e) => onChange({ ...draft, max_uses: e.target.value })}
           placeholder="Unlimited"
         />
-      </div>
-      <div className="tm-field-row" style={fieldRowStyle}>
-        <label style={labelStyle}>Starts at</label>
+      </label>
+      <label className="tm-field-row" style={fieldRowStyle}>
+        <span style={labelStyle}>Starts at</span>
         <input
           style={inputStyle}
           type="datetime-local"
           value={draft.starts_at}
           onChange={(e) => onChange({ ...draft, starts_at: e.target.value })}
         />
-      </div>
-      <div className="tm-field-row" style={fieldRowStyle}>
-        <label style={labelStyle}>Expires at</label>
+      </label>
+      <label className="tm-field-row" style={fieldRowStyle}>
+        <span style={labelStyle}>Expires at</span>
         <input
           style={inputStyle}
           type="datetime-local"
           value={draft.expires_at}
           onChange={(e) => onChange({ ...draft, expires_at: e.target.value })}
         />
-      </div>
+      </label>
       <div style={{ marginTop: 4 }}>
         <label style={checkboxLabelStyle}>
           <input
@@ -395,6 +408,8 @@ function CouponForm({
           {" Active (can be used at checkout)"}
         </label>
       </div>
+      {/* Last, so it is beside the button that was pressed. */}
+      {error && <div role="alert" style={inlineErrorStyle}>{error}</div>}
     </div>
   );
 }
@@ -412,12 +427,14 @@ function fmtDate(iso: string | null): string {
 function CouponRow({
   coupon,
   isAdmin,
+  error,
   onEdit,
   onToggleActive,
   onDelete,
 }: {
   coupon: Coupon;
   isAdmin: boolean;
+  error: string | null;
   onEdit: () => void;
   onToggleActive: () => void;
   onDelete: () => void;
@@ -441,11 +458,12 @@ function CouponRow({
             <span style={inactiveBadgeStyle}>Inactive</span>
           )}
         </div>
-        <div style={{ display: "flex", gap: 16, marginTop: 4, flexWrap: "wrap", fontSize: 12, color: "#777" }}>
+        <div style={{ display: "flex", gap: 16, marginTop: 4, flexWrap: "wrap", fontSize: 12, color: "#6b7280" }}>
           <span>{usesLabel}</span>
           {coupon.starts_at && <span>Starts {fmtDate(coupon.starts_at)}</span>}
           {coupon.expires_at && <span>Expires {fmtDate(coupon.expires_at)}</span>}
         </div>
+        {error && <div role="alert" style={{ ...inlineErrorStyle, marginTop: 8 }}>{error}</div>}
       </div>
 
       {isAdmin && (
@@ -484,7 +502,7 @@ const inlineErrorStyle: CSSProperties = {
 
 const emptyStyle: CSSProperties = {
   padding: "24px 0",
-  color: "#888",
+  color: "#6b7280",
   fontSize: 13,
 };
 
@@ -596,7 +614,7 @@ const rowDeleteBtn: CSSProperties = {
 const activeBadgeStyle: CSSProperties = {
   padding: "2px 6px",
   background: "#dcfce7",
-  color: "#16a34a",
+  color: "#166534",
   borderRadius: 4,
   fontSize: 11,
   fontWeight: 500,
@@ -605,7 +623,7 @@ const activeBadgeStyle: CSSProperties = {
 const inactiveBadgeStyle: CSSProperties = {
   padding: "2px 6px",
   background: "#f3f4f6",
-  color: "#6b7280",
+  color: "#4b5563",
   borderRadius: 4,
   fontSize: 11,
   fontWeight: 500,

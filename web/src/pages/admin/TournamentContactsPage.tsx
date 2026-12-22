@@ -75,6 +75,9 @@ export default function TournamentContactsPage({
   // Delete state
   const [pendingDelete, setPendingDelete] = useState<Contact | null>(null);
 
+  // A row's own action that failed, shown on that row.
+  const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
+
   // Reorder busy
   const [reorderBusy, setReorderBusy] = useState<string | null>(null);
 
@@ -171,11 +174,16 @@ export default function TournamentContactsPage({
 
   const handleDelete = async () => {
     if (!pendingDelete) return;
-    await supabase
+    setRowError(null);
+    const { error: err } = await supabase
       .from("tournament_contacts")
       .update({ deleted_at: new Date().toISOString() })
       .eq("id", pendingDelete.id);
     setPendingDelete(null);
+    if (err) {
+      setRowError({ id: pendingDelete.id, message: `Couldn't remove this contact. ${err.message}` });
+      return;
+    }
     void load();
   };
 
@@ -185,7 +193,8 @@ export default function TournamentContactsPage({
     const a = contacts[idx];
     const b = contacts[swapIdx];
     setReorderBusy(a.id);
-    await Promise.all([
+    setRowError(null);
+    const results = await Promise.all([
       supabase
         .from("tournament_contacts")
         .update({ sort_order: b.sort_order, updated_at: new Date().toISOString() })
@@ -196,15 +205,17 @@ export default function TournamentContactsPage({
         .eq("id", b.id),
     ]);
     setReorderBusy(null);
+    const failed = results.find((res) => res.error)?.error;
+    if (failed) setRowError({ id: a.id, message: `Couldn't move this contact. ${failed.message}` });
     void load();
   };
 
   if (!org || loading) return <div style={{ ...outerStyle, color: inkSoft }}>Loading…</div>;
-  if (error) return <div className="tm-taps" style={outerStyle}><div style={{ color: courtRed, fontSize: 13 }}>{error}</div></div>;
+  if (error) return <div className="tm-taps tm-page" style={outerStyle}><div style={{ color: courtRed, fontSize: 13 }}>{error}</div></div>;
   if (!tournament) return null;
 
   return (
-    <div className="tm-taps" style={outerStyle}>
+    <div className="tm-taps tm-page" style={outerStyle}>
       {!embedded && (
         <nav style={{ fontSize: 13, color: inkMuted, marginBottom: 16 }}>
           <Link
@@ -217,7 +228,7 @@ export default function TournamentContactsPage({
         </nav>
       )}
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12, marginBottom: 20 }}>
         <h1 style={{ ...pageH1Style, margin: 0 }}>Tournament Contacts</h1>
         {!showAdd && (
           <button
@@ -285,6 +296,7 @@ export default function TournamentContactsPage({
                 idx={idx}
                 total={contacts.length}
                 reorderBusy={reorderBusy}
+                error={rowError?.id === c.id ? rowError.message : null}
                 onEdit={() => startEdit(c)}
                 onDelete={() => setPendingDelete(c)}
                 onMove={(dir) => moveContact(idx, dir)}
@@ -318,9 +330,8 @@ function ContactForm({
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      {error && <div style={statusPanelStyle("danger")}>{error}</div>}
-      <div className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
-        <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Name *</label>
+      <label className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+        <span style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Name *</span>
         <input
           style={inputStyle}
           value={draft.name}
@@ -328,18 +339,18 @@ function ContactForm({
           placeholder="e.g. Tournament Director"
           autoFocus
         />
-      </div>
-      <div className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
-        <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Role</label>
+      </label>
+      <label className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+        <span style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Role</span>
         <input
           style={inputStyle}
           value={draft.role}
           onChange={(e) => onChange({ ...draft, role: e.target.value })}
           placeholder="e.g. Registration, On-site contact"
         />
-      </div>
-      <div className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
-        <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Phone</label>
+      </label>
+      <label className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+        <span style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Phone</span>
         <input
           style={inputStyle}
           value={draft.phone}
@@ -347,9 +358,9 @@ function ContactForm({
           placeholder="e.g. (555) 123-4567"
           type="tel"
         />
-      </div>
-      <div className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
-        <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Email</label>
+      </label>
+      <label className="tm-field-row" style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+        <span style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Email</span>
         <input
           style={inputStyle}
           value={draft.email}
@@ -357,7 +368,7 @@ function ContactForm({
           placeholder="e.g. director@example.com"
           type="email"
         />
-      </div>
+      </label>
       <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
         <label style={{ fontSize: 13, color: inkSoft, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
           <input
@@ -376,6 +387,8 @@ function ContactForm({
           {" Receives contact form messages"}
         </label>
       </div>
+      {/* Last, so it is beside the button that was pressed. */}
+      {error && <div role="alert" style={statusPanelStyle("danger")}>{error}</div>}
     </div>
   );
 }
@@ -385,6 +398,7 @@ function ContactRow({
   idx,
   total,
   reorderBusy,
+  error,
   onEdit,
   onDelete,
   onMove,
@@ -393,13 +407,14 @@ function ContactRow({
   idx: number;
   total: number;
   reorderBusy: string | null;
+  error: string | null;
   onEdit: () => void;
   onDelete: () => void;
   onMove: (dir: -1 | 1) => void;
 }) {
   const busy = reorderBusy === contact.id;
   return (
-    <div style={{ ...panelMutedStyle, display: "flex", gap: 12, alignItems: "flex-start" }}>
+    <div className="tm-contact-row" style={{ ...panelMutedStyle, display: "flex", gap: 12, alignItems: "flex-start" }}>
       <div style={{ display: "flex", gap: 4, flexDirection: "column" }}>
         <button
           onClick={() => onMove(-1)}
@@ -442,6 +457,7 @@ function ContactRow({
             <span style={{ fontSize: 12, color: inkSoft }}>{contact.email}</span>
           )}
         </div>
+        {error && <div role="alert" style={{ ...statusPanelStyle("danger"), marginTop: 8 }}>{error}</div>}
       </div>
 
       <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>

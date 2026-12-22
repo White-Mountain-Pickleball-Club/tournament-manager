@@ -45,6 +45,30 @@ async function open(page: Page, tournament: object, eventStatus: string, query =
   await expect(page.getByRole("tablist", { name: "Tournament stage" })).toBeVisible();
 }
 
+// Saved rows with long text, so a list is measured as it really looks.
+const LONG_EMAIL = "tournament.registration.desk@whitemountain.example.org";
+async function savedRows(page: Page) {
+  const contact = (id: string, sort_order: number) => ({
+    id, sort_order, tournament_id: "t-1", name: "Tournament Director", role: "Registration and on-site contact",
+    phone: "(555) 123-4567", email: LONG_EMAIL, is_public: false, receives_form_messages: true,
+  });
+  const coupon = (id: string, code: string) => ({
+    id, code, tournament_id: "t-1", discount_type: "percent", discount_value: 20, max_uses: 50, uses_count: 3,
+    starts_at: at(-5), expires_at: at(10), active: true,
+  });
+  const rows: Record<string, unknown[]> = {
+    tournament_contacts: [contact("c-1", 0), contact("c-2", 1)],
+    coupons: [coupon("k-1", "EARLYBIRDREGISTRATIONDISCOUNT2026"), coupon("k-2", "CLUB20")],
+  };
+  for (const [table, list] of Object.entries(rows)) {
+    await page.route(`**/rest/v1/${table}**`, (route) =>
+      route.request().method() === "GET" || route.request().method() === "HEAD"
+        ? route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(list) })
+        : route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Server said no" }) }),
+    );
+  }
+}
+
 const CASES = [
   { stage: "Build", tournament: { status: "draft" }, event: "draft", main: "Review & publish" },
   { stage: "Sign-ups", tournament: { status: "published" }, event: "draft", main: "Attendees" },
@@ -244,7 +268,8 @@ for (const path of [
   test(`${path} fits a phone with everything open`, async ({ page }) => {
     const locations = { name: "Demo Courts", address: null, court_count: 4 };
     await open(page, { status: "draft", locations }, "draft");
-    for (const width of [390, 360]) {
+    await savedRows(page);
+    for (const width of [390, 360, 820]) {
       await page.setViewportSize({ width, height: 844 });
       await page.goto(`/admin/demo/tournaments/winter-open/${path}`);
       const main = page.locator(".admin-main");
@@ -260,17 +285,58 @@ for (const path of [
         for (const e of root.querySelectorAll<HTMLElement>("*")) {
           const box = e.getBoundingClientRect();
           if (box.width && box.right > window.innerWidth + 1) found.push(`cut off: ${name(e)}`);
+          // Text can spill out of a box that itself fits.
+          for (const node of e.childNodes) {
+            if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim() || !box.width) continue;
+            let block: HTMLElement = e;
+            while (getComputedStyle(block).display === "inline" && block.parentElement) block = block.parentElement;
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            if (e.tagName !== "OPTION" && range.getBoundingClientRect().right > block.getBoundingClientRect().right + 1) {
+              found.push(`text spills: ${name(e)}`);
+            }
+          }
         }
         for (const e of root.querySelectorAll<HTMLElement>("button, a, select, summary, input")) {
           const tick = e instanceof HTMLInputElement && ["checkbox", "radio"].includes(e.type);
           const target = tick ? (e.closest("label") ?? e) : e;
           const box = target.getBoundingClientRect();
+          if (e.tagName === "BUTTON" && box.width && box.width < 43.5) found.push(`${Math.round(box.width)}px wide: ${name(target)}`);
           if (box.height && box.height < 43.5) found.push(`${Math.round(box.height)}px tall: ${name(target)}`);
         }
         return found;
       });
       expect(problems, `at ${width}px`).toEqual([]);
     }
+  });
+}
+
+// Every save on the two lists, refused: the reason has to be on screen.
+for (const { path, act } of [
+  { path: "coupons", act: ["+ New coupon", "Create coupon"] },
+  { path: "coupons", act: ["Edit", "Save"] },
+  { path: "coupons", act: ["Deactivate"] },
+  { path: "coupons", act: ["Delete", "Delete coupon"] },
+  { path: "contacts", act: ["+ Add contact", "Save contact"] },
+  { path: "contacts", act: ["Edit", "Save"] },
+  { path: "contacts", act: ["Move down"] },
+  { path: "contacts", act: ["Remove", "Remove contact"] },
+]) {
+  test(`${path}: a refused ${act.join(", then ")} says why on screen`, async ({ page }) => {
+    await open(page, { status: "draft" }, "draft");
+    await savedRows(page);
+    await page.goto(`/admin/demo/tournaments/winter-open/${path}`);
+    await page.getByRole("button", { name: act[0], exact: true }).first().click();
+    if (act[0].startsWith("+")) {
+      await page.getByLabel(path === "coupons" ? "Code *" : "Name *").fill("TEST");
+      if (path === "coupons") await page.getByLabel("% off *").fill("20");
+    }
+    if (act[1]) {
+      const button = page.getByRole("button", { name: act[1], exact: true });
+      await button.evaluate((b) => b.scrollIntoView({ block: "center" }));
+      await button.click();
+    }
+    await expect(page.getByRole("alert").filter({ hasText: "Server said no" })).toBeInViewport({ ratio: 1 });
   });
 }
 

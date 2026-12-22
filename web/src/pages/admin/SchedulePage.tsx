@@ -1051,7 +1051,7 @@ export default function SchedulePage() {
               padding: "8px 16px",
               background: locked ? warnBg : "#ffffff",
               color: locked ? warnFg : inkSoft,
-              border: `1px solid ${locked ? warnFg : rule}`,
+              border: `1px solid ${locked ? warnFg : inkMuted}`,
               borderRadius: 6,
               fontSize: 13,
               fontWeight: 600,

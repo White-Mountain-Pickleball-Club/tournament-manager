@@ -4692,3 +4692,6 @@ The SQL data-loss scan no longer reads `supabase/seed.sql` (local-only fixture);
 ## 2026-12-22 — #1358 Design brief: tournament admin by stage
 - Brief written at docs/design/tournament-admin-stages.md (docs only). Derived from code, not a rendered walk: local stack was not running. Header has 20 distinct buttons (13 nav + 7 status).
 - Next: merge, then #1347 (build card) goes back to Agent Ready.
+## 2026-12-22 — #1350 rework on PR #1356 (Simulate round admin-only)
+- Reviewer asked for a rendered verdict and a phone check. Added a mocked 390px phone test for the court manager (organizer: button absent; platform admin: present; no overflow; 1280 shots too), re-ran the critic (rendered: yes, PASS). Typecheck clean.
+- Next: reviewer re-review.

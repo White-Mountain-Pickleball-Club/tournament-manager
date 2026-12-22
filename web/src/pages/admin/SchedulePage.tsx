@@ -158,7 +158,9 @@ type Overlap =
 // to see whether the venue's rental window can absorb everything,
 // and tweak event format / court allocation until it fits.
 export default function SchedulePage() {
-  const { org } = useCurrentOrg();
+  const { org, role } = useCurrentOrg();
+  // Staff read the schedule; the database takes changes from owners and admins.
+  const canManage = role === "owner" || role === "admin";
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   // View tab driven by ?view= so refresh + back keep the user where
@@ -447,8 +449,8 @@ export default function SchedulePage() {
   const [cascadeNote, setCascadeNote] = useState<string | null>(null);
   const [printing, setPrinting] = useState(false);
   const locked = !!tournament?.schedule_locked_at;
-  // Everything that edits the schedule is off while busy OR locked.
-  const frozen = busy || locked;
+  // Everything that edits the schedule is off while busy OR locked, and for staff.
+  const frozen = busy || locked || !canManage;
   // Drag-to-reorder (HTML5 DnD; ▲▼ stay for keyboard + touch).
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
@@ -924,6 +926,7 @@ export default function SchedulePage() {
         orgSlug={org.slug}
         tournamentSlug={tournament.slug}
         hasVenue={tournament.location_id != null}
+        canManage={canManage}
       />
     );
   }
@@ -945,13 +948,16 @@ export default function SchedulePage() {
       <p style={{ color: inkMuted, margin: 0, fontSize: 13 }}>
         Time estimates per event based on registered teams, court allocation,
         and the format / scoring settings on each event. Numbers update as
-        teams register and as you edit event settings.
+        teams register{canManage && " and as you edit event settings"}.
       </p>
+      {!canManage && (
+        <p style={{ margin: "8px 0 0", fontSize: 14, color: inkSoft }}>Only owners and admins can change the schedule.</p>
+      )}
 
       {/* Auto-schedule controls — visible whenever there are events
           to schedule, so the user can lay out a daily plan from a
           start anchor in one click. */}
-      {rows.length > 0 && (
+      {canManage && rows.length > 0 && (
         <div
           style={{
             marginTop: 16,
@@ -1096,11 +1102,11 @@ export default function SchedulePage() {
           style={{ marginTop: 12, padding: "10px 12px", background: warnBg, border: `1px solid ${warnFg}`, borderRadius: 6, fontSize: 13, color: warnFg, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}
         >
           <span>
-            <strong>Schedule locked</strong> {fmtDayHeading(new Date(tournament.schedule_locked_at))} at {fmtTime(new Date(tournament.schedule_locked_at))}. Start times, order, courts and setup can't change until you unlock.
+            <strong>Schedule locked</strong> {fmtDayHeading(new Date(tournament.schedule_locked_at))} at {fmtTime(new Date(tournament.schedule_locked_at))}. {canManage && "Start times, order, courts and setup can't change until you unlock."}
           </span>
-          <button onClick={() => void onToggleLock()} disabled={busy} style={{ ...detailsBtnStyle, color: warnFg, borderColor: warnFg, minHeight: 36 }}>
+          {canManage && <button onClick={() => void onToggleLock()} disabled={busy} style={{ ...detailsBtnStyle, color: warnFg, borderColor: warnFg, minHeight: 36 }}>
             Unlock
-          </button>
+          </button>}
         </div>
       )}
       {error && (
@@ -1117,7 +1123,7 @@ export default function SchedulePage() {
         </div>
       )}
 
-      {planAll.length > 0 && !locked && (
+      {canManage && planAll.length > 0 && !locked && (
         <div
           style={{
             marginTop: 12,
@@ -1333,7 +1339,7 @@ export default function SchedulePage() {
                         flexWrap: "wrap",
                       }}
                     >
-                      <span
+                      {canManage && <span
                         aria-hidden
                         title="Drag to reorder"
                         style={{
@@ -1346,7 +1352,7 @@ export default function SchedulePage() {
                         }}
                       >
                         ⋮⋮
-                      </span>
+                      </span>}
                       <Link
                         to={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${r.event.id}`}
                         style={{
@@ -1366,7 +1372,7 @@ export default function SchedulePage() {
                           {rowErr[r.event.id]}
                         </div>
                       )}
-                      <span style={{ display: "inline-flex", gap: 2 }}>
+                      {canManage && <span style={{ display: "inline-flex", gap: 2 }}>
                         <button
                           type="button"
                           onClick={() => void onMove(r.event.id, -1)}
@@ -1387,7 +1393,7 @@ export default function SchedulePage() {
                         >
                           ▼
                         </button>
-                      </span>
+                      </span>}
                       <button
                         type="button"
                         onClick={() => toggleDetails(r.event.id)}
@@ -1395,7 +1401,9 @@ export default function SchedulePage() {
                         aria-controls={`estimate-${r.event.id}`}
                         style={detailsBtnStyle}
                       >
-                        {openDetails.has(r.event.id) ? "Hide setup ▴" : "Details & setup ▾"}
+                        {canManage
+                          ? openDetails.has(r.event.id) ? "Hide setup ▴" : "Details & setup ▾"
+                          : openDetails.has(r.event.id) ? "Hide details ▴" : "Details ▾"}
                       </button>
                       {/* Jump straight to the full event console (teams /
                           settings / games) or the Setup & Start wizard for this
@@ -1407,12 +1415,12 @@ export default function SchedulePage() {
                       >
                         Open console ↗
                       </Link>
-                      <Link
+                      {canManage && <Link
                         to={`/admin/${org.slug}/tournaments/${tournamentSlug}/events/${r.event.id}?wizard=1`}
                         style={eventLinkStyle}
                       >
                         Setup &amp; start ↗
-                      </Link>
+                      </Link>}
                     </div>
                     <div
                       style={{ fontSize: 11, color: inkMuted, marginTop: 2 }}
@@ -1523,7 +1531,9 @@ export default function SchedulePage() {
                     {r.estTeams < 2 ? "—" : fmtDuration(r.totalMinutes)}
                   </td>
                   <td data-label="Start" style={tdStyle}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                    {!canManage ? (
+                      r.scheduledStart ? `${fmtDayHeading(r.scheduledStart)}, ${fmtTime(r.scheduledStart)}` : "—"
+                    ) : <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                       <input
                         type="datetime-local"
                         step={900}
@@ -1566,7 +1576,7 @@ export default function SchedulePage() {
                           📌
                         </button>
                       )}
-                    </div>
+                    </div>}
                   </td>
                   <td data-label="End"
                     style={{
@@ -1589,7 +1599,7 @@ export default function SchedulePage() {
                           </div>
                         ) : null;
                       })()}
-                      <SetupPanel
+                      {canManage && <SetupPanel
                         row={r}
                         courtCount={courtCount}
                         busy={frozen}
@@ -1597,7 +1607,7 @@ export default function SchedulePage() {
                         error={rowErr[r.event.id] ?? ""}
                         onPatch={(patch) => void onPatchEvent(r.event.id, patch)}
                         onToggleCourt={(c) => void onToggleCourt(r.event.id, c)}
-                      />
+                      />}
                       {r.estTeams >= 2 ? (
                         <EstimateDetails id={`estimate-${r.event.id}`} row={r} />
                       ) : (

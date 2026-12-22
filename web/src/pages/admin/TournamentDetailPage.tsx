@@ -1292,7 +1292,9 @@ export default function TournamentDetailPage() {
             </span>
           ) : (
             <span style={{ fontSize: 13, color: inkMuted }}>
-              {t.location_id != null ? (
+              {!canManage ? (
+                t.location_id != null ? "Not set" : "No venue"
+              ) : t.location_id != null ? (
                 <>
                   Not set —{" "}
                   <Link
@@ -1843,7 +1845,7 @@ function stagePrimary(
     case "setup":
       return { label: "Schedule", to: `${o.base}/schedule` };
     case "run":
-      return o.anyLive
+      return o.anyLive && o.canManage
         ? { label: "Court manager", to: `${o.base}/courts` }
         : { label: "Check-in", to: `${o.base}/checkin` };
     case "wrapup":

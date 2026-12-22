@@ -778,6 +778,40 @@ test("staff see the page without controls the database would refuse", async ({ p
   await expect(page.getByRole("button", { name: /Add contact|Edit|Remove|Move/ })).toHaveCount(0);
 });
 
+test("staff are never sent to a page that only saves refused changes", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await open(page, { status: "closed", location_name: null }, "active");
+  await asStaff(page);
+  const home = "/admin/demo/tournaments/winter-open";
+  await page.goto(`${home}?stage=build`);
+  await expect(page.getByText("No venue", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "All tools" }).click();
+  await expect(page.locator(".admin-main").locator('a[href*="/wizard"], a[href*="/locations"], a[href$="/tournaments/winter-open/courts"], a[href*="/edit"], a[href*="/merge"], a[href$="/events/new"]')).toHaveCount(0);
+  await page.goto(`${home}?stage=run`);
+  await expect(page.locator(".stage-primary")).toHaveText("Check-in");
+  for (const path of ["wizard", "wizard/faqs", "edit", "courts", "events/new", "events/edit", "events/merge", "events/e-1/edit", "events/e-1/courts"]) {
+    await page.goto(`${home}/${path}`);
+    await expect(page.getByText("Only owners and admins can use this page."), path).toBeVisible();
+  }
+  await page.goto(`${home}/schedule`);
+  await expect(page.getByText("Only owners and admins can add it.")).toBeVisible();
+  await expect(page.locator(".admin-main").getByRole("link")).toHaveCount(0);
+  await open(page, { status: "closed", locations: { name: "Demo Courts", address: null, court_count: 4 } }, "active");
+  await asStaff(page);
+  await page.goto(`${home}/schedule`);
+  await expect(page.getByText("Only owners and admins can change the schedule.")).toBeVisible();
+  await page.getByRole("button", { name: "Details ▾" }).first().click();
+  const main = page.locator(".admin-main");
+  await expect(main.getByRole("button", { name: "Hide details ▴" })).toBeVisible();
+  await expect(main.locator("select, input:not([type=checkbox])")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: /schedule$|Move|pin|court \d/i }).filter({ hasNotText: "Print schedule" })).toHaveCount(0);
+  await expect(main.getByRole("link", { name: /Setup/ })).toHaveCount(0);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
+  expect(errors).toEqual([]);
+});
+
 // The database refuses by changing no rows, with no error.
 test("a save that changed nothing is never called done", async ({ page }) => {
   await open(page, { status: "published" }, "active");

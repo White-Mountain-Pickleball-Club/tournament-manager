@@ -77,7 +77,8 @@ function composeAddress(loc: NonNullable<TournamentRow["locations"]>): string | 
 }
 
 export default function TournamentSummaryPage() {
-  const { org } = useCurrentOrg();
+  const { org, role } = useCurrentOrg();
+  const canManage = role === "owner" || role === "admin";
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
 
   const [tournament, setTournament] = useState<TournamentRow | null>(null);
@@ -313,9 +314,13 @@ export default function TournamentSummaryPage() {
                 {undecided.map((e) => e.name).join(", ")}.
               </>
             )}{" "}
-            Finish scoring in the{" "}
-            <Link to={`${base}/courts`} style={{ color: "inherit" }}>court manager</Link>{" "}
-            and this page updates on reload.
+            {canManage ? (
+              <>
+                Finish scoring in the{" "}
+                <Link to={`${base}/courts`} style={{ color: "inherit" }}>court manager</Link>{" "}
+                and this page updates on reload.
+              </>
+            ) : "An owner or admin can finish the scoring."}
           </div>
         )}
 
@@ -329,8 +334,13 @@ export default function TournamentSummaryPage() {
             )}
             . {summary.lateScores === 1 ? "It counts" : "They count"} toward matches, points and podiums but not
             toward days or hours of play. If play really ran on{" "}
-            {summary.lateDays.length === 1 ? "that day" : "those days"}, fix the dates under{" "}
-            <Link to={`${base}/wizard`} style={{ color: "inherit" }}>Edit</Link> and this page updates on reload.
+            {summary.lateDays.length === 1 ? "that day" : "those days"},{" "}
+            {canManage ? (
+              <>
+                fix the dates under{" "}
+                <Link to={`${base}/wizard`} style={{ color: "inherit" }}>Edit</Link> and this page updates on reload.
+              </>
+            ) : "an owner or admin can fix the dates."}
           </div>
         )}
 

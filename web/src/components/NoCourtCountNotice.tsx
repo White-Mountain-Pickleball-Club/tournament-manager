@@ -10,10 +10,12 @@ export function NoCourtCountNotice({
   orgSlug,
   tournamentSlug,
   hasVenue,
+  canManage = true,
 }: {
   orgSlug: string;
   tournamentSlug: string;
   hasVenue: boolean;
+  canManage?: boolean; // staff can't set a venue, so they get the reason without the links
 }) {
   return (
     <div
@@ -32,7 +34,11 @@ export function NoCourtCountNotice({
       <div style={{ fontWeight: 600, marginBottom: 6 }}>
         No court count for this tournament
       </div>
-      {hasVenue ? (
+      {!canManage ? (
+        <p style={{ margin: 0 }}>
+          The schedule needs the venue's court count. Only owners and admins can add it.
+        </p>
+      ) : hasVenue ? (
         <p style={{ margin: "0 0 12px" }}>
           The selected venue doesn't have a court count set yet. Court-based
           scheduling needs it. Add a court count to the venue under{" "}
@@ -47,12 +53,12 @@ export function NoCourtCountNotice({
           venue, so pick one (or add its court count) before scheduling.
         </p>
       )}
-      <Link
+      {canManage && <Link
         to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/wizard/basics`}
         style={linkStyle}
       >
         {hasVenue ? "Edit tournament" : "Choose a venue"}
-      </Link>
+      </Link>}
     </div>
   );
 }

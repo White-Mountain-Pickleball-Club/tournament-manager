@@ -51,7 +51,7 @@ export function tournamentTools(ctx: ToolContext): TournamentTool[] {
     isAdmin && ctx.eventCount > 1 && { key: "mergeEvents", stage: "setup", label: "Merge events", description: "Combine two brackets that came up short", to: `${base}/events/merge` },
     { key: "offlineField", stage: "setup", label: "Offline field", description: "Take the teams to a venue with no internet", to: `${base}/offline-field` },
     { key: "checkin", stage: "run", label: "Check-in", description: "Mark players as they arrive", to: `${base}/checkin` },
-    { key: "courts", stage: "run", label: "Court manager", description: "Send matches to courts and enter scores", to: `${base}/courts` },
+    isAdmin && { key: "courts", stage: "run", label: "Court manager", description: "Send matches to courts and enter scores", to: `${base}/courts` },
     { key: "summary", stage: "wrapup", label: "Summary report", description: "Winners and numbers to print or email", to: `${base}/summary` },
   ];
   return all.filter((t): t is TournamentTool => t !== false);

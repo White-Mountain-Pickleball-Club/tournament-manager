@@ -9,7 +9,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { ConfirmModal } from "../../components/ConfirmModal";
-import { StageHome, NeedsYou, NeedsRow, filledBtn, outlineBtn } from "../../components/StageHome";
+import { StageHome, NeedsYou, NeedsRow, outlineBtn } from "../../components/StageHome";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import {
   allTools,
@@ -957,7 +957,7 @@ export default function TournamentDetailPage() {
             )}
             <Link
               to={`/admin/${org.slug}/tournaments/${t.slug}/events/new`}
-              style={primaryLinkBtnSmall}
+              style={secondaryLinkBtnSmall}
             >
               + New event
             </Link>
@@ -1415,7 +1415,7 @@ function WithdrawalRow({
         )}
       </div>
       <div style={{ display: "flex", gap: 8, flex: "1 1 100%" }}>
-        <button onClick={onApprove} style={{ ...filledBtn, flex: 1 }}>
+        <button onClick={onApprove} style={{ ...outlineBtn, flex: 1 }}>
           Approve
         </button>
         <button onClick={onDeny} style={{ ...outlineBtn, flex: 1 }}>

@@ -40,6 +40,9 @@ export const MEMBER_PATHS = [
 // never ships to production, so its statements are not judged as data loss) and the money branch.
 export const TEST_PATH = /(^|\/)(tests?|e2e)\/|\.test\./;
 
+// The local-only dev fixture. Only supabase/migrations/** reaches production, so its statements are never judged.
+export const LOCAL_ONLY_SQL = /^supabase\/seed\.sql$/;
+
 // Known to be none of the three: internal tooling, docs, tests, evidence. SQL under
 // supabase/migrations is judged by its CONTENT (sql.mjs), not by this list.
 export const INTERNAL_PATHS = [

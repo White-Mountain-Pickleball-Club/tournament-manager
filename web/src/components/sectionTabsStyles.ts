@@ -26,3 +26,35 @@ export const segmentStyle: CSSProperties = {
   textTransform: "uppercase",
   letterSpacing: "0.06em",
 };
+
+// Admin stage tabs: five labels in one row on a 390px phone. Full width, the
+// track scrolls inside itself only if five labels still do not fit.
+export const compactTrackStyle: CSSProperties = {
+  ...trackStyle,
+  maxWidth: "none",
+  overflowX: "auto",
+  scrollSnapType: "x proximity",
+};
+
+export const compactSegmentStyle: CSSProperties = {
+  ...segmentStyle,
+  flex: "1 0 64px",
+  minHeight: 48,
+  fontSize: 12,
+  letterSpacing: "0.02em",
+  padding: "0 4px",
+  scrollSnapAlign: "center",
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  justifyContent: "center",
+  gap: 2,
+  whiteSpace: "nowrap",
+};
+
+export const badgeStyle: CSSProperties = {
+  fontSize: 9,
+  letterSpacing: "0.06em",
+  fontWeight: 600,
+  opacity: 0.85,
+};

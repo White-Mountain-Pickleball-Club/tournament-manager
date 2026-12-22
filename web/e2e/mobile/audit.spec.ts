@@ -290,6 +290,22 @@ test.describe("mobile audit — layout assertions", () => {
       page.viewportSize()!.width + 1,
     );
   });
+
+  test("users and roles — populated page fits the viewport", async ({ page }, ti) => {
+    await loginAs(page, SEED.organizerEmail);
+    await page.goto(`/admin/${SEED.orgSlug}/settings/users`);
+    await expect(page.getByRole("heading", { name: "Users and Roles" }).first()).toBeVisible();
+    // Populated: at least the signed-in organizer's own row is listed.
+    await expect(page.getByText(SEED.organizerEmail).first()).toBeVisible();
+    await snap(page, ti, "org-users-and-roles");
+    await assertNoPageOverflow(page, "Users and Roles");
+    const add = page.getByRole("heading", { name: "Add a person" });
+    await add.scrollIntoViewIfNeeded();
+    const box = await add.boundingBox();
+    expect(Math.round(box!.x + box!.width), "Add panel right edge within viewport").toBeLessThanOrEqual(
+      page.viewportSize()!.width + 1,
+    );
+  });
 });
 
 // ── Screenshot-only smoke captures (artifacts, not gates) for the rest of the
@@ -348,5 +364,15 @@ test.describe("mobile audit — screenshots", () => {
     await loginAs(page, SEED.playerEmail);
     await page.goto("/profile");
     await snap(page, ti, "profile");
+  });
+
+  test("wizard and schedule — populated pages fit the viewport (#1349)", async ({ page }, ti) => {
+    await loginAs(page, SEED.organizerEmail);
+    for (const [route, name] of [["wizard", "tournament-wizard"], ["schedule", "tournament-schedule"]] as const) {
+      await page.goto(`/admin/${SEED.orgSlug}/tournaments/${SEED.tournamentSlug}/${route}`);
+      await expect(page.locator(route === "wizard" ? ".wiz-rail" : ".sched-table").first()).toBeVisible();
+      await snap(page, ti, name);
+      await assertNoPageOverflow(page, name);
+    }
   });
 });

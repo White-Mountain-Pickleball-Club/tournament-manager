@@ -202,6 +202,12 @@ test('the test-path exemption is not widened: a non-test sql path outside migrat
   assert.ok(classify([{ path: 'supabase/seed/x.sql', status: 'added', content: 'drop table public.t;', added: 'drop table public.t;' }]).a.length > 0);
 });
 
+test('seed.sql is local-only: an update ... where in it does not fire (a), the same in a migration does', () => {
+  const sql = "update public.players set email = 'x' where id = 1;";
+  assert.deepEqual(classify([{ path: 'supabase/seed.sql', status: 'modified', content: sql, added: sql }]).a, []);
+  assert.ok(classify([mig(sql)]).a.length > 0);
+});
+
 test('the money branch and the SQL branch share one test-path pattern', () => {
   const v = classify([{ path: 'web/e2e/pay.ts', status: 'added', content: 'stripe', added: 'stripe' }]);
   assert.deepEqual(v.b, []);

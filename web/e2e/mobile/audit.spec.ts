@@ -299,6 +299,8 @@ test.describe("mobile audit — layout assertions", () => {
     await expect(page.getByText(SEED.organizerEmail).first()).toBeVisible();
     await snap(page, ti, "org-users-and-roles");
     await assertNoPageOverflow(page, "Users and Roles");
+    // The Add panel is closed until the "Add a person" button opens it.
+    await page.getByRole("button", { name: "Add a person" }).click();
     const add = page.getByRole("heading", { name: "Add a person" });
     await add.scrollIntoViewIfNeeded();
     const box = await add.boundingBox();

@@ -791,7 +791,7 @@ export default function TournamentWizardPage() {
   // ── Render ──────────────────────────────────────────────────────
 
   return (
-    <div style={shellStyle}>
+    <div className="wiz-shell" style={shellStyle}>
       <Rail
         steps={STEPS}
         current={currentStep}
@@ -1134,7 +1134,7 @@ function Rail({
 }) {
   const currentIdx = steps.findIndex((s) => s.id === current);
   return (
-    <aside style={railStyle}>
+    <aside className="wiz-rail" style={railStyle}>
       <div>
         <div style={{ fontSize: 11, color: inkMuted, textTransform: "uppercase", letterSpacing: 0.5, fontFamily: bodyFontStack }}>
           Tournament

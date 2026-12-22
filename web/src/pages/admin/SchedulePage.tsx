@@ -1260,6 +1260,7 @@ export default function SchedulePage() {
             <>
               {/* Per-event table */}
           <table
+            className="sched-table"
             style={{
               width: "100%",
               borderCollapse: "collapse",
@@ -1267,7 +1268,7 @@ export default function SchedulePage() {
               marginTop: 24,
             }}
           >
-            <thead>
+            <thead className="sched-thead">
               <tr
                 style={{
                   background: bg,
@@ -1322,7 +1323,7 @@ export default function SchedulePage() {
                     background: dragOverId === r.event.id ? cream : undefined,
                   }}
                 >
-                  <td style={tdStyle}>
+                  <td data-label="Event" style={tdStyle}>
                     <div
                       style={{
                         display: "flex",
@@ -1439,7 +1440,7 @@ export default function SchedulePage() {
                       )}
                     </div>
                   </td>
-                  <td
+                  <td data-label="Teams"
                     style={{
                       ...tdStyle,
                       textAlign: "right",
@@ -1456,7 +1457,7 @@ export default function SchedulePage() {
                       </div>
                     )}
                   </td>
-                  <td
+                  <td data-label="Courts"
                     style={tdStyle}
                     title={
                       r.courtNumbers.length === 0
@@ -1477,7 +1478,7 @@ export default function SchedulePage() {
                       {r.medalCourtsNeeded > 0 ? ` · medal round ${r.medalCourtsNeeded}` : ""}
                     </div>
                   </td>
-                  <td
+                  <td data-label="Pool play"
                     style={{
                       ...tdStyle,
                       textAlign: "right",
@@ -1499,7 +1500,7 @@ export default function SchedulePage() {
                         </div>
                       )}
                   </td>
-                  <td
+                  <td data-label="Medal round"
                     style={{
                       ...tdStyle,
                       textAlign: "right",
@@ -1510,7 +1511,7 @@ export default function SchedulePage() {
                       ? fmtDuration(r.medalMinutes)
                       : "—"}
                   </td>
-                  <td
+                  <td data-label="Total"
                     style={{
                       ...tdStyle,
                       textAlign: "right",
@@ -1520,7 +1521,7 @@ export default function SchedulePage() {
                   >
                     {r.estTeams < 2 ? "—" : fmtDuration(r.totalMinutes)}
                   </td>
-                  <td style={tdStyle}>
+                  <td data-label="Start" style={tdStyle}>
                     <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                       <input
                         type="datetime-local"
@@ -1566,7 +1567,7 @@ export default function SchedulePage() {
                       )}
                     </div>
                   </td>
-                  <td
+                  <td data-label="End"
                     style={{
                       ...tdStyle,
                       color: r.scheduledEnd ? inkSoft : inkMuted,
@@ -1577,7 +1578,7 @@ export default function SchedulePage() {
                 </tr>
                 {openDetails.has(r.event.id) && (
                   <tr style={{ borderBottom: `1px solid ${ruleSoft}` }}>
-                    <td colSpan={8} style={{ padding: "0 12px 12px" }}>
+                    <td colSpan={8} className="sched-detail-cell" style={{ padding: "0 12px 12px" }}>
                       {(() => {
                         const p = plan.find((x) => x.id === r.event.id);
                         const reason = p ? planReason(p, rows) : null;

@@ -34,6 +34,8 @@ async function open(page: Page, tournament: object, eventStatus: string, query =
       return pick(["e-1", "e-2"].map((id) => ({
         id, name: `Mixed Doubles ${id}`, format: "doubles", gender: "mixed", bracket_type: "round_robin",
         status: eventStatus, max_teams: 8, scheduled_start_at: null,
+        created_at: T0, pool_count: 1, play_each_team_times: 1, points_to_win: 11, win_by: 2,
+        teams_advancing_to_playoff: 4, playoff_rounds: 1, medal_match_format: "single",
       })));
     }
     return pick([]);
@@ -229,6 +231,53 @@ test("a status change that would be undone is explained, not offered", async ({ 
   await expect(page.getByRole("button", { name: "Reopen registration" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Move the deadline" })).toHaveAttribute("href", /\/wizard\/basics$/);
   await open(page, { status: "completed" }, "verified");
-  await expect(page.getByText("reopen an event first")).toBeVisible();
+  await expect(page.getByText("unverify an event, then reopen it")).toBeVisible();
   await expect(page.locator("#tournament-status").getByRole("button")).toHaveCount(0);
+});
+
+// Build's and Set up's main buttons open these, so they have to fit a phone.
+for (const path of ["wizard/basics", "wizard/events", "wizard/pricing", "wizard/review", "schedule"]) {
+  test(`${path} fits a phone`, async ({ page }) => {
+    const locations = { name: "Demo Courts", address: null, court_count: 4 };
+    await open(page, { status: "draft", locations }, "draft");
+    await page.goto(`/admin/demo/tournaments/winter-open/${path}`);
+    await expect(page.locator(path === "schedule" ? ".tm-stack-table" : ".tm-wizard-pane")).toBeVisible();
+    const cutOff = await page.locator(".admin-main").evaluate((main) =>
+      [...main.querySelectorAll("*")]
+        .filter((e) => e.getBoundingClientRect().right > window.innerWidth + 1)
+        .map((e) => e.textContent?.trim().slice(0, 30)),
+    );
+    expect(cutOff).toEqual([]);
+  });
+}
+
+test("on a phone the setup sections fold into one button", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft");
+  await page.goto("/admin/demo/tournaments/winter-open/wizard/basics");
+  const toggle = page.getByRole("button", { name: /1 of 11/ });
+  await expect(page.locator("#wizard-sections")).toBeHidden();
+  await toggle.click();
+  await page.locator("#wizard-sections").getByRole("button", { name: /Pricing/ }).click();
+  await expect(page).toHaveURL(/wizard\/pricing$/);
+  await expect(page.locator("#wizard-sections")).toBeHidden();
+});
+
+test("copying an event brings the copy into view", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft");
+  const row = (id: string, name: string) => ({
+    id, name, format: "doubles", gender: "mixed", bracket_type: "round_robin", status: "draft", max_teams: 8, scheduled_start_at: null,
+  });
+  const rows = ["e-1", "e-2", "e-3", "e-4", "e-5", "e-6"].map((id) => row(id, `Event ${id}`));
+  await page.route("**/rest/v1/events**", async (route) => {
+    const single = (route.request().headers()["accept"] ?? "").includes("vnd.pgrst.object");
+    if (route.request().method() === "POST") rows.push(row("copy", "Copy of Event e-1"));
+    const body = route.request().method() === "POST" ? { id: "copy" } : single ? rows[0] : rows;
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await page.reload();
+  const first = page.locator("#event-e-1");
+  await first.getByRole("button", { name: /^More:/ }).click();
+  await first.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect(page.locator("#event-copy")).toBeInViewport({ ratio: 1 });
+  await expect(page.locator("#event-copy")).toBeFocused();
 });

@@ -235,9 +235,9 @@ Add a `compact` size to `SectionTabs`; do not fork it.
 | **For** | "Get it ready to publish" | "Get everyone in, with a partner" | "Get ready for the day" | "Keep the courts full" | "Close it out" |
 | **Primary** | **Continue setup**; **Review & publish** once it has a venue and an event; **Edit setup** after publishing | **Attendees** | **Schedule** | **Check-in** until an event is live, then **Court manager** | **Summary report** |
 | **Tool rows** | Edit all events, Tournament contacts, Coupons | Waitlist, Change requests, Donations, Import | Attendees, Player briefing, Merge events, Offline field | The other of Check-in / Court manager, Attendees | Attendees |
-| **Also here** | Details list; New event | | | | Events not yet verified come first |
-| **Event order** | As created | As created | By start time | Live first, then by start time | Unverified first |
-| **First screenful at 390** | Continue setup; the three tool rows | Attendees; any refund requests, otherwise the tool rows with counts | Schedule; Attendees, Player briefing | Check-in or Court manager; the other one; the first live event starts | Summary report; Attendees; the first unverified event starts |
+| **Also here** | Details list; New event | | | | By start time, so a card stays put when it is verified |
+| **Event order** | As created | As created | By start time | Live first, then by start time | By start time (changed while building: with unverified first, the view chased each card down the list) |
+| **First screenful at 390** | Continue setup; the three tool rows | Attendees; any refund requests, otherwise the tool rows with counts | Schedule; Attendees, Player briefing | Check-in or Court manager; the other one; the first live event starts | Summary report; Attendees; the first event starts |
 | **Most at risk** | 2, 13 (wizard on a phone) | 16, 21 (refunds push the tool rows down) | 13 (Schedule on a phone), 18 | 12, 16, 18 | 15, 20 |
 | **Empty** | "No events yet" with Add event | "No one has registered yet" with Copy link | "No start times yet"; Schedule is the button | "Nothing is live. Start an event below" | "No scores recorded yet" |
 | **Ends at** | Published, home opens on Sign-ups | Registration closed, home opens on Set up | First event started, home opens on Run | All events complete, home opens on Wrap up | Completed; the row names the recap page |

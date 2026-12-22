@@ -791,7 +791,7 @@ export default function TournamentWizardPage() {
   // ── Render ──────────────────────────────────────────────────────
 
   return (
-    <div style={shellStyle}>
+    <div className="tm-wizard" style={shellStyle}>
       <Rail
         steps={STEPS}
         current={currentStep}
@@ -806,7 +806,7 @@ export default function TournamentWizardPage() {
         sectionMeta={sectionMeta}
       />
 
-      <main style={paneStyle}>
+      <main className="tm-wizard-pane" style={paneStyle}>
         {currentStep === "basics" && (
           <BasicsStep
             orgId={org.id}
@@ -1133,8 +1133,14 @@ function Rail({
   >;
 }) {
   const currentIdx = steps.findIndex((s) => s.id === current);
+  // On a phone the list folds away so the form starts on the first screen.
+  const [listOpen, setListOpen] = useState(false);
+  const pick = (id: StepId) => {
+    setListOpen(false);
+    onPick(id);
+  };
   return (
-    <aside style={railStyle}>
+    <aside className="tm-wizard-rail" style={railStyle}>
       <div>
         <div style={{ fontSize: 11, color: inkMuted, textTransform: "uppercase", letterSpacing: 0.5, fontFamily: bodyFontStack }}>
           Tournament
@@ -1161,7 +1167,18 @@ function Rail({
         </div>
       </div>
 
-      <ol style={stepListStyle}>
+      <button
+        type="button"
+        className="tm-wizard-toggle"
+        aria-expanded={listOpen}
+        aria-controls="wizard-sections"
+        onClick={() => setListOpen((v) => !v)}
+        style={{ ...btnGhost, color: ink, border: `1px solid ${inkMuted}`, textAlign: "left", width: "100%" }}
+      >
+        {steps[currentIdx]?.title} · {currentIdx + 1} of {steps.length} {listOpen ? "▴" : "▾"}
+      </button>
+
+      <ol id="wizard-sections" className={listOpen ? undefined : "tm-wizard-folded"} style={stepListStyle}>
         {steps.map((s, i) => {
           // ── Edit mode: section index — content state + current value,
           // every row clickable (never locked). ──────────────────────
@@ -1172,7 +1189,7 @@ function Rail({
               <li key={s.id}>
                 <button
                   type="button"
-                  onClick={() => onPick(s.id)}
+                  onClick={() => pick(s.id)}
                   style={sectionRowStyle(isCurrent)}
                 >
                   <span style={sectionIndicatorStyle(meta.state)}>
@@ -1209,7 +1226,7 @@ function Rail({
                 type="button"
                 disabled={disabled}
                 title={disabled ? forwardBlocker ?? undefined : undefined}
-                onClick={() => onPick(s.id)}
+                onClick={() => pick(s.id)}
                 style={{
                   ...stepBtnStyle(state),
                   opacity: disabled ? 0.45 : 1,
@@ -1257,10 +1274,13 @@ function Rail({
         </div>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      <div className={listOpen ? undefined : "tm-wizard-folded"} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <button
           type="button"
-          onClick={onPublish}
+          onClick={() => {
+            setListOpen(false);
+            onPublish();
+          }}
           // Publish navigates to Review (a forward step), so the
           // rail-guard blocker applies here too: can't skip past an
           // incomplete required step by clicking Publish.
@@ -1666,6 +1686,7 @@ function EventsStep({
             }}
           >
             <table
+              className="tm-division-table"
               style={{
                 width: "100%",
                 borderCollapse: "collapse",
@@ -2736,7 +2757,7 @@ function ReviewStep({
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "1fr 1fr",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))",
           gap: 14,
         }}
       >
@@ -2954,7 +2975,7 @@ function FieldRow({ children }: { children: ReactNode }) {
     <div
       style={{
         display: "grid",
-        gridTemplateColumns: "1fr 1fr",
+        gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))",
         gap: 16,
       }}
     >

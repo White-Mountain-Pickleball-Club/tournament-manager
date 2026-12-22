@@ -922,7 +922,7 @@ export default function SchedulePage() {
   );
 
   return (
-    <div>
+    <div className="tm-taps">
       <Link
         to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
         style={{ color: courtBlue, textDecoration: "none", fontSize: 13 }}
@@ -1241,6 +1241,7 @@ export default function SchedulePage() {
             <>
               {/* Per-event table */}
           <table
+            className="tm-stack-table"
             style={{
               width: "100%",
               borderCollapse: "collapse",
@@ -1303,7 +1304,7 @@ export default function SchedulePage() {
                     background: dragOverId === r.event.id ? cream : undefined,
                   }}
                 >
-                  <td style={tdStyle}>
+                  <td data-label="Event" style={tdStyle}>
                     <div
                       style={{
                         display: "flex",
@@ -1415,7 +1416,7 @@ export default function SchedulePage() {
                       )}
                     </div>
                   </td>
-                  <td
+                  <td data-label="Teams"
                     style={{
                       ...tdStyle,
                       textAlign: "right",
@@ -1432,7 +1433,7 @@ export default function SchedulePage() {
                       </div>
                     )}
                   </td>
-                  <td
+                  <td data-label="Courts"
                     style={tdStyle}
                     title={
                       r.courtNumbers.length === 0
@@ -1453,7 +1454,7 @@ export default function SchedulePage() {
                       {r.medalCourtsNeeded > 0 ? ` · medal round ${r.medalCourtsNeeded}` : ""}
                     </div>
                   </td>
-                  <td
+                  <td data-label="Pool play"
                     style={{
                       ...tdStyle,
                       textAlign: "right",
@@ -1475,7 +1476,7 @@ export default function SchedulePage() {
                         </div>
                       )}
                   </td>
-                  <td
+                  <td data-label="Medal round"
                     style={{
                       ...tdStyle,
                       textAlign: "right",
@@ -1486,7 +1487,7 @@ export default function SchedulePage() {
                       ? fmtDuration(r.medalMinutes)
                       : "—"}
                   </td>
-                  <td
+                  <td data-label="Total"
                     style={{
                       ...tdStyle,
                       textAlign: "right",
@@ -1496,7 +1497,7 @@ export default function SchedulePage() {
                   >
                     {r.estTeams < 2 ? "—" : fmtDuration(r.totalMinutes)}
                   </td>
-                  <td style={tdStyle}>
+                  <td data-label="Start" style={tdStyle}>
                     <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                       <input
                         type="datetime-local"
@@ -1542,7 +1543,7 @@ export default function SchedulePage() {
                       )}
                     </div>
                   </td>
-                  <td
+                  <td data-label="End"
                     style={{
                       ...tdStyle,
                       color: r.scheduledEnd ? inkSoft : inkMuted,
@@ -1678,7 +1679,7 @@ function CourtPills({
           padding: "2px 6px",
           background: mine ? courtBlue : "#ffffff",
           color: mine ? "#ffffff" : inkMuted,
-          border: `1px solid ${mine ? courtBlue : rule}`,
+          border: `1px solid ${mine ? courtBlue : inkMuted}`,
           borderRadius: 4,
           fontSize: 11,
           fontWeight: 500,
@@ -2518,7 +2519,7 @@ const moveBtnStyle: CSSProperties = {
   fontSize: 11,
   color: inkSoft,
   background: "#ffffff",
-  border: `1px solid ${rule}`,
+  border: `1px solid ${inkMuted}`,
   borderRadius: 4,
   cursor: "pointer",
   fontFamily: bodyFontStack,

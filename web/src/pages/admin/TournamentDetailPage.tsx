@@ -473,14 +473,15 @@ export default function TournamentDetailPage() {
     // Drop identity/timestamps; keep every other column as-is.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id: _id, created_at: _created, deleted_at: _deleted, ...rest } = src;
-    const { error: insErr } = await supabase.from("events").insert({
-      ...rest,
-      name: `Copy of ${src.name}`,
-      status: "draft",
-    });
+    const { data: copy, error: insErr } = await supabase
+      .from("events")
+      .insert({ ...rest, name: `Copy of ${src.name}`, status: "draft" })
+      .select("id")
+      .single();
     if (insErr) setFailure({ where: eventId, message: insErr.message });
     else await refreshAfterSave(eventId, () => {});
     setBusyAction(null);
+    if (copy) setReveal({ what: copy.id });
   };
 
   // Soft-delete an event by setting deleted_at. Same pattern the rest
@@ -869,6 +870,7 @@ export default function TournamentDetailPage() {
               busyAction={busyAction}
               deadlinePassed={deadlinePassed}
               allFinished={allFinished}
+              allVerified={events.every((s) => s.event.status === "verified")}
               deadlineHref={`${base}/wizard/basics`}
               onSetStatus={setTournamentStatus}
               onRequestCancel={() => setShowCancelModal(true)}
@@ -1175,7 +1177,7 @@ export default function TournamentDetailPage() {
         id="tournament-status"
         tabIndex={-1}
         aria-labelledby="tournament-status-h"
-        style={{ marginTop: 36, paddingTop: 20, borderTop: `1px solid ${rule}`, scrollMarginTop: 12 }}
+        style={{ marginTop: 36, paddingTop: 20, borderTop: `1px solid ${rule}`, scrollMarginBlock: "12px 32px" }}
       >
         <h2 id="tournament-status-h" style={{ ...sectionH2Style, marginBottom: 4 }}>
           Tournament status
@@ -1194,6 +1196,7 @@ export default function TournamentDetailPage() {
               busyAction={busyAction}
               deadlinePassed={deadlinePassed}
               allFinished={allFinished}
+              allVerified={events.every((s) => s.event.status === "verified")}
               deadlineHref={`${base}/wizard/basics`}
               onSetStatus={setTournamentStatus}
               onRequestCancel={() => {
@@ -1699,7 +1702,7 @@ function stagePrimary(
 function orderEvents(events: EventSummary[], stage: TournamentStage): EventSummary[] {
   if (isPlanningStage(stage)) return events;
   const rank = (s: EventSummary) =>
-    stage === "run" ? (isLiveEvent(s.event.status) ? 0 : 1) : stage === "wrapup" ? (s.event.status === "verified" ? 1 : 0) : 0;
+    stage === "run" && !isLiveEvent(s.event.status) ? 1 : 0;
   const time = (s: EventSummary) =>
     s.event.scheduled_start_at ? new Date(s.event.scheduled_start_at).getTime() : Number.MAX_SAFE_INTEGER;
   return [...events].sort((a, b) => rank(a) - rank(b) || time(a) - time(b));
@@ -1763,6 +1766,7 @@ function TournamentStatusActions({
   busyAction,
   deadlinePassed,
   allFinished,
+  allVerified,
   deadlineHref,
   onSetStatus,
   onRequestCancel,
@@ -1771,6 +1775,7 @@ function TournamentStatusActions({
   busyAction: string | null;
   deadlinePassed: boolean;
   allFinished: boolean;
+  allVerified: boolean;
   deadlineHref: string;
   onSetStatus: (s: TournamentStatus) => Promise<void>;
   onRequestCancel: () => void;
@@ -1858,7 +1863,12 @@ function TournamentStatusActions({
         </>
       );
     case "completed":
-      if (allFinished) return note("To reopen the tournament, reopen an event first.");
+      if (allFinished)
+        return note(
+          allVerified
+            ? "To reopen the tournament, unverify an event, then reopen it."
+            : "To reopen the tournament, reopen an event first.",
+        );
       return (
         <StatusButton
           label="Reopen"

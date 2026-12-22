@@ -265,3 +265,106 @@ textarea {
     margin: 0;
   }
 }
+
+/* Tournament setup: section list beside the form on a wide screen; on a phone
+   it folds to one button above the form. */
+.tm-wizard-toggle {
+  display: none;
+}
+@media (max-width: 767px) {
+  .tm-wizard {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 16px !important;
+  }
+  .tm-wizard-rail {
+    position: static !important;
+    padding: 14px !important;
+    gap: 12px !important;
+  }
+  .tm-wizard-pane {
+    min-width: 0;
+    padding: 18px 16px !important;
+  }
+  .tm-wizard button {
+    min-height: 44px;
+  }
+  .tm-division-table th,
+  .tm-division-table td {
+    padding: 8px 6px !important;
+  }
+  .tm-division-table label {
+    min-height: 44px;
+  }
+  .tm-wizard-toggle {
+    display: block;
+  }
+  .tm-wizard-folded {
+    display: none !important;
+  }
+}
+
+/* A table whose rows become stacked blocks on a phone; each cell carries its
+   column name in data-label. */
+@media (max-width: 767px) {
+  .tm-stack-table,
+  .tm-stack-table > tbody {
+    display: block;
+  }
+  .tm-stack-table > thead {
+    display: none;
+  }
+  .tm-stack-table > tbody > tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 12px;
+    padding: 14px 0;
+  }
+  .tm-stack-table > tbody > tr > td {
+    order: 1;
+    min-width: 0;
+    padding: 0 !important;
+    text-align: left !important;
+  }
+  .tm-stack-table > tbody > tr > td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #6b7280;
+  }
+  .tm-stack-table > tbody > tr > [data-label="Event"] {
+    order: 0;
+  }
+  .tm-stack-table > tbody > tr > [data-label="Event"]::before,
+  .tm-stack-table > tbody > tr > [colspan]::before {
+    content: none;
+  }
+  .tm-stack-table > tbody > tr > [data-label="Courts"],
+  .tm-stack-table > tbody > tr > [data-label="Start"] {
+    order: 2;
+  }
+  .tm-stack-table > tbody > tr > [data-label="Event"],
+  .tm-stack-table > tbody > tr > [data-label="Courts"],
+  .tm-stack-table > tbody > tr > [data-label="Start"],
+  .tm-stack-table > tbody > tr > [colspan] {
+    grid-column: 1 / -1;
+  }
+  .tm-taps button {
+    min-height: 44px !important;
+  }
+  .tm-taps > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .tm-stack-table button,
+  .tm-stack-table > tbody > tr > td a {
+    min-height: 44px !important;
+    min-width: 44px !important;
+  }
+  .tm-stack-table > tbody > tr > td a {
+    display: inline-flex;
+    align-items: center;
+  }
+}

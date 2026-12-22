@@ -32,7 +32,7 @@ async function open(page: Page, tournament: object, eventStatus: string, query =
     }
     if (u.includes("/events")) {
       return pick(["e-1", "e-2"].map((id) => ({
-        id, name: `Mixed Doubles ${id}`, format: "doubles", gender: "mixed", bracket_type: "round_robin",
+        id, name: `Mixed Doubles 3.5 and over ${id}`, format: "doubles", gender: "mixed", bracket_type: "round_robin",
         status: eventStatus, max_teams: 8, scheduled_start_at: null,
         created_at: T0, pool_count: 1, play_each_team_times: 1, points_to_win: 11, win_by: 2,
         teams_advancing_to_playoff: 4, playoff_rounds: 1, medal_match_format: "single",
@@ -47,7 +47,7 @@ async function open(page: Page, tournament: object, eventStatus: string, query =
 
 // Saved rows with long text, so a list is measured as it really looks.
 const LONG_EMAIL = "tournament.registration.desk@whitemountain.example.org";
-async function savedRows(page: Page) {
+async function savedRows(page: Page, contacts = 2) {
   const contact = (id: string, sort_order: number) => ({
     id, sort_order, tournament_id: "t-1", name: "Tournament Director", role: "Registration and on-site contact",
     phone: "(555) 123-4567", email: LONG_EMAIL, is_public: false, receives_form_messages: true,
@@ -57,7 +57,7 @@ async function savedRows(page: Page) {
     starts_at: at(-5), expires_at: at(10), active: true,
   });
   const rows: Record<string, unknown[]> = {
-    tournament_contacts: [contact("c-1", 0), contact("c-2", 1)],
+    tournament_contacts: Array.from({ length: contacts }, (_, i) => contact(`c-${i + 1}`, i)),
     coupons: [coupon("k-1", "EARLYBIRDREGISTRATIONDISCOUNT2026"), coupon("k-2", "CLUB20")],
   };
   for (const [table, list] of Object.entries(rows)) {
@@ -295,6 +295,13 @@ for (const path of [
             if (e.tagName !== "OPTION" && range.getBoundingClientRect().right > block.getBoundingClientRect().right + 1) {
               found.push(`text spills: ${name(e)}`);
             }
+            // A button that is too narrow breaks inside a word.
+            if (!e.closest("button")) continue;
+            for (const word of node.textContent.matchAll(/\S+/g)) {
+              range.setStart(node, word.index);
+              range.setEnd(node, word.index + word[0].length);
+              if (new Set([...range.getClientRects()].map((c) => Math.round(c.top))).size > 1) found.push(`broken word: ${word[0]}`);
+            }
           }
         }
         for (const e of root.querySelectorAll<HTMLElement>("button, a, select, summary, input")) {
@@ -339,6 +346,46 @@ for (const { path, act } of [
     await expect(page.getByRole("alert").filter({ hasText: "Server said no" })).toBeInViewport({ ratio: 1 });
   });
 }
+
+test("a row's error goes away once the coupon is edited", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft");
+  await savedRows(page);
+  await page.goto("/admin/demo/tournaments/winter-open/coupons");
+  await page.getByRole("button", { name: "Deactivate" }).first().click();
+  await expect(page.getByText(/Couldn't deactivate/)).toBeVisible();
+  await page.getByRole("button", { name: "Edit" }).first().click();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByText(/Couldn't deactivate/)).toHaveCount(0);
+});
+
+test("a refused move says why on a short screen, from any row", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft");
+  await savedRows(page, 5);
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/admin/demo/tournaments/winter-open/contacts");
+  for (let row = 0; row < 4; row++) {
+    const button = page.getByRole("button", { name: "Move down" }).nth(row);
+    await button.evaluate((b) => b.scrollIntoView({ block: "end" }));
+    await button.click();
+    await expect(page.getByRole("alert").filter({ hasText: "Couldn't move" })).toBeInViewport({ ratio: 1 });
+  }
+});
+
+test("a list that can't refresh after a save stays on screen", async ({ page }) => {
+  await open(page, { status: "draft" }, "draft");
+  await savedRows(page);
+  await page.goto("/admin/demo/tournaments/winter-open/coupons");
+  await expect(page.getByText("CLUB20")).toBeVisible();
+  await page.route("**/rest/v1/coupons**", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Offline" }) })
+      : route.fulfill({ status: 204 }),
+  );
+  await page.getByRole("button", { name: "Deactivate" }).first().click();
+  await expect(page.getByRole("alert").filter({ hasText: "may be out of date" })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText("CLUB20")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+});
 
 test("the deadline link lands on the deadline field", async ({ page }) => {
   await open(page, { status: "closed", registration_closes_at: at(-1) }, "draft");

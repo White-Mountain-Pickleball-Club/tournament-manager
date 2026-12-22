@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { ActionError } from "../../components/ActionError";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Database } from "../../types/supabase";
 import {
@@ -16,7 +17,6 @@ import {
   ctaPrimaryStyle,
   ctaSecondaryStyle,
   inputStyle,
-  statusPanelStyle,
   bodyFontStack,
   breadcrumbLinkStyle,
 } from "../../lib/publicTheme";
@@ -133,6 +133,7 @@ export default function TournamentContactsPage({
     if (err) { setAddError(err.message); return; }
     setShowAdd(false);
     setAddDraft(emptyDraft());
+    setRowError(null);
     void load();
   };
 
@@ -147,6 +148,7 @@ export default function TournamentContactsPage({
       receives_form_messages: c.receives_form_messages,
     });
     setEditError(null);
+    setRowError(null);
   };
 
   const handleSaveEdit = async () => {
@@ -211,8 +213,13 @@ export default function TournamentContactsPage({
   };
 
   if (!org || loading) return <div style={{ ...outerStyle, color: inkSoft }}>Loading…</div>;
-  if (error) return <div className="tm-taps tm-page" style={outerStyle}><div style={{ color: courtRed, fontSize: 13 }}>{error}</div></div>;
-  if (!tournament) return null;
+  if (error && !tournament)
+    return (
+      <div className="tm-taps tm-page" style={outerStyle}>
+        <ActionError message={`Couldn't load this page. ${error}`} onRetry={load} />
+      </div>
+    );
+  if (!tournament) return <div className="tm-taps tm-page" style={outerStyle}>Loading…</div>;
 
   return (
     <div className="tm-taps tm-page" style={outerStyle}>
@@ -306,10 +313,14 @@ export default function TournamentContactsPage({
         </div>
       )}
 
+      {error && (
+        <ActionError message={`Couldn't refresh this list, so it may be out of date. ${error}`} onRetry={load} />
+      )}
+
       {pendingDelete && (
         <ConfirmModal
           title={`Remove "${pendingDelete.name}"?`}
-          body="This contact will be removed from the tournament. This action can be reversed by an admin via the database."
+          body="They will no longer be listed as a contact for this tournament."
           confirmLabel="Remove contact"
           onCancel={() => setPendingDelete(null)}
           onConfirm={handleDelete}
@@ -388,7 +399,7 @@ function ContactForm({
         </label>
       </div>
       {/* Last, so it is beside the button that was pressed. */}
-      {error && <div role="alert" style={statusPanelStyle("danger")}>{error}</div>}
+      {error && <ActionError message={error} />}
     </div>
   );
 }
@@ -457,7 +468,7 @@ function ContactRow({
             <span style={{ fontSize: 12, color: inkSoft }}>{contact.email}</span>
           )}
         </div>
-        {error && <div role="alert" style={{ ...statusPanelStyle("danger"), marginTop: 8 }}>{error}</div>}
+        {error && <ActionError message={error} />}
       </div>
 
       <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
@@ -485,7 +496,7 @@ function reorderBtnStyle(disabled: boolean) {
 const privateBadgeStyle = {
   padding: "2px 6px",
   background: "#f3f4f6",
-  color: inkMuted,
+  color: inkSoft,
   borderRadius: 4,
   fontSize: 11,
   fontWeight: 500,

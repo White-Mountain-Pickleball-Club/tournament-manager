@@ -367,8 +367,10 @@ textarea {
   .tm-taps label:has(> input[type="radio"]) {
     min-height: 44px !important;
   }
+  /* Never narrower than its own words. */
   .tm-taps button {
     min-width: 44px;
+    flex-shrink: 0;
   }
   .tm-taps {
     overflow-wrap: break-word;

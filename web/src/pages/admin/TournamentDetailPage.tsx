@@ -2,7 +2,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
-  useMemo, useRef,
+  useMemo,
   useState,
   type CSSProperties,
   type ReactNode,
@@ -11,6 +11,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { ActionError, ErrorBox } from "../../components/ActionError";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { PublicPageLink } from "../../components/PublicPageLink";
 import { SectionTabs } from "../../components/SectionTabs";
@@ -2019,53 +2020,6 @@ function Empty({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-    </div>
-  );
-}
-
-function ErrorBox({ message }: { message: string }) {
-  return (
-    <div
-      role="alert"
-      style={{
-        marginTop: 8,
-        padding: "10px 14px",
-        background: dangerBg,
-        border: `1px solid ${dangerFg}`,
-        borderRadius: 6,
-        color: dangerFg,
-        fontSize: 13,
-        fontFamily: bodyFontStack,
-      }}
-    >
-      {message}
-    </div>
-  );
-}
-
-// A failed action's reason. Scrolls itself into view, because the button that
-// was pressed may have moved or gone.
-function ActionError({
-  message,
-  onRetry,
-  retrying = false,
-}: {
-  message: string;
-  onRetry?: () => Promise<void>;
-  retrying?: boolean;
-}) {
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    box.current?.scrollIntoView({ block: "nearest" });
-  }, [message]);
-  return (
-    <div ref={box} style={{ scrollMarginBlock: 12 }}>
-      <ErrorBox message={message} />
-      {onRetry && (
-        <button type="button" onClick={() => void onRetry()} disabled={retrying} style={{ ...outlineBtn, marginTop: 8 }}>
-          {retrying ? "Trying…" : "Try again"}
-        </button>
-      )}
     </div>
   );
 }

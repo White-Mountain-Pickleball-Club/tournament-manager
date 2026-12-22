@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { ActionError } from "../../components/ActionError";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Database } from "../../types/supabase";
 
@@ -104,6 +105,7 @@ export default function TournamentCouponsPage({
   const [pendingDelete, setPendingDelete] = useState<Coupon | null>(null);
 
   // A row's own action that failed, shown on that row.
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [rowError, setRowError] = useState<{ id: string; message: string } | null>(null);
 
   const isAdmin = role === "owner" || role === "admin";
@@ -152,6 +154,7 @@ export default function TournamentCouponsPage({
     if (err) { setAddError(err.message); return; }
     setShowAdd(false);
     setAddDraft(emptyDraft());
+    setRowError(null);
     void load();
   };
 
@@ -159,6 +162,7 @@ export default function TournamentCouponsPage({
     setEditingId(c.id);
     setEditDraft(couponToEditDraft(c));
     setEditError(null);
+    setRowError(null);
   };
 
   const handleSaveEdit = async () => {
@@ -180,15 +184,17 @@ export default function TournamentCouponsPage({
 
   const handleToggleActive = async (c: Coupon) => {
     setRowError(null);
+    setTogglingId(c.id);
     const { error: err } = await supabase
       .from("coupons")
       .update({ active: !c.active, updated_at: new Date().toISOString() })
       .eq("id", c.id);
+    if (!err) await load();
+    setTogglingId(null);
     if (err) {
       setRowError({ id: c.id, message: `Couldn't ${c.active ? "deactivate" : "activate"} this coupon. ${err.message}` });
       return;
     }
-    void load();
   };
 
   const handleDelete = async () => {
@@ -207,8 +213,13 @@ export default function TournamentCouponsPage({
   };
 
   if (!org || loading) return <div className="tm-taps tm-page" style={outerStyle}>Loading…</div>;
-  if (error) return <div className="tm-taps tm-page" style={outerStyle}><div style={errorStyle}>{error}</div></div>;
-  if (!tournament) return null;
+  if (error && !tournament)
+    return (
+      <div className="tm-taps tm-page" style={outerStyle}>
+        <ActionError message={`Couldn't load this page. ${error}`} onRetry={load} />
+      </div>
+    );
+  if (!tournament) return <div className="tm-taps tm-page" style={outerStyle}>Loading…</div>;
 
   return (
     <div className="tm-taps tm-page" style={outerStyle}>
@@ -298,6 +309,7 @@ export default function TournamentCouponsPage({
                 key={c.id}
                 coupon={c}
                 isAdmin={isAdmin}
+                toggling={togglingId === c.id}
                 error={rowError?.id === c.id ? rowError.message : null}
                 onEdit={() => startEdit(c)}
                 onToggleActive={() => handleToggleActive(c)}
@@ -308,10 +320,14 @@ export default function TournamentCouponsPage({
         </div>
       )}
 
+      {error && (
+        <ActionError message={`Couldn't refresh this list, so it may be out of date. ${error}`} onRetry={load} />
+      )}
+
       {pendingDelete && (
         <ConfirmModal
           title={`Delete coupon "${pendingDelete.code}"?`}
-          body="This coupon will be soft-deleted and immediately stop validating at checkout."
+          body="It stops working at checkout right away."
           confirmLabel="Delete coupon"
           onCancel={() => setPendingDelete(null)}
           onConfirm={handleDelete}
@@ -409,7 +425,7 @@ function CouponForm({
         </label>
       </div>
       {/* Last, so it is beside the button that was pressed. */}
-      {error && <div role="alert" style={inlineErrorStyle}>{error}</div>}
+      {error && <ActionError message={error} />}
     </div>
   );
 }
@@ -427,6 +443,7 @@ function fmtDate(iso: string | null): string {
 function CouponRow({
   coupon,
   isAdmin,
+  toggling,
   error,
   onEdit,
   onToggleActive,
@@ -434,6 +451,7 @@ function CouponRow({
 }: {
   coupon: Coupon;
   isAdmin: boolean;
+  toggling: boolean;
   error: string | null;
   onEdit: () => void;
   onToggleActive: () => void;
@@ -463,14 +481,14 @@ function CouponRow({
           {coupon.starts_at && <span>Starts {fmtDate(coupon.starts_at)}</span>}
           {coupon.expires_at && <span>Expires {fmtDate(coupon.expires_at)}</span>}
         </div>
-        {error && <div role="alert" style={{ ...inlineErrorStyle, marginTop: 8 }}>{error}</div>}
+        {error && <ActionError message={error} />}
       </div>
 
       {isAdmin && (
         <div style={{ display: "flex", gap: 8, flexShrink: 0, alignItems: "center" }}>
           <button onClick={onEdit} style={rowActionBtn}>Edit</button>
-          <button onClick={onToggleActive} style={rowActionBtn}>
-            {coupon.active ? "Deactivate" : "Activate"}
+          <button onClick={onToggleActive} disabled={toggling} style={rowActionBtn}>
+            {toggling ? "Saving…" : coupon.active ? "Deactivate" : "Activate"}
           </button>
           <button onClick={onDelete} style={rowDeleteBtn}>Delete</button>
         </div>
@@ -484,20 +502,6 @@ function CouponRow({
 const pageStyle: CSSProperties = {
   padding: "24px 32px",
   maxWidth: 720,
-};
-
-const errorStyle: CSSProperties = {
-  color: "#dc2626",
-  fontSize: 13,
-};
-
-const inlineErrorStyle: CSSProperties = {
-  color: "#dc2626",
-  fontSize: 12,
-  padding: "6px 10px",
-  background: "#fef2f2",
-  border: "1px solid #fecaca",
-  borderRadius: 4,
 };
 
 const emptyStyle: CSSProperties = {
@@ -582,7 +586,7 @@ const secondaryBtn: CSSProperties = {
   padding: "6px 14px",
   background: "#fff",
   color: "#555",
-  border: "1px solid #e2e2e2",
+  border: "1px solid #6b7280",
   borderRadius: 6,
   fontSize: 13,
   cursor: "pointer",
@@ -604,7 +608,7 @@ const rowDeleteBtn: CSSProperties = {
   padding: "4px 10px",
   background: "#fff",
   color: "#dc2626",
-  border: "1px solid #fecaca",
+  border: "1px solid #dc2626",
   borderRadius: 4,
   fontSize: 12,
   cursor: "pointer",

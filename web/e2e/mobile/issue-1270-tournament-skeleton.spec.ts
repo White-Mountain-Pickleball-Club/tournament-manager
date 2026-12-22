@@ -22,10 +22,10 @@ test("tournament page: skeleton shows while loading, fits the phone, then is rep
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, "no horizontal overflow while loading").toBeLessThanOrEqual(1);
 
-  // Tab-track footprint of the skeleton: top of its first block child.
+  // Header-band top of the skeleton (child 0 is the visually-hidden label).
   const skelTop = await status.evaluate((el) => {
-    const t = (el.firstElementChild ?? el).getBoundingClientRect();
-    return t.top + window.scrollY;
+    const band = el.children[1] as HTMLElement;
+    return band.getBoundingClientRect().top + window.scrollY;
   });
 
   release();
@@ -33,9 +33,10 @@ test("tournament page: skeleton shows while loading, fits the phone, then is rep
   await expect(tabs, "real tabs replace the skeleton").toBeVisible({ timeout: 15000 });
   await expect(status, "skeleton is gone").toHaveCount(0);
 
-  const loadedTop = await tabs.evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
-  // No layout jump: the loaded tab bar lands where the skeleton's tab track was (small tolerance).
-  expect(Math.abs(loadedTop - skelTop), "tab bar lands where the skeleton tab track was").toBeLessThanOrEqual(24);
+  // No layout jump at the top: the real header band starts where the skeleton's did.
+  // (Below the header the real page has content the skeleton cannot know, so only the top is pinned.)
+  const loadedTop = await page.locator("h1").first().evaluate((el) => el.parentElement!.getBoundingClientRect().top + window.scrollY);
+  expect(Math.abs(loadedTop - skelTop), "header band starts where the skeleton header band did").toBeLessThanOrEqual(24);
   const overflowAfter = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflowAfter, "no horizontal overflow once loaded").toBeLessThanOrEqual(1);
 });

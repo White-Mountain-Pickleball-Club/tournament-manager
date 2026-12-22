@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -58,6 +58,8 @@ export default function TournamentContactsPage({
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
+  // The list has loaded at least once, so an empty one really is empty.
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Add form state
@@ -81,9 +83,23 @@ export default function TournamentContactsPage({
   // Reorder busy
   const [reorderBusy, setReorderBusy] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!org || !tournamentSlug) return;
-    setError(null);
+  // Only the newest load may change the page: an offline one can take seconds
+  // to give up, and must not land on top of a later change.
+  const newestLoad = useRef(0);
+  // Returns the reason it failed, or null. `failure` is what the page says then;
+  // null leaves it to the caller.
+  const load = useCallback(async (
+    failure: string | null = "Couldn't refresh this list, so it may be out of date.",
+  ): Promise<string | null> => {
+    if (!org || !tournamentSlug) return null;
+    const turn = ++newestLoad.current;
+    const outdated = () => turn !== newestLoad.current;
+    const fail = (reason: string) => {
+      if (outdated()) return null;
+      if (failure) setError(`${failure} ${reason}`);
+      setLoading(false);
+      return reason;
+    };
 
     const { data: tData, error: tErr } = await supabase
       .from("tournaments")
@@ -93,8 +109,9 @@ export default function TournamentContactsPage({
       .is("deleted_at", null)
       .maybeSingle();
 
-    if (tErr) { setError(tErr.message); setLoading(false); return; }
-    if (!tData) { setError("Tournament not found."); setLoading(false); return; }
+    if (tErr) return fail(tErr.message);
+    if (!tData) return fail("Tournament not found.");
+    if (outdated()) return null;
     setTournament(tData);
 
     const { data: cData, error: cErr } = await supabase
@@ -105,13 +122,29 @@ export default function TournamentContactsPage({
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true });
 
-    if (cErr) { setError(cErr.message); setLoading(false); return; }
+    if (cErr) return fail(cErr.message);
+    if (outdated()) return null;
+    setError(null);
     setContacts(cData ?? []);
+    setLoaded(true);
     setLoading(false);
+    return null;
   }, [org, tournamentSlug]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load("Couldn't load your contacts."); }, [load]);
+
+  // The save worked. Show it at once, so a failed refresh can't hide it.
+  const refreshAfterSave = (change: (list: Contact[]) => Contact[]) => {
+    setContacts(change);
+    setError(null);
+    return load("Saved, but this list couldn't refresh.");
+  };
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    await load(loaded ? undefined : "Couldn't load your contacts.");
+    setRetrying(false);
+  };
 
   const handleAdd = async () => {
     if (!tournament) return;
@@ -119,7 +152,8 @@ export default function TournamentContactsPage({
     setAddBusy(true);
     setAddError(null);
     const maxOrder = contacts.reduce((m, c) => Math.max(m, c.sort_order), -1);
-    const { error: err } = await supabase.from("tournament_contacts").insert({
+    const row = {
+      id: crypto.randomUUID(),
       tournament_id: tournament.id,
       name: addDraft.name.trim(),
       role: addDraft.role.trim() || null,
@@ -128,13 +162,15 @@ export default function TournamentContactsPage({
       is_public: addDraft.is_public,
       receives_form_messages: addDraft.receives_form_messages,
       sort_order: maxOrder + 1,
-    });
+    };
+    const { error: err } = await supabase.from("tournament_contacts").insert(row);
     setAddBusy(false);
     if (err) { setAddError(err.message); return; }
     setShowAdd(false);
     setAddDraft(emptyDraft());
     setRowError(null);
-    void load();
+    const now = new Date().toISOString();
+    void refreshAfterSave((list) => [...list, { ...row, created_at: now, updated_at: now, deleted_at: null }]);
   };
 
   const startEdit = (c: Contact) => {
@@ -156,22 +192,23 @@ export default function TournamentContactsPage({
     if (!editDraft.name.trim()) { setEditError("Name is required."); return; }
     setEditBusy(true);
     setEditError(null);
+    const changes = {
+      name: editDraft.name.trim(),
+      role: editDraft.role.trim() || null,
+      phone: editDraft.phone.trim() || null,
+      email: editDraft.email.trim() || null,
+      is_public: editDraft.is_public,
+      receives_form_messages: editDraft.receives_form_messages,
+      updated_at: new Date().toISOString(),
+    };
     const { error: err } = await supabase
       .from("tournament_contacts")
-      .update({
-        name: editDraft.name.trim(),
-        role: editDraft.role.trim() || null,
-        phone: editDraft.phone.trim() || null,
-        email: editDraft.email.trim() || null,
-        is_public: editDraft.is_public,
-        receives_form_messages: editDraft.receives_form_messages,
-        updated_at: new Date().toISOString(),
-      })
+      .update(changes)
       .eq("id", editingId);
     setEditBusy(false);
     if (err) { setEditError(err.message); return; }
     setEditingId(null);
-    void load();
+    void refreshAfterSave((list) => list.map((x) => (x.id === editingId ? { ...x, ...changes } : x)));
   };
 
   const handleDelete = async () => {
@@ -186,7 +223,7 @@ export default function TournamentContactsPage({
       setRowError({ id: pendingDelete.id, message: `Couldn't remove this contact. ${err.message}` });
       return;
     }
-    void load();
+    void refreshAfterSave((list) => list.filter((x) => x.id !== pendingDelete.id));
   };
 
   const moveContact = async (idx: number, dir: -1 | 1) => {
@@ -208,15 +245,33 @@ export default function TournamentContactsPage({
     ]);
     setReorderBusy(null);
     const failed = results.find((res) => res.error)?.error;
-    if (failed) setRowError({ id: a.id, message: `Couldn't move this contact. ${failed.message}` });
-    void load();
+    if (failed) {
+      // One of the two may have saved, so check. If that fails as well, the
+      // same message says so.
+      const say = (extra = "") =>
+        setRowError({ id: a.id, message: `Couldn't move this contact.${extra} ${failed.message}` });
+      say();
+      if (await load(null)) say(" The order shown may be out of date.");
+      return;
+    }
+    void refreshAfterSave((list) => {
+      const next = [...list];
+      next[idx] = { ...b, sort_order: a.sort_order };
+      next[swapIdx] = { ...a, sort_order: b.sort_order };
+      return next;
+    });
   };
 
   if (!org || loading) return <div style={{ ...outerStyle, color: inkSoft }}>Loading…</div>;
   if (error && !tournament)
     return (
       <div className="tm-taps tm-page" style={outerStyle}>
-        <ActionError message={`Couldn't load this page. ${error}`} onRetry={load} />
+        {!embedded && (
+          <nav style={{ fontSize: 13, marginBottom: 16 }}>
+            <Link to={`/admin/${org.slug}/tournaments/${tournamentSlug}`}>Back to tournament</Link>
+          </nav>
+        )}
+        <ActionError message={error} onRetry={retry} retrying={retrying} />
       </div>
     );
   if (!tournament) return <div className="tm-taps tm-page" style={outerStyle}>Loading…</div>;
@@ -270,7 +325,15 @@ export default function TournamentContactsPage({
         </div>
       )}
 
-      {contacts.length === 0 && !showAdd ? (
+      {error && (
+        <div style={{ marginBottom: 16 }}>
+          <ActionError message={error} onRetry={retry} retrying={retrying} />
+        </div>
+      )}
+
+      {!loaded ? (
+        !error && <div style={{ fontSize: 13 }}>Loading…</div>
+      ) : contacts.length === 0 && !showAdd ? (
         <div style={{ padding: "24px 0", color: inkMuted, fontSize: 13 }}>No contacts yet.</div>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -311,10 +374,6 @@ export default function TournamentContactsPage({
             )
           )}
         </div>
-      )}
-
-      {error && (
-        <ActionError message={`Couldn't refresh this list, so it may be out of date. ${error}`} onRetry={load} />
       )}
 
       {pendingDelete && (

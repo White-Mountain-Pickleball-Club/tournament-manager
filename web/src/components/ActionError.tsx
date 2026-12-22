@@ -47,7 +47,8 @@ export function ActionError({
   }, [message]);
   return (
     <div ref={box} style={{ scrollMarginBlock: 12 }}>
-      <ErrorBox message={message} />
+      {/* The browser's own words for "no connection" mean nothing to an organizer. */}
+      <ErrorBox message={message.replace(/(TypeError: )?(Failed to fetch|Load failed|NetworkError).*$/, "Check your connection.")} />
       {onRetry && (
         <button type="button" onClick={() => void onRetry()} disabled={retrying} style={{ ...retryStyle, marginTop: 8 }}>
           {retrying ? "Trying…" : "Try again"}

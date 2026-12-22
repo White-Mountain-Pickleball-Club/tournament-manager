@@ -47,14 +47,15 @@ async function open(page: Page, tournament: object, eventStatus: string, query =
 
 // Saved rows with long text, so a list is measured as it really looks.
 const LONG_EMAIL = "tournament.registration.desk@whitemountain.example.org";
+const couponStart = at(-5);
 async function savedRows(page: Page, contacts = 2) {
   const contact = (id: string, sort_order: number) => ({
-    id, sort_order, tournament_id: "t-1", name: "Tournament Director", role: "Registration and on-site contact",
+    id, sort_order, tournament_id: "t-1", name: `Tournament Director ${sort_order + 1}`, role: "Registration and on-site contact",
     phone: "(555) 123-4567", email: LONG_EMAIL, is_public: false, receives_form_messages: true,
   });
   const coupon = (id: string, code: string) => ({
     id, code, tournament_id: "t-1", discount_type: "percent", discount_value: 20, max_uses: 50, uses_count: 3,
-    starts_at: at(-5), expires_at: at(10), active: true,
+    starts_at: couponStart, expires_at: at(10), active: true,
   });
   const rows: Record<string, unknown[]> = {
     tournament_contacts: Array.from({ length: contacts }, (_, i) => contact(`c-${i + 1}`, i)),
@@ -371,20 +372,89 @@ test("a refused move says why on a short screen, from any row", async ({ page })
   }
 });
 
-test("a list that can't refresh after a save stays on screen", async ({ page }) => {
+// A lost connection is retried for several seconds before it is reported.
+const GIVES_UP = 15_000;
+
+// Saved, but the refresh after it fails: say so, and show the saved change.
+for (const { path, act, shows, hides } of [
+  { path: "coupons", act: ["+ New coupon", "Create coupon"], shows: "ZEBRA9" },
+  { path: "coupons", act: ["Edit", "Save"], shows: "ZEBRA9", hides: "EARLYBIRDREGISTRATIONDISCOUNT2026" },
+  { path: "coupons", act: ["Deactivate"], shows: "Inactive" },
+  { path: "coupons", act: ["Delete", "Delete coupon"], shows: "CLUB20", hides: "EARLYBIRDREGISTRATIONDISCOUNT2026" },
+  { path: "contacts", act: ["+ Add contact", "Save contact"], shows: "ZEBRA9" },
+  { path: "contacts", act: ["Edit", "Save"], shows: "ZEBRA9" },
+  { path: "contacts", act: ["Move down"], shows: "Tournament Director 1" },
+  { path: "contacts", act: ["Remove", "Remove contact"], shows: "Tournament Director 2", hides: "Tournament Director 1" },
+]) {
+  test(`${path}: ${act.join(", then ")} shows as saved when the refresh fails`, async ({ page }) => {
+    await open(page, { status: "draft" }, "draft");
+    await savedRows(page, 5);
+    await page.goto(`/admin/demo/tournaments/winter-open/${path}`);
+    const button = (name: string) => page.getByRole("button", { name, exact: true }).first();
+    await expect(button(act[0])).toBeVisible();
+    await page.route(`**/rest/v1/${path === "coupons" ? "coupons" : "tournament_contacts"}**`, (route) =>
+      route.request().method() === "GET" ? route.abort() : route.fulfill({ status: 204 }),
+    );
+    await button(act[0]).click();
+    if (shows === "ZEBRA9") await page.getByLabel(path === "coupons" ? "Code *" : "Name *").fill(shows);
+    if (act[0] === "+ New coupon") await page.getByLabel("% off *").fill("20");
+    if (act[1]) await button(act[1]).click();
+    const note = page.getByRole("alert").filter({ hasText: "Saved, but this list couldn't refresh. Check your connection." });
+    await expect(note).toBeInViewport({ ratio: 1, timeout: GIVES_UP });
+    await expect(button("Try again")).toBeVisible();
+    await expect(page.getByText(shows, { exact: true })).toBeVisible();
+    if (hides) await expect(page.getByText(hides, { exact: true })).toHaveCount(0);
+    if (act[0] === "Move down") {
+      await expect(page.getByText(/^Tournament Director \d$/)).toHaveText([2, 1, 3, 4, 5].map((n) => `Tournament Director ${n}`));
+    }
+  });
+}
+
+test("offline, a refused move keeps its reason in view", async ({ page }) => {
+  test.setTimeout(90_000);
   await open(page, { status: "draft" }, "draft");
-  await savedRows(page);
-  await page.goto("/admin/demo/tournaments/winter-open/coupons");
-  await expect(page.getByText("CLUB20")).toBeVisible();
-  await page.route("**/rest/v1/coupons**", (route) =>
-    route.request().method() === "GET"
-      ? route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "Offline" }) })
-      : route.fulfill({ status: 204 }),
-  );
-  await page.getByRole("button", { name: "Deactivate" }).first().click();
-  await expect(page.getByRole("alert").filter({ hasText: "may be out of date" })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText("CLUB20")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await savedRows(page, 5);
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/admin/demo/tournaments/winter-open/contacts");
+  await expect(page.getByRole("button", { name: "Move down" }).first()).toBeVisible();
+  await page.route("**/rest/v1/**", (route) => route.abort());
+  for (let row = 0; row < 4; row++) {
+    await page.getByRole("button", { name: "Move down" }).nth(row).click();
+    const alert = page.getByRole("alert");
+    await expect(alert).toContainText("Couldn't move this contact. Check your connection.");
+    await expect(alert).toBeInViewport({ ratio: 1 });
+    await expect(alert).toContainText("The order shown may be out of date.", { timeout: GIVES_UP });
+    await expect(alert).toHaveCount(1);
+    await expect(alert).toBeInViewport({ ratio: 1 });
+  }
+});
+
+for (const path of ["coupons", "contacts"]) {
+  test(`${path}: a failed first load never says there are none`, async ({ page }) => {
+    await open(page, { status: "draft" }, "draft");
+    await page.route(`**/rest/v1/${path === "coupons" ? "coupons" : "tournament_contacts"}**`, (route) => route.abort());
+    await page.goto(`/admin/demo/tournaments/winter-open/${path}`);
+    await expect(page.getByRole("alert")).toHaveText(`Couldn't load your ${path}. Check your connection.`, { timeout: GIVES_UP });
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+    await expect(page.getByText(/^No (coupons|contacts)/)).toHaveCount(0);
+  });
+}
+
+test.describe("away from UTC", () => {
+  test.use({ timezoneId: "America/New_York" });
+  test("saving a coupon unchanged keeps its dates", async ({ page }) => {
+    await open(page, { status: "draft" }, "draft");
+    await savedRows(page);
+    await page.goto("/admin/demo/tournaments/winter-open/coupons");
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    const [request] = await Promise.all([
+      page.waitForRequest((req) => req.method() === "PATCH" && req.url().includes("/coupons")),
+      page.getByRole("button", { name: "Save", exact: true }).click(),
+    ]);
+    const sent = request.postDataJSON() as { starts_at: string };
+    // The field holds whole minutes.
+    expect(sent.starts_at.slice(0, 16)).toBe(couponStart.slice(0, 16));
+  });
 });
 
 test("the deadline link lands on the deadline field", async ({ page }) => {

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
+import { toLocalInput } from "../../lib/scheduleTime";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { ActionError } from "../../components/ActionError";
 import { ConfirmModal } from "../../components/ConfirmModal";
@@ -70,8 +71,8 @@ function couponToEditDraft(c: Coupon): DraftCoupon {
     discount_type: c.discount_type,
     discount_value: displayValue,
     max_uses: c.max_uses != null ? String(c.max_uses) : "",
-    starts_at: c.starts_at ? c.starts_at.slice(0, 16) : "",
-    expires_at: c.expires_at ? c.expires_at.slice(0, 16) : "",
+    starts_at: toLocalInput(c.starts_at),
+    expires_at: toLocalInput(c.expires_at),
     active: c.active,
   };
 }
@@ -90,6 +91,8 @@ export default function TournamentCouponsPage({
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [coupons, setCoupons] = useState<Coupon[]>([]);
   const [loading, setLoading] = useState(true);
+  // The list has loaded at least once, so an empty one really is empty.
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [showAdd, setShowAdd] = useState(false);
@@ -110,9 +113,23 @@ export default function TournamentCouponsPage({
 
   const isAdmin = role === "owner" || role === "admin";
 
-  const load = useCallback(async () => {
-    if (!org || !tournamentSlug) return;
-    setError(null);
+  // Only the newest load may change the page: an offline one can take seconds
+  // to give up, and must not land on top of a later change.
+  const newestLoad = useRef(0);
+  // Returns the reason it failed, or null. `failure` is what the page says then;
+  // null leaves it to the caller.
+  const load = useCallback(async (
+    failure: string | null = "Couldn't refresh this list, so it may be out of date.",
+  ): Promise<string | null> => {
+    if (!org || !tournamentSlug) return null;
+    const turn = ++newestLoad.current;
+    const outdated = () => turn !== newestLoad.current;
+    const fail = (reason: string) => {
+      if (outdated()) return null;
+      if (failure) setError(`${failure} ${reason}`);
+      setLoading(false);
+      return reason;
+    };
 
     const { data: tData, error: tErr } = await supabase
       .from("tournaments")
@@ -122,8 +139,9 @@ export default function TournamentCouponsPage({
       .is("deleted_at", null)
       .maybeSingle();
 
-    if (tErr) { setError(tErr.message); setLoading(false); return; }
-    if (!tData) { setError("Tournament not found."); setLoading(false); return; }
+    if (tErr) return fail(tErr.message);
+    if (!tData) return fail("Tournament not found.");
+    if (outdated()) return null;
     setTournament(tData);
 
     const { data: cData, error: cErr } = await supabase
@@ -133,13 +151,29 @@ export default function TournamentCouponsPage({
       .is("deleted_at", null)
       .order("created_at", { ascending: false });
 
-    if (cErr) { setError(cErr.message); setLoading(false); return; }
+    if (cErr) return fail(cErr.message);
+    if (outdated()) return null;
+    setError(null);
     setCoupons(cData ?? []);
+    setLoaded(true);
     setLoading(false);
+    return null;
   }, [org, tournamentSlug]);
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load("Couldn't load your coupons."); }, [load]);
+
+  // The save worked. Show it at once, so a failed refresh can't hide it.
+  const refreshAfterSave = (change: (list: Coupon[]) => Coupon[]) => {
+    setCoupons(change);
+    setError(null);
+    return load("Saved, but this list couldn't refresh.");
+  };
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => {
+    setRetrying(true);
+    await load(loaded ? undefined : "Couldn't load your coupons.");
+    setRetrying(false);
+  };
 
   const handleAdd = async () => {
     if (!tournament) return;
@@ -147,15 +181,19 @@ export default function TournamentCouponsPage({
     if (validErr) { setAddError(validErr); return; }
     setAddBusy(true);
     setAddError(null);
-    const { error: err } = await supabase
-      .from("coupons")
-      .insert(toPayload(addDraft, tournament.id));
+    const id = crypto.randomUUID();
+    const payload = toPayload(addDraft, tournament.id);
+    const { error: err } = await supabase.from("coupons").insert({ id, ...payload });
     setAddBusy(false);
     if (err) { setAddError(err.message); return; }
     setShowAdd(false);
     setAddDraft(emptyDraft());
     setRowError(null);
-    void load();
+    const now = new Date().toISOString();
+    void refreshAfterSave((list) => [
+      { id, ...payload, uses_count: 0, created_at: now, updated_at: now, deleted_at: null },
+      ...list,
+    ]);
   };
 
   const startEdit = (c: Coupon) => {
@@ -179,7 +217,7 @@ export default function TournamentCouponsPage({
     setEditBusy(false);
     if (err) { setEditError(err.message); return; }
     setEditingId(null);
-    void load();
+    void refreshAfterSave((list) => list.map((x) => (x.id === editingId ? { ...x, ...payload } : x)));
   };
 
   const handleToggleActive = async (c: Coupon) => {
@@ -189,7 +227,7 @@ export default function TournamentCouponsPage({
       .from("coupons")
       .update({ active: !c.active, updated_at: new Date().toISOString() })
       .eq("id", c.id);
-    if (!err) await load();
+    if (!err) void refreshAfterSave((list) => list.map((x) => (x.id === c.id ? { ...x, active: !c.active } : x)));
     setTogglingId(null);
     if (err) {
       setRowError({ id: c.id, message: `Couldn't ${c.active ? "deactivate" : "activate"} this coupon. ${err.message}` });
@@ -209,14 +247,19 @@ export default function TournamentCouponsPage({
       setRowError({ id: pendingDelete.id, message: `Couldn't delete this coupon. ${err.message}` });
       return;
     }
-    void load();
+    void refreshAfterSave((list) => list.filter((x) => x.id !== pendingDelete.id));
   };
 
   if (!org || loading) return <div className="tm-taps tm-page" style={outerStyle}>Loading…</div>;
   if (error && !tournament)
     return (
       <div className="tm-taps tm-page" style={outerStyle}>
-        <ActionError message={`Couldn't load this page. ${error}`} onRetry={load} />
+        {!embedded && (
+          <nav style={{ fontSize: 13, marginBottom: 16 }}>
+            <Link to={`/admin/${org.slug}/tournaments/${tournamentSlug}`}>Back to tournament</Link>
+          </nav>
+        )}
+        <ActionError message={error} onRetry={retry} retrying={retrying} />
       </div>
     );
   if (!tournament) return <div className="tm-taps tm-page" style={outerStyle}>Loading…</div>;
@@ -276,7 +319,15 @@ export default function TournamentCouponsPage({
         </div>
       )}
 
-      {coupons.length === 0 && !showAdd ? (
+      {error && (
+        <div style={{ marginBottom: 16 }}>
+          <ActionError message={error} onRetry={retry} retrying={retrying} />
+        </div>
+      )}
+
+      {!loaded ? (
+        !error && <div style={{ fontSize: 13 }}>Loading…</div>
+      ) : coupons.length === 0 && !showAdd ? (
         <div style={emptyStyle}>
           {isAdmin ? "No coupons yet. Create one to offer discounts at checkout." : "No coupons."}
         </div>
@@ -318,10 +369,6 @@ export default function TournamentCouponsPage({
             )
           )}
         </div>
-      )}
-
-      {error && (
-        <ActionError message={`Couldn't refresh this list, so it may be out of date. ${error}`} onRetry={load} />
       )}
 
       {pendingDelete && (

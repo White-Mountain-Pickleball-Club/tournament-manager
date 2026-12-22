@@ -4661,3 +4661,6 @@ Split: [DB] PR #1338 (recap_url column + both campaign reports return it; schema
 
 ## 2026-12-21 — #1344 manage-registration E2E
 Nightly E2E failed: the person page lists a player's history across tournaments, so the unscoped "Manage" click matched two rows. The spec now clicks the row for its own tournament. Next: nightly re-run on main.
+
+## 2026-12-21 — #1346 Users and Roles finished (PR #1193)
+Merged main into ux/org-users-and-roles, added the page to the nightly 390px audit, new design verdict (rendered: no; page file identical to the earlier rendered PASS). Next: merge PR, then an owner adds Laura Rubin as admin of Loon Race Team (she must have signed in once).

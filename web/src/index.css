@@ -307,6 +307,15 @@ textarea {
     color: #6b6558;
     flex: none;
   }
+  .sched-table td button,
+  .sched-table td a {
+    min-height: 44px !important;
+    min-width: 44px !important;
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+  }
   .sched-table td.sched-detail-cell {
     padding: 0 12px 12px !important;
   }

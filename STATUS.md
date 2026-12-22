@@ -4668,3 +4668,6 @@ Merged main into ux/org-users-and-roles, added the page to the nightly 390px aud
 ## 2026-12-21 — #1346 rework on PR #1193 (Users and Roles)
 - Reviewer asked: stop `Closes #1346` from closing the card with the Laura Rubin step undone; re-render the design verdict. Done: PR now closes sub-issue #1351 (the page + function); #1346 stays open for the one data step (owner adds Laura as Admin after merge, once she has signed in). Design verdict re-rendered (Playwright, mocked Supabase network, 390 + 1280): PASS.
 - Next: reviewer re-review; after merge an owner adds Laura on Users and Roles, then close #1346.
+
+## 2026-12-22 — #1349 setup wizard + Schedule fit a phone
+Layout-only: wizard rail stacks above form and Schedule rows stack as label/value blocks below 768px (CSS classes in index.css); Schedule buttons/links get a 44px floor at phone width. Unchanged at ≥768px. Not run: phone e2e needs a seeded Supabase; pin state still shown by opacity only (pre-existing). Next: Ron validates on the PR preview.

@@ -22,10 +22,13 @@ export function PublicPageLink({
   path,
   label = "Public page ↗",
   copyLabel = "Copy link",
+  tall = false,
 }: {
   path: string;
   label?: string;
   copyLabel?: string;
+  /** 44px-tall buttons (admin tournament home, phone tap targets). */
+  tall?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const fullUrl =
@@ -42,7 +45,7 @@ export function PublicPageLink({
   };
 
   return (
-    <div style={{ display: "flex", gap: 4 }}>
+    <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
       <a
         href={path}
         target="_blank"
@@ -61,7 +64,9 @@ export function PublicPageLink({
           letterSpacing: "0.04em",
           textTransform: "uppercase",
           whiteSpace: "nowrap",
-          display: "inline-block",
+          display: "inline-flex",
+          alignItems: "center",
+          ...(tall ? { minHeight: 44, boxSizing: "border-box" as const } : {}),
         }}
       >
         {label}
@@ -80,6 +85,7 @@ export function PublicPageLink({
           cursor: "pointer",
           fontFamily: bodyFontStack,
           whiteSpace: "nowrap",
+          ...(tall ? { minHeight: 44 } : {}),
         }}
       >
         {copied ? "Copied!" : copyLabel}

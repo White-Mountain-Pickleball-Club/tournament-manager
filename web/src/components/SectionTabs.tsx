@@ -1,10 +1,16 @@
-import { useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import {
   ink,
   inkSoft,
   bg,
 } from "../lib/publicTheme";
-import { trackStyle, segmentStyle } from "./sectionTabsStyles";
+import {
+  trackStyle,
+  segmentStyle,
+  compactTrackStyle,
+  compactSegmentStyle,
+  badgeStyle,
+} from "./sectionTabsStyles";
 
 // Segmented-control section tabs for the public tournament page. Replaces the
 // old underlined text tabs, which read as inert grey copy — a visitor could
@@ -17,7 +23,9 @@ import { trackStyle, segmentStyle } from "./sectionTabsStyles";
 // arrows move *and* activate, Home/End jump to the ends — but is styled from
 // our own tokens, not Tailwind.
 
-export type SectionTabDef<K extends string> = { key: K; label: string };
+// `badge` is a small text tag under the label (e.g. "Now"), for the stage
+// variant — text, never colour alone.
+export type SectionTabDef<K extends string> = { key: K; label: string; badge?: string };
 
 export function SectionTabs<K extends string>({
   tabs,
@@ -25,6 +33,7 @@ export function SectionTabs<K extends string>({
   onChange,
   idPrefix,
   ariaLabel,
+  compact = false,
 }: {
   tabs: readonly SectionTabDef<K>[];
   value: K;
@@ -32,6 +41,9 @@ export function SectionTabs<K extends string>({
   /** Prefix for the tab/panel ids that wire aria-controls ↔ aria-labelledby. */
   idPrefix: string;
   ariaLabel: string;
+  /** Full-width, shorter-label variant for five-ish tabs on a phone (admin
+   *  stage tabs). The track is the only thing that may scroll sideways. */
+  compact?: boolean;
 }) {
   const refs = useRef<Partial<Record<K, HTMLButtonElement | null>>>({});
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -42,6 +54,17 @@ export function SectionTabs<K extends string>({
   // itself — but only ever scroll UP, so a tap from the top of the page doesn't
   // yank the reader downwards. Jump rather than smooth-scroll: the distance can
   // be most of the page, and it sidesteps prefers-reduced-motion entirely.
+  // Compact: bring the selected tab into view inside its own track on load
+  // (the track is the only scroller; never scrolls the page).
+  useEffect(() => {
+    if (!compact) return;
+    const el = refs.current[value];
+    const track = trackRef.current;
+    if (!el || !track) return;
+    const left = el.offsetLeft - (track.clientWidth - el.offsetWidth) / 2;
+    track.scrollLeft = Math.max(0, left);
+  }, [compact, value]);
+
   const select = (key: K) => {
     onChange(key);
     const el = trackRef.current;
@@ -71,9 +94,9 @@ export function SectionTabs<K extends string>({
       role="tablist"
       aria-label={ariaLabel}
       onKeyDown={onKeyDown}
-      style={trackStyle}
+      style={compact ? compactTrackStyle : trackStyle}
     >
-      {tabs.map(({ key, label }) => {
+      {tabs.map(({ key, label, badge }) => {
         const active = value === key;
         return (
           <button
@@ -90,12 +113,13 @@ export function SectionTabs<K extends string>({
             tabIndex={active ? 0 : -1}
             onClick={() => select(key)}
             style={{
-              ...segmentStyle,
+              ...(compact ? compactSegmentStyle : segmentStyle),
               background: active ? ink : "transparent",
               color: active ? bg : inkSoft,
             }}
           >
             {label}
+            {badge && <span style={badgeStyle}>{badge}</span>}
           </button>
         );
       })}

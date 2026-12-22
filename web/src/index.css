@@ -336,3 +336,13 @@ textarea {
     padding: 0 12px 12px !important;
   }
 }
+
+/* Tournament admin home (#1347): the stats strip + details block sit below the
+   events list on a phone so the first screenful is the stage and its next step. */
+.td-page { display: flex; flex-direction: column; max-width: 960px; }
+@media (max-width: 767px) {
+  .td-page > .td-meta { order: 3; }
+}
+@media (max-width: 767px) {
+  .stage-filled > a, .stage-filled > button { width: 100%; }
+}

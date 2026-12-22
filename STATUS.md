@@ -4686,3 +4686,6 @@ The SQL data-loss scan no longer reads `supabase/seed.sql` (local-only fixture);
 ## 2026-12-22 — #1350 rework on PR #1356 (Simulate round admin-only)
 - Reviewer asked for a rendered verdict and a phone check. Added a mocked 390px phone test for the court manager (organizer: button absent; platform admin: present; no overflow; 1280 shots too), re-ran the critic (rendered: yes, PASS). Typecheck clean.
 - Next: reviewer re-review.
+
+## 2026-12-22 — Builder: #1166 PickleballBrackets.com findings doc (PR #1362)
+Docs-only. Wrote `docs/pickleballbrackets-findings.md` from the two #970 traces, the shipped CSV import and the existing `pbcom-driver/`. Finding: the push half is already built (D-0045/D-0050); recommendation is keep it, build nothing new. Next: PB.com terms-of-service read (listed under "still to capture"); after merge the Chief of Staff puts the push-half choice to Ron.

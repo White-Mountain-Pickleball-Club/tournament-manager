@@ -919,15 +919,30 @@ export default function SchedulePage() {
   }
   if (!tournament) return null;
 
+  const header = (
+    <>
+      <Link
+        to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
+        style={{ color: courtBlue, textDecoration: "none", fontSize: 13 }}
+      >
+        ← {tournament.name}
+      </Link>
+      <h1 style={{ margin: "12px 0 4px", fontSize: 22, fontFamily: headingFontStack, textTransform: "uppercase", letterSpacing: "0.04em" }}>Schedule</h1>
+    </>
+  );
+
   const courtCount = tournament.locations?.court_count ?? null;
   if (courtCount == null || courtCount < 1) {
     return (
-      <NoCourtCountNotice
-        orgSlug={org.slug}
-        tournamentSlug={tournament.slug}
-        hasVenue={tournament.location_id != null}
-        canManage={canManage}
-      />
+      <div className="tm-taps">
+        {header}
+        <NoCourtCountNotice
+          orgSlug={org.slug}
+          tournamentSlug={tournament.slug}
+          hasVenue={tournament.location_id != null}
+          canManage={canManage}
+        />
+      </div>
     );
   }
 
@@ -938,13 +953,7 @@ export default function SchedulePage() {
 
   return (
     <div className="tm-taps">
-      <Link
-        to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-        style={{ color: courtBlue, textDecoration: "none", fontSize: 13 }}
-      >
-        ← {tournament.name}
-      </Link>
-      <h1 style={{ margin: "12px 0 4px", fontSize: 22, fontFamily: headingFontStack, textTransform: "uppercase", letterSpacing: "0.04em" }}>Schedule</h1>
+      {header}
       <p style={{ color: inkMuted, margin: 0, fontSize: 13 }}>
         Time estimates per event based on registered teams, court allocation,
         and the format / scoring settings on each event. Numbers update as
@@ -1238,7 +1247,7 @@ export default function SchedulePage() {
             <Stat
               label="Tournament time"
               value={fmtDuration(tournamentTotalMinutes)}
-              sub={rows.every((r) => r.scheduledStart) ? "First start to last end of the current schedule." : "If auto-scheduled now — events run side by side where the courts they need fit."}
+              sub={rows.every((r) => r.scheduledStart) ? "First start to last end of the current schedule." : `${canManage ? "If auto-scheduled now" : "Estimate"} — events run side by side where the courts they need fit.`}
               emphasize
             />
             <Stat
@@ -1470,7 +1479,7 @@ export default function SchedulePage() {
                     style={tdStyle}
                     title={
                       r.courtNumbers.length === 0
-                        ? "No courts assigned — estimate uses 1 court (pessimistic). Allocate courts on the tournament page."
+                        ? "No courts assigned — estimate uses 1 court (pessimistic)." + (canManage ? " Allocate courts on the tournament page." : "")
                         : undefined
                     }
                   >
@@ -1591,7 +1600,7 @@ export default function SchedulePage() {
                   <tr style={{ borderBottom: `1px solid ${ruleSoft}` }}>
                     <td colSpan={8} className="sched-detail-cell" style={{ padding: "0 12px 12px" }}>
                       {(() => {
-                        const p = plan.find((x) => x.id === r.event.id);
+                        const p = canManage ? plan.find((x) => x.id === r.event.id) : null;
                         const reason = p ? planReason(p, rows) : null;
                         return reason ? (
                           <div style={{ margin: "8px 0", fontSize: 12, color: warnFg }}>
@@ -1623,7 +1632,7 @@ export default function SchedulePage() {
             </tbody>
           </table>
 
-          <div
+          {canManage && <div
             style={{
               marginTop: 16,
               padding: 12,
@@ -1645,7 +1654,7 @@ export default function SchedulePage() {
             courts (one per medal match), so the next event can start on the
             courts pool play released while a bracket finishes. Auto-schedule
             also gives each event its own slice of court numbers.
-          </div>
+          </div>}
             </>
           )}
         </div>

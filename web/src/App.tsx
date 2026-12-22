@@ -477,11 +477,11 @@ export default function App() {
         <Route path="tournaments" element={<TournamentsListPage />} />
         <Route
           path="tournaments/new"
-          element={<TournamentWizardPage />}
+          element={<OwnersAndAdmins><TournamentWizardPage /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/new/:stepId"
-          element={<TournamentWizardPage />}
+          element={<OwnersAndAdmins><TournamentWizardPage /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/:tournamentSlug"

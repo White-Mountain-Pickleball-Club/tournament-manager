@@ -796,7 +796,10 @@ test("staff are never sent to a page that only saves refused changes", async ({ 
   }
   await page.goto(`${home}/schedule`);
   await expect(page.getByText("Only owners and admins can add it.")).toBeVisible();
-  await expect(page.locator(".admin-main").getByRole("link")).toHaveCount(0);
+  await expect(page.locator(".admin-main").getByRole("link")).toHaveText(["← Winter Open"]);
+  await expect(page.getByRole("heading", { name: "Schedule" })).toBeVisible();
+  await page.goto("/admin/demo/tournaments/new");
+  await expect(page.getByText("Only owners and admins can use this page.")).toBeVisible();
   await open(page, { status: "closed", locations: { name: "Demo Courts", address: null, court_count: 4 } }, "active");
   await asStaff(page);
   await page.goto(`${home}/schedule`);
@@ -807,9 +810,19 @@ test("staff are never sent to a page that only saves refused changes", async ({ 
   await expect(main.locator("select, input:not([type=checkbox])")).toHaveCount(0);
   await expect(main.getByRole("button", { name: /schedule$|Move|pin|court \d/i }).filter({ hasNotText: "Print schedule" })).toHaveCount(0);
   await expect(main.getByRole("link", { name: /Setup/ })).toHaveCount(0);
+  await expect(main.getByText(/auto-schedule|drag|unlock/i)).toHaveCount(0);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow).toBeLessThanOrEqual(0);
   expect(errors).toEqual([]);
+  // Errors are read before this page: the sign-in this test seeds can't run in its sandboxed email preview.
+  await page.route("**/functions/v1/send-tournament-briefing", (route) => route.fulfill({
+    status: 200, contentType: "application/json",
+    headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+    body: JSON.stringify({ recipientCount: 8, missingEmail: 0, eventsMissingStart: ["Event 1"], subject: "Hello", html: "<p>Hi</p>", sampleFor: null }),
+  }));
+  await page.goto(`${home}/briefing`);
+  await expect(page.getByText(/An owner or admin can set start times/)).toBeVisible();
+  await expect(main.locator('a[href$="/schedule"]')).toHaveCount(0);
 });
 
 // The database refuses by changing no rows, with no error.

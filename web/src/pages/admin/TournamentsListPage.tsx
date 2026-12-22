@@ -41,7 +41,7 @@ interface DeleteCandidate {
 }
 
 export default function TournamentsListPage() {
-  const { org } = useCurrentOrg();
+  const { org, role } = useCurrentOrg();
   const [view, setView] = useState<View>("current");
   const [tournaments, setTournaments] = useState<Tournament[] | null>(null);
   // Pricing tiers for the listed tournaments, keyed by tournament id.
@@ -182,9 +182,9 @@ export default function TournamentsListPage() {
         >
           Tournaments
         </h1>
-        <Link to={`/admin/${org.slug}/tournaments/new`} style={ctaPrimaryStyle}>
+        {role !== "staff" && <Link to={`/admin/${org.slug}/tournaments/new`} style={ctaPrimaryStyle}>
           + New tournament
-        </Link>
+        </Link>}
       </header>
 
       <div

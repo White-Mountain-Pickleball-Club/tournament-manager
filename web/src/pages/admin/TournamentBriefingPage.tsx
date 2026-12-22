@@ -46,7 +46,7 @@ type Preview = {
 const FN = "send-tournament-briefing";
 
 export default function TournamentBriefingPage() {
-  const { org } = useCurrentOrg();
+  const { org, role } = useCurrentOrg();
   const { user } = useAuth();
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
 
@@ -255,7 +255,9 @@ export default function TournamentBriefingPage() {
           <div style={{ ...statusPanelStyle("warn"), marginTop: 12, fontSize: 13 }} role="status">
             <strong>{missingStart.length} event{missingStart.length === 1 ? " has" : "s have"} no start time yet</strong>
             {" "}— players in {missingStart.length === 1 ? "it" : "them"} will read “Start time to be announced.”{" "}
-            <Link to={`${base}/schedule`} style={{ color: "inherit" }}>Set start times on the Schedule page</Link>.
+            {role === "staff"
+              ? "An owner or admin can set start times."
+              : <><Link to={`${base}/schedule`} style={{ color: "inherit" }}>Set start times on the Schedule page</Link>.</>}
             <div style={{ marginTop: 6, color: inkSoft }}>{missingStart.join(" · ")}</div>
           </div>
         )}

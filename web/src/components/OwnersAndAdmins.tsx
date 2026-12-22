@@ -15,10 +15,10 @@ export function OwnersAndAdmins({ children }: { children: ReactNode }) {
     <div style={{ fontFamily: bodyFontStack, color: ink, fontSize: 15 }}>
       <p style={{ margin: "0 0 4px" }}>Only owners and admins can use this page.</p>
       <Link
-        to={`/admin/${orgSlug}/tournaments/${tournamentSlug}`}
+        to={`/admin/${orgSlug}/tournaments${tournamentSlug ? `/${tournamentSlug}` : ""}`}
         style={{ display: "inline-flex", alignItems: "center", minHeight: 44, color: courtBlue }}
       >
-        ← Back to the tournament
+        ← {tournamentSlug ? "Back to the tournament" : "Tournaments"}
       </Link>
     </div>
   );

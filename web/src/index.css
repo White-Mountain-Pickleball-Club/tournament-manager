@@ -265,3 +265,49 @@ textarea {
     margin: 0;
   }
 }
+
+/* Tournament setup wizard + Schedule on a phone (#1349). Below 768px the
+   wizard's section list stacks above the form, and each Schedule event row
+   becomes a stacked block (label + value per line). ≥768px is unchanged. */
+@media (max-width: 767px) {
+  .wiz-shell {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .wiz-rail {
+    position: static !important;
+    min-width: 0;
+  }
+  .sched-table,
+  .sched-table tbody,
+  .sched-table tr,
+  .sched-table td {
+    display: block !important;
+    width: 100% !important;
+    box-sizing: border-box;
+  }
+  .sched-thead {
+    display: none !important;
+  }
+  .sched-table tr {
+    border-bottom: 1px solid #e5e0d4 !important;
+    padding: 8px 0;
+  }
+  .sched-table td {
+    padding: 4px 12px !important;
+    text-align: left !important;
+    border: 0 !important;
+  }
+  .sched-table td[data-label]:not([data-label="Event"]) {
+    display: flex !important;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sched-table td[data-label]:not([data-label="Event"])::before {
+    content: attr(data-label);
+    color: #6b6558;
+    flex: none;
+  }
+  .sched-table td.sched-detail-cell {
+    padding: 0 12px 12px !important;
+  }
+}

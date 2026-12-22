@@ -4664,3 +4664,7 @@ Nightly E2E failed: the person page lists a player's history across tournaments,
 
 ## 2026-12-21 — #1346 Users and Roles finished (PR #1193)
 Merged main into ux/org-users-and-roles, added the page to the nightly 390px audit, new design verdict (rendered: no; page file identical to the earlier rendered PASS). Next: merge PR, then an owner adds Laura Rubin as admin of Loon Race Team (she must have signed in once).
+
+## 2026-12-21 — #1346 rework on PR #1193 (Users and Roles)
+- Reviewer asked: stop `Closes #1346` from closing the card with the Laura Rubin step undone; re-render the design verdict. Done: PR now closes sub-issue #1351 (the page + function); #1346 stays open for the one data step (owner adds Laura as Admin after merge, once she has signed in). Design verdict re-rendered (Playwright, mocked Supabase network, 390 + 1280): PASS.
+- Next: reviewer re-review; after merge an owner adds Laura on Users and Roles, then close #1346.

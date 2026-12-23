@@ -4720,3 +4720,6 @@ Not a product bug — two test-side causes. (1) Seed tournament had no venue, so
 ## 2026-12-23 — Builder: #1372 rework (one bracket per day UX PR)
 - Reviewer asked for the 390px phone check. Added `web/e2e/mobile/mock-one-bracket-per-day.spec.ts` (network-mocked, populated): wizard Events-step toggle card fits with a ≥44px checkbox row, and the Register page shows the same-day alert with Confirm disabled, in the viewport and ≥44px, no sideways scroll. Green on the pixel project locally; the iphone (WebKit) project runs in CI (WebKit isn't installed on this machine).
 - Stacked-diff / ordering findings: left as-is — #1373 and #1374 are still open, so a rebase now would drop the files the UI needs. Rebase onto `main` once both merge so this diff is UX-only. Issue #1372 now carries written acceptance criteria.
+
+## 2026-12-23 — #1372 rework (PR #1375)
+Merged `main` in (no force-push). Diff is now UX-only plus restoring `20261223120000_one_bracket_per_day.sql` and the 3 type lines: the #1374 merge deleted them from `main` (its branch predated #1373), so `main` typechecks red without them. Restored byte-for-byte from 1475d27. UI diff hash unchanged (1ea6cad121c8c191) → its PASS verdict still matches. Phone check runs in CI on this head.

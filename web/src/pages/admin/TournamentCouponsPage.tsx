@@ -534,7 +534,7 @@ const rowCardStyle: CSSProperties = {
 
 const fieldRowStyle: CSSProperties = {
   display: "grid",
-  gridTemplateColumns: "minmax(0, 110px) minmax(0, 1fr)",
+  gridTemplateColumns: "100px minmax(0, 1fr)",
   gap: 8,
   alignItems: "center",
 };

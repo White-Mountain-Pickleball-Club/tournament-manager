@@ -358,7 +358,7 @@ function ContactForm({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       {error && <ActionError message={error} />}
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 110px) minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "100px minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Name *</label>
         <input
           style={{ ...inputStyle, minHeight: 44, boxSizing: "border-box" }}
@@ -368,7 +368,7 @@ function ContactForm({
           autoFocus
         />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 110px) minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "100px minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Role</label>
         <input
           style={{ ...inputStyle, minHeight: 44, boxSizing: "border-box" }}
@@ -377,7 +377,7 @@ function ContactForm({
           placeholder="e.g. Registration, On-site contact"
         />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 110px) minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "100px minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Phone</label>
         <input
           style={{ ...inputStyle, minHeight: 44, boxSizing: "border-box" }}
@@ -387,7 +387,7 @@ function ContactForm({
           type="tel"
         />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 110px) minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "100px minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Email</label>
         <input
           style={{ ...inputStyle, minHeight: 44, boxSizing: "border-box" }}

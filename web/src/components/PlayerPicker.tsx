@@ -96,6 +96,7 @@ export function PlayerPicker({
   alwaysShowContactFields = false,
   existingOnly = false,
   requireEmail = false,
+  hidePhone = false,
   noMatches = "No matches.",
 }: {
   label: string;
@@ -107,6 +108,8 @@ export function PlayerPicker({
   // The caller needs an email for this person (e.g. to send a sign-in link):
   // the email inputs say so instead of "(optional)".
   requireEmail?: boolean;
+  // The caller never uses a phone number, so don't render an input that can't take effect.
+  hidePhone?: boolean;
   noMatches?: ReactNode | ((excluded: Player[]) => ReactNode);
 }) {
   const [query, setQuery] = useState("");
@@ -166,7 +169,7 @@ export function PlayerPicker({
   if (selection.mode === "existing") {
     const p = selection.player;
     const showEmail = !existingOnly && (alwaysShowContactFields || !p.email);
-    const showPhone = !existingOnly && (alwaysShowContactFields || !p.phone);
+    const showPhone = !existingOnly && !hidePhone && (alwaysShowContactFields || !p.phone);
     return (
       <div style={slotStyle}>
         <SlotLabel label={label} />
@@ -263,15 +266,17 @@ export function PlayerPicker({
               }
               style={miniInput}
             />
-            <input
-              type="tel"
-              placeholder="Phone (optional)"
-              value={selection.phone}
-              onChange={(e) =>
-                onChange({ ...selection, phone: e.target.value })
-              }
-              style={miniInput}
-            />
+            {!hidePhone && (
+              <input
+                type="tel"
+                placeholder="Phone (optional)"
+                value={selection.phone}
+                onChange={(e) =>
+                  onChange({ ...selection, phone: e.target.value })
+                }
+                style={miniInput}
+              />
+            )}
           </div>
           <button
             type="button"

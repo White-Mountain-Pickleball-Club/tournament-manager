@@ -95,6 +95,7 @@ export function PlayerPicker({
   excludePlayerIds = [],
   alwaysShowContactFields = false,
   existingOnly = false,
+  requireEmail = false,
   noMatches = "No matches.",
 }: {
   label: string;
@@ -103,6 +104,9 @@ export function PlayerPicker({
   excludePlayerIds?: string[];
   alwaysShowContactFields?: boolean;
   existingOnly?: boolean;
+  // The caller needs an email for this person (e.g. to send a sign-in link):
+  // the email inputs say so instead of "(optional)".
+  requireEmail?: boolean;
   noMatches?: ReactNode | ((excluded: Player[]) => ReactNode);
 }) {
   const [query, setQuery] = useState("");
@@ -197,7 +201,8 @@ export function PlayerPicker({
             {showEmail && (
               <input
                 type="email"
-                placeholder="Email (optional)"
+                placeholder={requireEmail ? "Email *" : "Email (optional)"}
+                aria-label="Email"
                 value={selection.emailDraft}
                 onChange={(e) =>
                   onChange({ ...selection, emailDraft: e.target.value })
@@ -250,7 +255,8 @@ export function PlayerPicker({
           <div style={{ display: "flex", gap: 6 }}>
             <input
               type="email"
-              placeholder="Email (optional)"
+              placeholder={requireEmail ? "Email *" : "Email (optional)"}
+              aria-label="Email"
               value={selection.email}
               onChange={(e) =>
                 onChange({ ...selection, email: e.target.value })

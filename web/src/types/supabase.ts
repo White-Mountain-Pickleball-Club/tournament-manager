@@ -2486,7 +2486,6 @@ export type Database = {
           location_id: string | null
           location_name: string | null
           name: string
-          one_bracket_per_day: boolean
           organization_id: string
           pickleball_type: string | null
           platform_fee_bps: number | null
@@ -2525,7 +2524,6 @@ export type Database = {
           location_id?: string | null
           location_name?: string | null
           name: string
-          one_bracket_per_day?: boolean
           organization_id: string
           pickleball_type?: string | null
           platform_fee_bps?: number | null
@@ -2563,7 +2561,6 @@ export type Database = {
           location_id?: string | null
           location_name?: string | null
           name?: string
-          one_bracket_per_day?: boolean
           organization_id?: string
           pickleball_type?: string | null
           platform_fee_bps?: number | null

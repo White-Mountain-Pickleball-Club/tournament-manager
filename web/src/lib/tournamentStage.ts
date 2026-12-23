@@ -121,11 +121,16 @@ export type Tool = {
   danger?: boolean;
 };
 
+const OWNER_ONLY: ToolId[] = ["continue-setup", "review-publish", "edit", "new-event", "edit-events", "courts"];
+
 export function allTools(c: ToolContext): Tool[] {
   const { base, status } = c;
   const tools: Tool[] = [];
+  // The database lets only owners and admins change a tournament, its events
+  // and its courts, so staff are not offered the tools that do (#1378).
+  const staff = !c.isOwnerOrAdmin;
   const add = (t: Tool, show = true) => {
-    if (show) tools.push(t);
+    if (show && !(staff && (t.action || OWNER_ONLY.includes(t.id)))) tools.push(t);
   };
   const isPublicStatus =
     status === "published" || status === "closed" || status === "completed";
@@ -169,6 +174,10 @@ export function stageFocus(
   c: ToolContext,
   readyToPublish: boolean,
 ): StageFocus {
+  if (!c.isOwnerOrAdmin) {
+    // Staff have no building or court tools: land them on what they can do.
+    return { id: stage === "build" || stage === "signups" ? "attendees" : stage === "wrapup" ? "summary" : stage === "setup" ? "schedule" : "checkin" };
+  }
   switch (stage) {
     case "build":
       if (c.status === "cancelled") return { id: "reactivate" };

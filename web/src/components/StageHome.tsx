@@ -43,6 +43,7 @@ export function StageHome({
   busy,
   onAction,
   needsYou,
+  notice,
 }: {
   stage: Stage;
   /** The stage the tournament is actually at (tagged "Now"). */
@@ -56,6 +57,8 @@ export function StageHome({
   busy: boolean;
   onAction: (a: NonNullable<Tool["action"]>) => void;
   needsYou: ReactNode;
+  /** Why the last action on this section was refused; shown where it was pressed. */
+  notice?: ReactNode;
 }) {
   const focus = stageFocus(stage, ctx, readyToPublish);
   const filled = tools.find((t) => t.id === focus.id);
@@ -89,7 +92,7 @@ export function StageHome({
   };
 
   return (
-    <section aria-label="Tournament stage" style={{ marginTop: 20 }}>
+    <section id="stage-home" aria-label="Tournament stage" style={{ marginTop: 20 }}>
       <SectionTabs
         compact
         tabs={STAGES.map((s) => ({
@@ -108,6 +111,8 @@ export function StageHome({
         ) : null}
         {focus.disabledReason && <p style={noteStyle}>{focus.disabledReason}</p>}
         {stage === "build" && statusLine && <p style={noteStyle}>{statusLine}</p>}
+
+        {notice}
 
         {needsYou}
 

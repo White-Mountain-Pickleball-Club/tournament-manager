@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
     // ── 4. Verify the tournament belongs to this org ─────────────────
     const { data: tournament, error: tErr } = await admin
       .from("tournaments")
-      .select("id, organization_id, deleted_at, one_bracket_per_day")
+      .select("id, organization_id, deleted_at")
       .eq("id", tournamentId)
       .maybeSingle();
     if (tErr) return json({ error: tErr.message }, 500);
@@ -439,7 +439,15 @@ Deno.serve(async (req: Request) => {
     // ── 9b. One-bracket-per-day: FLAG, never drop ─────────────────────
     // The entry was already paid on the bracket site, so it is imported either
     // way; when the tournament has the rule on, name each player it breaks for.
-    if (tournament.one_bracket_per_day) {
+    // Read the flag on its own so this function is safe to deploy before the
+    // column exists: an error / missing column just means "rule off".
+    const { data: ruleRow, error: ruleErr } = await admin
+      .from("tournaments")
+      .select("one_bracket_per_day")
+      .eq("id", tournamentId)
+      .maybeSingle();
+    const oneBracketPerDay = !ruleErr && (ruleRow as { one_bracket_per_day?: boolean } | null)?.one_bracket_per_day === true;
+    if (oneBracketPerDay) {
       const { data: dayEvents } = await admin
         .from("events")
         .select("id, name, scheduled_start_at")

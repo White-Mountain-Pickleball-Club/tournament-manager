@@ -4,6 +4,7 @@ import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { couponWindowToDraft, draftToCouponWindow } from "../../lib/couponWindow";
 import type { Database } from "../../types/supabase";
 
 type Tournament = Database["public"]["Tables"]["tournaments"]["Row"];
@@ -54,8 +55,7 @@ function toPayload(draft: DraftCoupon, tournamentId: string) {
     discount_type: draft.discount_type,
     discount_value: val,
     max_uses: draft.max_uses !== "" ? parseInt(draft.max_uses) : null,
-    starts_at: draft.starts_at ? new Date(draft.starts_at).toISOString() : null,
-    expires_at: draft.expires_at ? new Date(draft.expires_at).toISOString() : null,
+    ...draftToCouponWindow(draft),
     active: draft.active,
   };
 }
@@ -70,8 +70,7 @@ function couponToEditDraft(c: Coupon): DraftCoupon {
     discount_type: c.discount_type,
     discount_value: displayValue,
     max_uses: c.max_uses != null ? String(c.max_uses) : "",
-    starts_at: c.starts_at ? c.starts_at.slice(0, 16) : "",
-    expires_at: c.expires_at ? c.expires_at.slice(0, 16) : "",
+    ...couponWindowToDraft(c),
     active: c.active,
   };
 }

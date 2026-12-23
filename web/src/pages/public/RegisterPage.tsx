@@ -31,6 +31,8 @@ import {
   courtBlue,
   cream,
   creamDeep,
+  dangerBg,
+  dangerFg,
   ctaPrimaryStyle,
   ctaPrimaryDisabledStyle,
   ctaSecondaryStyle,
@@ -1652,12 +1654,12 @@ export default function RegisterPage() {
             role="alert"
             style={{
               padding: 14,
-              background: "#fef2f2",
-              border: "1px solid #fecaca",
+              background: dangerBg,
+              border: `1px solid ${dangerFg}`,
               borderRadius: 8,
               marginBottom: 16,
               fontSize: 13,
-              color: "#991b1b",
+              color: dangerFg,
               lineHeight: 1.6,
             }}
           >

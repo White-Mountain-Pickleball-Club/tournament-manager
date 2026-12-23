@@ -39,6 +39,7 @@ import {
   warnFg,
   dangerBg,
   dangerFg,
+  successFg,
   successBg,
   successFg,
   bodyFontStack,
@@ -2585,7 +2586,7 @@ function OneBracketPerDayToggle({ tournament }: { tournament: Tournament }) {
         </h3>
         {saving && <span style={{ fontSize: 11, color: inkMuted }}>Saving…</span>}
         {saved && !saving && (
-          <span style={{ fontSize: 11, color: courtGreen }}>Saved ✓</span>
+          <span style={{ fontSize: 11, color: successFg }}>Saved ✓</span>
         )}
       </div>
       <label

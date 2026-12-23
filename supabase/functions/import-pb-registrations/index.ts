@@ -34,6 +34,7 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { sameDayConflicts, type DayEntry } from "../_shared/oneBracketPerDay.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -433,6 +434,63 @@ Deno.serve(async (req: Request) => {
       const perr = [rX, rY].find((r: { error?: { message: string } }) => r.error)?.error;
       if (perr) { errors.push(`pairing failed: ${perr.message}`); continue; }
       partnersPaired++;
+    }
+
+    // ── 9b. One-bracket-per-day: FLAG, never drop ─────────────────────
+    // The entry was already paid on the bracket site, so it is imported either
+    // way; when the tournament has the rule on, name each player it breaks for.
+    // Read the flag on its own so this function is safe to deploy before the
+    // column exists: an error / missing column just means "rule off".
+    const { data: ruleRow, error: ruleErr } = await admin
+      .from("tournaments")
+      .select("one_bracket_per_day")
+      .eq("id", tournamentId)
+      .maybeSingle();
+    const oneBracketPerDay = !ruleErr && (ruleRow as { one_bracket_per_day?: boolean } | null)?.one_bracket_per_day === true;
+    if (oneBracketPerDay) {
+      const { data: dayEvents } = await admin
+        .from("events")
+        .select("id, name, scheduled_start_at")
+        .eq("tournament_id", tournamentId)
+        .is("deleted_at", null);
+      const evById = new Map<string, DayEntry>(
+        (dayEvents ?? []).map((e: { id: string; name: string; scheduled_start_at: string | null }) => [
+          e.id,
+          { eventId: e.id, eventName: e.name, startsAt: e.scheduled_start_at },
+        ]),
+      );
+      const { data: dayRegs } = await admin
+        .from("event_registrations")
+        .select("player_id, event_id")
+        .in("event_id", [...evById.keys()])
+        .in("status", ["pending_payment", "paid"])
+        .is("deleted_at", null);
+      const byPlayer = new Map<string, DayEntry[]>();
+      for (const r of (dayRegs ?? []) as { player_id: string; event_id: string }[]) {
+        const ev = evById.get(r.event_id);
+        if (!ev) continue;
+        byPlayer.set(r.player_id, [...(byPlayer.get(r.player_id) ?? []), ev]);
+      }
+      const importedPlayers = new Set(keyToPlayerId.values());
+      const conflicted = [...byPlayer].filter(
+        ([pid, entries]) => importedPlayers.has(pid) && sameDayConflicts(true, entries).length > 0,
+      );
+      if (conflicted.length > 0) {
+        const { data: ppl } = await admin
+          .from("players")
+          .select("id, first_name, last_name")
+          .in("id", conflicted.map(([pid]) => pid));
+        const nameOf = new Map(
+          (ppl ?? []).map((p: { id: string; first_name: string; last_name: string }) => [p.id, `${p.first_name} ${p.last_name}`.trim()]),
+        );
+        for (const [pid, entries] of conflicted) {
+          for (const [x, y] of sameDayConflicts(true, entries)) {
+            warnings.push(
+              `One bracket per day: ${nameOf.get(pid) ?? "A player"} is in both "${x.eventName}" and "${y.eventName}" on the same day. Imported anyway — review it.`,
+            );
+          }
+        }
+      }
     }
 
     // ── 10. Drops: pbcom entries in B&E no longer in the file ─────────

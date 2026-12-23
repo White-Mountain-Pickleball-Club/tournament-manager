@@ -4728,3 +4728,8 @@ Merged `main` in (no force-push). Diff is now UX-only plus restoring `2026122312
 Edit form loaded `starts_at/expires_at` via UTC `slice(0,16)` but saved as local → offset drift each edit. Now both directions use `lib/couponWindow.ts` (wraps `scheduleTime` helpers). Test runs under TZ=America/New_York. No stored data changed; no screen layout change (no design brief needed).
 ## 2026-12-23 — #1376 add an org admin by searching for the person (PRs #1382 [FN], UX PR)
 Server (#1382): `admin-org-members` add takes a person (found by search, or new first/last/email), finds/creates the login via `find_user_by_email`, links it to the same player, grants the role, audits, and emails a sign-in link only when no login existed; `resend_signin` for a failed send; shared-email refusal until confirmed. Account steps extracted to `_shared/accountLink.ts`, reused by `admin-onboard-player`. Not executed (no Deno here) — syntax-checked only. UX: Users and Roles "Add a person" now reuses `PlayerPicker` (new `requireEmail`/`hidePhone` props); phone check `mock-admin-org-users-add.spec.ts`. Next: merge + deploy the [FN] PR first, then validate the UX preview.
+
+## 2026-12-23 — #1378 refused changes: split into four PRs (Builder)
+- Part 1 (PR #1385): owners-and-admins page guard on owner-only routes + shared pieces (`refused.ts`, `ActionError`, `OffScreenNotice`, `OwnersAndAdmins`, `useResults`), ported from `feature/admin-stage-nav`. Phone spec `mock-admin-owners-only.spec.ts`.
+- Parts 2-4 in flight (each its own sub-issue/PR, all need #1385 merged first): tournaments list + home + All tools; Schedule; coupons + contacts.
+- Next: merge #1385, then the three page PRs; #1378 closes when every acceptance box is met. #1361 (event page) reuses the shared pieces.

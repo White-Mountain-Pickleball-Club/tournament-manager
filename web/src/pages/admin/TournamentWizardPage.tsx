@@ -39,7 +39,6 @@ import {
   warnFg,
   dangerBg,
   dangerFg,
-  successFg,
   successBg,
   successFg,
   bodyFontStack,

@@ -4723,3 +4723,6 @@ Not a product bug — two test-side causes. (1) Seed tournament had no venue, so
 
 ## 2026-12-23 — #1372 rework (PR #1375)
 Merged `main` in (no force-push). Diff is now UX-only plus restoring `20261223120000_one_bracket_per_day.sql` and the 3 type lines: the #1374 merge deleted them from `main` (its branch predated #1373), so `main` typechecks red without them. Restored byte-for-byte from 1475d27. UI diff hash unchanged (1ea6cad121c8c191) → its PASS verdict still matches. Phone check runs in CI on this head.
+
+## 2026-12-23 — Coupon edit no longer shifts times (#1377)
+Edit form loaded `starts_at/expires_at` via UTC `slice(0,16)` but saved as local → offset drift each edit. Now both directions use `lib/couponWindow.ts` (wraps `scheduleTime` helpers). Test runs under TZ=America/New_York. No stored data changed; no screen layout change (no design brief needed).

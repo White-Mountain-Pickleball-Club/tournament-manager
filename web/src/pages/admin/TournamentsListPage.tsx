@@ -1,12 +1,15 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { useResults } from "../../hooks/useResults";
+import { refusal } from "../../lib/refused";
 import {
   compactTierPriceLabel,
   groupTiersByTournament,
   type PricingTier,
 } from "../../lib/pricingTiers";
+import { ActionError } from "../../components/ActionError";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Database } from "../../types/supabase";
 import {
@@ -37,11 +40,13 @@ type View = "current" | "archived";
 
 interface DeleteCandidate {
   tournament: Tournament;
-  paidRegCount: number;
+  paidRegCount: number | null; // null: the count couldn't be read
 }
 
 export default function TournamentsListPage() {
-  const { org } = useCurrentOrg();
+  const { org, role } = useCurrentOrg();
+  // The database takes tournament changes from owners and admins only.
+  const canManage = role === "owner" || role === "admin";
   const [view, setView] = useState<View>("current");
   const [tournaments, setTournaments] = useState<Tournament[] | null>(null);
   // Pricing tiers for the listed tournaments, keyed by tournament id.
@@ -50,7 +55,31 @@ export default function TournamentsListPage() {
     Map<string, PricingTier[]>
   >(new Map());
   const [error, setError] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  // Rows that have left this list since it loaded. Each keeps its place, and
+  // says what happened to it, until the list is opened again: Archive has no
+  // confirmation, so the next row must never slide under the organizer's finger.
+  const [gone, setGone] = useState<Record<string, string>>({});
+  const { say, notices } = useResults();
+  // Why a row's last change was refused, shown on that row.
+  const [rowFailure, setRowFailure] = useState<Record<string, string>>({});
+  const clearRowFailure = (id: string) =>
+    setRowFailure((prev) => {
+      const rest = { ...prev };
+      delete rest[id];
+      return rest;
+    });
+  // A reply can arrive after the organizer has opened the other tab.
+  const shownView = useRef(view);
+  const showView = (next: View) => {
+    if (next === view) return;
+    shownView.current = next;
+    setView(next);
+    setTournaments(null);
+    setError(null);
+    setGone({});
+    setRowFailure({});
+  };
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [deleteCandidate, setDeleteCandidate] =
@@ -78,7 +107,7 @@ export default function TournamentsListPage() {
 
       if (cancelled) return;
       if (error) {
-        setError(error.message);
+        setError(`Couldn't load your tournaments. ${error.message}`);
         return;
       }
       setError(null);
@@ -102,58 +131,72 @@ export default function TournamentsListPage() {
     return () => {
       cancelled = true;
     };
-  }, [org, view]);
+  }, [org, view, reload]);
 
-  async function handleArchive(t: Tournament) {
-    setLoadingAction(t.id);
-    setActionError(null);
-    const { error } = await supabase
-      .from("tournaments")
-      .update({ archived_at: new Date().toISOString() })
-      .eq("id", t.id);
-    setLoadingAction(null);
-    if (error) {
-      setActionError(error.message);
+  // Said on the row, or at the foot of the screen while that is off screen. A
+  // refusal goes to the foot, where it moves nothing, and stays until dismissed.
+  function finish(
+    t: Tournament,
+    from: View,
+    err: { message: string } | null,
+    words: { row: string; done: string; failed: string },
+  ) {
+    const row = () => document.getElementById(`tournament-${t.id}`);
+    if (err) {
+      const message = `${words.failed} ${err.message}`;
+      // On the row that was pressed, which stays in the list. If the organizer
+      // has opened the other list, say it at the foot of the screen instead.
+      if (shownView.current === from && row()) setRowFailure((prev) => ({ ...prev, [t.id]: message }));
+      else say(message, undefined, true, t.id);
       return;
     }
-    setTournaments((prev) => prev?.filter((x) => x.id !== t.id) ?? prev);
+    if (shownView.current === from && row()) {
+      setGone((prev) => ({ ...prev, [t.id]: words.row }));
+      say(words.done, row, false, t.id);
+      // The pressed button is gone, so the keyboard carries on from its row.
+      if (document.activeElement === document.body) row()?.focus({ preventScroll: true });
+    } else {
+      // The other list is open now. Adding the row to it would move the rest.
+      say(words.row === "Deleted" ? words.done : `${words.done} Open this list again to see it.`, undefined, false, t.id);
+    }
   }
 
-  async function handleUnarchive(t: Tournament) {
+  async function setArchived(t: Tournament, archived: boolean) {
+    const from = view;
+    clearRowFailure(t.id);
     setLoadingAction(t.id);
-    setActionError(null);
-    const { error } = await supabase
+    const err = refusal(await supabase
       .from("tournaments")
-      .update({ archived_at: null })
-      .eq("id", t.id);
-    setLoadingAction(null);
-    if (error) {
-      setActionError(error.message);
-      return;
-    }
-    setTournaments((prev) => prev?.filter((x) => x.id !== t.id) ?? prev);
+      .update({ archived_at: archived ? new Date().toISOString() : null })
+      .eq("id", t.id)
+      .select("id"));
+    setLoadingAction((prev) => (prev === t.id ? null : prev));
+    finish(t, from, err, archived
+      ? { row: "Archived", done: `Archived ${t.name}.`, failed: `Couldn't archive ${t.name}.` }
+      : { row: "Unarchived", done: `Unarchived ${t.name}.`, failed: `Couldn't unarchive ${t.name}.` });
   }
 
   async function initiateDelete(t: Tournament) {
     setPendingDeleteId(t.id);
-    setActionError(null);
-    const { count } = await supabase
+    const { count, error } = await supabase
       .from("registrations")
       .select("id", { count: "exact", head: true })
       .eq("tournament_id", t.id)
       .in("status", ["paid", "pending_payment"]);
     setPendingDeleteId(null);
-    setDeleteCandidate({ tournament: t, paidRegCount: count ?? 0 });
+    setDeleteCandidate({ tournament: t, paidRegCount: error ? null : (count ?? 0) });
   }
 
   async function executeDelete(t: Tournament) {
-    const { error } = await supabase
+    const from = view;
+    clearRowFailure(t.id);
+    const err = refusal(await supabase
       .from("tournaments")
       .update({ deleted_at: new Date().toISOString() })
-      .eq("id", t.id);
-    if (error) throw error;
-    setTournaments((prev) => prev?.filter((x) => x.id !== t.id) ?? prev);
+      .eq("id", t.id)
+      .select("id"));
     setDeleteCandidate(null);
+    finish(t, from, err, { row: "Deleted", done: `Deleted ${t.name}.`, failed: `Couldn't delete ${t.name}.` });
   }
 
   if (!org) return null;
@@ -182,10 +225,13 @@ export default function TournamentsListPage() {
         >
           Tournaments
         </h1>
-        <Link to={`/admin/${org.slug}/tournaments/new`} style={ctaPrimaryStyle}>
+        {canManage && <Link to={`/admin/${org.slug}/tournaments/new`} style={ctaPrimaryStyle}>
           + New tournament
-        </Link>
+        </Link>}
       </header>
+      {!canManage && (
+        <p style={{ color: inkMuted, margin: "-16px 0 16px", fontSize: 13 }}>Owners and admins can change this.</p>
+      )}
 
       <div
         role="tablist"
@@ -200,7 +246,7 @@ export default function TournamentsListPage() {
             key={v}
             role="tab"
             aria-selected={view === v}
-            onClick={() => setView(v)}
+            onClick={() => showView(v)}
             style={tabBtnStyle(view === v)}
           >
             {v === "current" ? "Current" : "Archived"}
@@ -208,10 +254,14 @@ export default function TournamentsListPage() {
         ))}
       </div>
 
-      {actionError && <ErrorPanel message={actionError} />}
-      {error && <ErrorPanel message={error} />}
+      {notices}
+      {error && (
+        <div style={{ marginBottom: 16 }}>
+          <ActionError message={error} onRetry={async () => { setError(null); setReload((n) => n + 1); }} quiet />
+        </div>
+      )}
 
-      {tournaments === null ? (
+      {tournaments === null ? error ? null : (
         <div style={{ color: inkMuted, fontSize: 14 }}>Loading…</div>
       ) : tournaments.length === 0 ? (
         <div
@@ -226,7 +276,7 @@ export default function TournamentsListPage() {
           }}
         >
           {view === "current"
-            ? "No active tournaments. Create your first one to get started."
+            ? `No active tournaments.${canManage ? " Create your first one to get started." : ""}`
             : "No archived tournaments."}
         </div>
       ) : (
@@ -239,16 +289,16 @@ export default function TournamentsListPage() {
               <th style={thStyle}>Status</th>
               <th style={thStyle}>Dates</th>
               <th style={thStyle}>Entry fee</th>
-              <th style={thStyle}></th>
+              {canManage && <th style={thStyle}></th>}
             </tr>
           </thead>
           <tbody>
             {tournaments.map((t) => {
               const busy = loadingAction === t.id || pendingDeleteId === t.id;
               return (
-                <tr key={t.id} style={{ borderBottom: `1px solid ${rule}` }}>
+                <tr key={t.id} id={`tournament-${t.id}`} tabIndex={-1} style={{ borderBottom: `1px solid ${rule}`, background: gone[t.id] ? cream : undefined }}>
                   <td style={{ ...tdStyle, fontWeight: 500 }}>
-                    <Link
+                    {gone[t.id] === "Deleted" ? t.name : <Link
                       to={`/admin/${org.slug}/tournaments/${t.slug}`}
                       style={{
                         color: courtBlue,
@@ -257,10 +307,15 @@ export default function TournamentsListPage() {
                       }}
                     >
                       {t.name}
-                    </Link>
+                    </Link>}
+                    {rowFailure[t.id] && <ActionError message={rowFailure[t.id]} />}
                   </td>
                   <td style={tdStyle}>
-                    <StatusBadge status={t.status} />
+                    {/* Said here and by the buttons: a phone shows only one of the two. */}
+                    <div style={{ position: "relative" }}>
+                      {gone[t.id] && <span style={{ position: "absolute", left: 0, fontSize: 13, fontWeight: 600, color: inkSoft }}>{gone[t.id]}</span>}
+                      <div style={{ visibility: gone[t.id] ? "hidden" : undefined }}><StatusBadge status={t.status} /></div>
+                    </div>
                   </td>
                   <td style={{ ...tdStyle, color: inkSoft }}>
                     {fmtDate(t.starts_at)} – {fmtDate(t.ends_at)}
@@ -268,16 +323,20 @@ export default function TournamentsListPage() {
                   <td style={{ ...tdStyle, color: inkSoft }}>
                     {compactTierPriceLabel(tiersByTournament.get(t.id) ?? [])}
                   </td>
-                  <td
+                  {canManage && <td
                     style={{
                       ...tdStyle,
                       textAlign: "right",
                       whiteSpace: "nowrap",
                     }}
                   >
+                    {/* The buttons keep their space, so no column or row shifts. */}
+                    <div style={{ position: "relative" }}>
+                    {gone[t.id] && <span aria-hidden style={{ position: "absolute", right: 0, fontWeight: 600, color: inkSoft }}>{gone[t.id]}</span>}
+                    <div style={{ visibility: gone[t.id] ? "hidden" : undefined }}>
                     {view === "current" ? (
                       <button
-                        onClick={() => handleArchive(t)}
+                        onClick={() => void setArchived(t, true)}
                         disabled={busy}
                         style={rowActionBtn(busy, false)}
                       >
@@ -285,7 +344,7 @@ export default function TournamentsListPage() {
                       </button>
                     ) : (
                       <button
-                        onClick={() => handleUnarchive(t)}
+                        onClick={() => void setArchived(t, false)}
                         disabled={busy}
                         style={rowActionBtn(busy, false)}
                       >
@@ -299,7 +358,9 @@ export default function TournamentsListPage() {
                     >
                       {pendingDeleteId === t.id ? "…" : "Delete"}
                     </button>
-                  </td>
+                    </div>
+                    </div>
+                  </td>}
                 </tr>
               );
             })}
@@ -311,7 +372,17 @@ export default function TournamentsListPage() {
         <ConfirmModal
           title="Delete tournament?"
           body={
-            deleteCandidate.paidRegCount > 0 ? (
+            deleteCandidate.paidRegCount === null ? (
+              <div>
+                <p style={{ margin: "0 0 12px", fontWeight: 600, color: dangerFg }}>
+                  Couldn't check for paid registrations. This tournament may have some.
+                </p>
+                <p style={{ margin: 0 }}>
+                  Deleting <strong>{deleteCandidate.tournament.name}</strong> will hide it from all views. Its records
+                  are preserved and remain recoverable by an admin.
+                </p>
+              </div>
+            ) : deleteCandidate.paidRegCount > 0 ? (
               <div>
                 <p
                   style={{ margin: "0 0 12px", fontWeight: 600, color: dangerFg }}
@@ -340,30 +411,12 @@ export default function TournamentsListPage() {
             )
           }
           confirmLabel={
-            deleteCandidate.paidRegCount > 0 ? "Delete anyway" : "Delete"
+            deleteCandidate.paidRegCount === 0 ? "Delete" : "Delete anyway"
           }
           onCancel={() => setDeleteCandidate(null)}
           onConfirm={() => executeDelete(deleteCandidate.tournament)}
         />
       )}
-    </div>
-  );
-}
-
-function ErrorPanel({ message }: { message: string }) {
-  return (
-    <div
-      style={{
-        padding: "10px 14px",
-        background: dangerBg,
-        border: `1px solid ${dangerFg}`,
-        borderRadius: 6,
-        color: dangerFg,
-        fontSize: 13,
-        marginBottom: 16,
-      }}
-    >
-      {message}
     </div>
   );
 }
@@ -385,7 +438,8 @@ const tdStyle: CSSProperties = {
 
 function tabBtnStyle(selected: boolean): CSSProperties {
   return {
-    padding: "10px 16px",
+    padding: "0 16px",
+    minHeight: 44,
     background: "none",
     border: "none",
     borderBottom: selected
@@ -407,7 +461,8 @@ function rowActionBtn(busy: boolean, destructive: boolean): CSSProperties {
     color: destructive ? dangerFg : inkMuted,
     fontSize: 13,
     cursor: busy ? "not-allowed" : "pointer",
-    padding: "4px 0",
+    padding: "0 8px",
+    minHeight: 44,
     fontFamily: "inherit",
     opacity: busy ? 0.5 : 1,
   };

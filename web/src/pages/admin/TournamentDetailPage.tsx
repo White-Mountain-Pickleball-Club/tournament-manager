@@ -60,6 +60,9 @@ import {
 } from "../../lib/publicTheme";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
 import { PlayerLink } from "../../components/PlayerLink";
+import { ActionError } from "../../components/ActionError";
+import { useResults } from "../../hooks/useResults";
+import { refusal } from "../../lib/refused";
 
 // Court count + venue details now live on the selected venue
 // (locations), joined in on the tournament fetch below.
@@ -118,7 +121,20 @@ export default function TournamentDetailPage() {
   // The chosen stage lives in the URL (?stage=) so reload and Back keep it.
   const [searchParams, setSearchParams] = useSearchParams();
   useReturnPlace(!loading);
+  // Why the page couldn't load or refresh. Never replaces a page that is showing.
   const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  // Why an action was refused, kept where it was pressed: "tournament",
+  // "needs", or "event:<id>". The page stays on screen.
+  const [failures, setFailures] = useState<Record<string, string>>({});
+  const fail = (where: string, message: string) => setFailures((p) => ({ ...p, [where]: message }));
+  const clearFail = (where: string) =>
+    setFailures((p) => {
+      const rest = { ...p };
+      delete rest[where];
+      return rest;
+    });
+  const { say, notices } = useResults();
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [pendingDeleteEvent, setPendingDeleteEvent] = useState<EventSummary | null>(null);
   const [deletingEvent, setDeletingEvent] = useState(false);
@@ -355,15 +371,16 @@ export default function TournamentDetailPage() {
   // confirm can call it directly.
   const applyEventStatus = async (eventId: string, status: EventStatus) => {
     setBusyAction(`status:${eventId}`);
-    const { error: updErr } = await supabase
-      .from("events")
-      .update({ status })
-      .eq("id", eventId);
+    clearFail(`event:${eventId}`);
+    const refused = refusal(
+      await supabase.from("events").update({ status }).eq("id", eventId).select("id"),
+    );
     setBusyAction(null);
-    if (updErr) {
-      setError(updErr.message);
+    if (refused) {
+      fail(`event:${eventId}`, `Couldn't change the event's status. ${refused.message}`);
       return;
     }
+    say("Event status changed.", () => document.getElementById(`event-${eventId}`));
     await reload();
   };
 
@@ -415,7 +432,7 @@ export default function TournamentDetailPage() {
   // columns without enumerating each field.
   const copyEvent = async (eventId: string) => {
     setBusyAction(`copy:${eventId}`);
-    setError(null);
+    clearFail(`event:${eventId}`);
     const { data: src, error: fErr } = await supabase
       .from("events")
       .select("*")
@@ -423,22 +440,28 @@ export default function TournamentDetailPage() {
       .single();
     if (fErr || !src) {
       setBusyAction(null);
-      setError(fErr?.message ?? "Couldn't load the event to copy.");
+      fail(`event:${eventId}`, `Couldn't copy the event. ${fErr?.message ?? "It could not be loaded."}`);
       return;
     }
     // Drop identity/timestamps; keep every other column as-is.
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { id: _id, created_at: _created, deleted_at: _deleted, ...rest } = src;
-    const { error: insErr } = await supabase.from("events").insert({
-      ...rest,
-      name: `Copy of ${src.name}`,
-      status: "draft",
-    });
+    const refused = refusal(
+      await supabase
+        .from("events")
+        .insert({
+          ...rest,
+          name: `Copy of ${src.name}`,
+          status: "draft",
+        })
+        .select("id"),
+    );
     setBusyAction(null);
-    if (insErr) {
-      setError(insErr.message);
+    if (refused) {
+      fail(`event:${eventId}`, `Couldn't copy ${src.name}. ${refused.message}`);
       return;
     }
+    say(`Copied ${src.name} as a draft.`);
     await reload();
   };
 
@@ -450,17 +473,23 @@ export default function TournamentDetailPage() {
   const confirmDeleteEvent = async () => {
     if (!pendingDeleteEvent) return;
     setDeletingEvent(true);
-    setError(null);
-    const { error: updErr } = await supabase
-      .from("events")
-      .update({ deleted_at: new Date().toISOString() })
-      .eq("id", pendingDeleteEvent.event.id);
+    const gone = pendingDeleteEvent.event;
+    clearFail(`event:${gone.id}`);
+    const refused = refusal(
+      await supabase
+        .from("events")
+        .update({ deleted_at: new Date().toISOString() })
+        .eq("id", gone.id)
+        .select("id"),
+    );
     setDeletingEvent(false);
-    if (updErr) {
-      setError(updErr.message);
+    setPendingDeleteEvent(null);
+    if (refused) {
+      // The event stays in the list, with the reason on its card.
+      fail(`event:${gone.id}`, `Couldn't delete ${gone.name}. ${refused.message}`);
       return;
     }
-    setPendingDeleteEvent(null);
+    say(`Deleted ${gone.name}.`);
     await reload();
   };
 
@@ -470,15 +499,16 @@ export default function TournamentDetailPage() {
   const setTournamentStatus = async (status: TournamentStatus) => {
     if (!t) return;
     setBusyAction("tstatus");
-    const { error: updErr } = await supabase
-      .from("tournaments")
-      .update({ status })
-      .eq("id", t.id);
+    clearFail("tournament");
+    const refused = refusal(
+      await supabase.from("tournaments").update({ status }).eq("id", t.id).select("id"),
+    );
     setBusyAction(null);
-    if (updErr) {
-      setError(updErr.message);
+    if (refused) {
+      fail("tournament", `Couldn't change the tournament's status. ${refused.message}`);
       return;
     }
+    say(`Tournament is now ${status}.`, () => document.getElementById("stage-home"));
     await reload();
   };
 
@@ -512,9 +542,10 @@ export default function TournamentDetailPage() {
     );
     setRetryBusy(false);
     if (fnErr) {
-      setError(await extractFnError(fnErr));
+      fail("needs", `Couldn't retry the refunds. ${await extractFnError(fnErr)}`);
       return;
     }
+    clearFail("needs");
     setCancelResult(data as CancelResult);
   };
 
@@ -575,46 +606,55 @@ export default function TournamentDetailPage() {
     });
     setDenyBusy(false);
     if (fnErr) {
-      setError(await extractFnError(fnErr));
-    }
+      fail("needs", `Couldn't deny the refund. ${await extractFnError(fnErr)}`);
+    } else clearFail("needs");
     setDenyingWithdrawal(null);
     await reload();
   };
 
   const toggleCourt = async (eventId: string, courtNumber: number) => {
     setBusyAction(`court:${eventId}:${courtNumber}`);
+    clearFail(`event:${eventId}`);
     const existing = eventCourts.find(
       (c) => c.event_id === eventId && c.court_number === courtNumber,
     );
-    if (existing) {
-      const { error: delErr } = await supabase
-        .from("event_courts")
-        .delete()
-        .eq("event_id", eventId)
-        .eq("court_number", courtNumber);
-      setBusyAction(null);
-      if (delErr) {
-        setError(delErr.message);
-        return;
-      }
-    } else {
-      const { error: insErr } = await supabase
-        .from("event_courts")
-        .insert({ event_id: eventId, court_number: courtNumber });
-      setBusyAction(null);
-      if (insErr) {
-        setError(insErr.message);
-        return;
-      }
+    const refused = refusal(
+      existing
+        ? await supabase
+            .from("event_courts")
+            .delete()
+            .eq("event_id", eventId)
+            .eq("court_number", courtNumber)
+            .select("event_id")
+        : await supabase
+            .from("event_courts")
+            .insert({ event_id: eventId, court_number: courtNumber })
+            .select("event_id"),
+    );
+    setBusyAction(null);
+    if (refused) {
+      fail(`event:${eventId}`, `Couldn't ${existing ? "free" : "assign"} court ${courtNumber}. ${refused.message}`);
+      return;
     }
+    say(`Court ${courtNumber} ${existing ? "taken off" : "given to"} the event.`, () => document.getElementById(`event-${eventId}`));
     await reload();
   };
 
   if (!org) return null;
   if (loading)
     return <div style={{ color: inkMuted, fontSize: 14, fontFamily: bodyFontStack }}>Loading…</div>;
-  if (error) return <ErrorBox message={error} />;
-  if (!t) return null;
+  const refresh = async () => {
+    setRefreshing(true);
+    await reload();
+    setRefreshing(false);
+  };
+  // Nothing to show yet: say why, with a way to try again.
+  if (!t)
+    return error ? (
+      <div style={{ fontFamily: bodyFontStack }}>
+        <ActionError message={error} onRetry={refresh} retrying={refreshing} />
+      </div>
+    ) : null;
 
   const venueCourtCount = t.locations?.court_count ?? null;
   const courts = Array.from(
@@ -645,7 +685,8 @@ export default function TournamentDetailPage() {
     (isAdmin && pendingWithdrawals.length > 0) ||
     (openChangeRequestCount ?? 0) > 0 ||
     waitlisted > 0 ||
-    failedRefunds > 0;
+    failedRefunds > 0 ||
+    !!failures.needs;
   const shownEvents = events
     .map((s, i) => ({ s, i }))
     .sort(
@@ -680,6 +721,7 @@ export default function TournamentDetailPage() {
 
   return (
     <div className="td-page" style={{ fontFamily: bodyFontStack, color: ink }}>
+      {notices}
       <Link
         to={`/admin/${org.slug}/tournaments`}
         style={{ ...breadcrumbLinkStyle, display: "inline-flex", alignItems: "center", minHeight: 44, alignSelf: "flex-start" }}
@@ -692,6 +734,9 @@ export default function TournamentDetailPage() {
           <h1 style={pageH1Style}>{t.name}</h1>
           <TournamentStatusBadge status={t.status} />
         </div>
+        {!isAdmin && (
+          <p style={{ color: inkMuted, margin: "4px 0 0", fontSize: 13 }}>Owners and admins can change this.</p>
+        )}
         <p style={{ color: inkSoft, margin: "4px 0 0", fontSize: 14, lineHeight: 1.5 }}>
           {t.description || "No description."}
         </p>
@@ -718,10 +763,15 @@ export default function TournamentDetailPage() {
           <>
             {!t.location_id && (
               <>
-                Needs a venue —{" "}
-                <Link to={`/admin/${org.slug}/tournaments/${t.slug}/wizard`} style={{ color: courtBlue }}>
-                  choose one
-                </Link>
+                Needs a venue
+                {isAdmin ? (
+                  <>
+                    {" "}—{" "}
+                    <Link to={`/admin/${org.slug}/tournaments/${t.slug}/wizard`} style={{ color: courtBlue }}>
+                      choose one
+                    </Link>
+                  </>
+                ) : null}
                 .{" "}
               </>
             )}
@@ -730,6 +780,12 @@ export default function TournamentDetailPage() {
         }
         busy={busyAction === "tstatus"}
         onAction={onToolAction}
+        notice={
+          <>
+            {error && <ActionError message={error} onRetry={refresh} retrying={refreshing} />}
+            {failures.tournament && <ActionError message={failures.tournament} />}
+          </>
+        }
         needsYou={
           <NeedsYou empty={!hasNeeds} error={needsError}>
             {isAdmin && pendingWithdrawals.length > 0 && (
@@ -766,6 +822,7 @@ export default function TournamentDetailPage() {
                 linkLabel="Open waitlist"
               />
             )}
+            {failures.needs && <ActionError message={failures.needs} />}
             {failedRefunds > 0 && cancelResult && (
               <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", minHeight: 44, fontSize: 14, color: dangerFg }}>
                 <strong>{failedRefunds}</strong>
@@ -902,13 +959,18 @@ export default function TournamentDetailPage() {
                 </>
               ) : (
                 <>
-                  No venue —{" "}
-                  <Link
-                    to={`/admin/${org.slug}/tournaments/${t.slug}/wizard`}
-                    style={{ color: courtBlue, textDecoration: "none" }}
-                  >
-                    choose one
-                  </Link>
+                  No venue
+                  {isAdmin && (
+                    <>
+                      {" "}—{" "}
+                      <Link
+                        to={`/admin/${org.slug}/tournaments/${t.slug}/wizard`}
+                        style={{ color: courtBlue, textDecoration: "none" }}
+                      >
+                        choose one
+                      </Link>
+                    </>
+                  )}
                 </>
               )}
             </span>
@@ -933,7 +995,7 @@ export default function TournamentDetailPage() {
           <h2 style={sectionH2Style}>
             Events ({events.length})
           </h2>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+          {isAdmin && <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
             {/* Bulk edit — name, status, scheduled start, max teams,
                 event fee for every event at once. Per-event detail
                 edits still live on the per-event edit page. */}
@@ -961,7 +1023,7 @@ export default function TournamentDetailPage() {
             >
               + New event
             </Link>
-          </div>
+          </div>}
         </header>
 
         {events.length === 0 ? (
@@ -982,6 +1044,8 @@ export default function TournamentDetailPage() {
                 onToggleCourt={toggleCourt}
                 onDelete={() => setPendingDeleteEvent(s)}
                 onCopy={() => copyEvent(s.event.id)}
+                canManage={isAdmin}
+                failure={failures[`event:${s.event.id}`]}
               />
             ))}
           </div>
@@ -1122,6 +1186,8 @@ function EventCard({
   onToggleCourt,
   onDelete,
   onCopy,
+  canManage,
+  failure,
 }: {
   stage: Stage;
   summary: EventSummary;
@@ -1134,6 +1200,10 @@ function EventCard({
   onToggleCourt: (eventId: string, courtNumber: number) => Promise<void>;
   onDelete: () => void;
   onCopy: () => void;
+  /** Owners and admins only: the database refuses event changes from staff. */
+  canManage: boolean;
+  /** Why the last change to this event was refused. */
+  failure?: string;
 }) {
   const { event, teamCount, courtNumbers } = summary;
   const claimed = new Set(courtNumbers);
@@ -1184,6 +1254,7 @@ function EventCard({
 
   return (
     <div
+      id={`event-${event.id}`}
       style={{
         padding: 16,
         background: "#ffffff",
@@ -1262,7 +1333,7 @@ function EventCard({
               draft → ready → active. "Set up & start" deep-links to the
               Bracket Setup wizard (#1005), which marks ready, builds the
               bracket and starts the event with the check-in gate. */}
-          {(event.status === "draft" || event.status === "ready") &&
+          {canManage && (event.status === "draft" || event.status === "ready") &&
             (teamCount < 2 ? (
               <button type="button" disabled style={{ ...primaryBtn(true), opacity: 0.5 }}>
                 Set up &amp; start
@@ -1276,7 +1347,7 @@ function EventCard({
                 Set up &amp; start
               </Link>
             ))}
-          {event.status === "on_hold" && (
+          {canManage && event.status === "on_hold" && (
             <button
               onClick={() => onSetStatus(event.id, "active")}
               disabled={statusBusy}
@@ -1285,7 +1356,7 @@ function EventCard({
               Resume
             </button>
           )}
-          {event.status === "complete" && (
+          {canManage && event.status === "complete" && (
             <button
               onClick={() => onSetStatus(event.id, "verified")}
               disabled={statusBusy}
@@ -1304,10 +1375,11 @@ function EventCard({
           >
             Open →
           </Link>
-          <ActionMenu triggerStyle={secondaryBtn} items={moreItems} />
+          {canManage && <ActionMenu triggerStyle={secondaryBtn} items={moreItems} />}
         </div>
       </div>
-      {(event.status === "draft" || event.status === "ready") && teamCount < 2 && (
+      {failure && <ActionError message={failure} />}
+      {canManage && (event.status === "draft" || event.status === "ready") && teamCount < 2 && (
         <p style={{ margin: "8px 0 0", fontSize: 12, color: inkMuted }}>
           Add at least 2 teams first.
         </p>
@@ -1329,7 +1401,13 @@ function EventCard({
             id={`courts-${event.id}`}
             style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}
           >
-            {courts.length === 0 ? (
+            {!canManage ? (
+              <span style={{ color: inkSoft, fontSize: 13 }}>
+                {courtNumbers.length > 0
+                  ? `Courts ${[...courtNumbers].sort((a, b) => a - b).join(", ")}`
+                  : "No courts assigned yet."}
+              </span>
+            ) : courts.length === 0 ? (
               <span style={{ color: inkMuted, fontSize: 13 }}>
                 Set a court count on this tournament's venue to assign courts.
               </span>
@@ -1620,24 +1698,6 @@ function Empty({ children }: { children: React.ReactNode }) {
       }}
     >
       {children}
-    </div>
-  );
-}
-
-function ErrorBox({ message }: { message: string }) {
-  return (
-    <div
-      style={{
-        padding: "10px 14px",
-        background: dangerBg,
-        border: `1px solid ${dangerFg}`,
-        borderRadius: 6,
-        color: dangerFg,
-        fontSize: 13,
-        fontFamily: bodyFontStack,
-      }}
-    >
-      {message}
     </div>
   );
 }

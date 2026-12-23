@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -296,7 +296,8 @@ export default function TournamentsListPage() {
             {tournaments.map((t) => {
               const busy = loadingAction === t.id || pendingDeleteId === t.id;
               return (
-                <tr key={t.id} id={`tournament-${t.id}`} tabIndex={-1} style={{ borderBottom: `1px solid ${rule}`, background: gone[t.id] ? cream : undefined }}>
+                <Fragment key={t.id}>
+                <tr id={`tournament-${t.id}`} tabIndex={-1} style={{ borderBottom: `1px solid ${rule}`, background: gone[t.id] ? cream : undefined }}>
                   <td style={{ ...tdStyle, fontWeight: 500 }}>
                     {gone[t.id] === "Deleted" ? t.name : <Link
                       to={`/admin/${org.slug}/tournaments/${t.slug}`}
@@ -308,7 +309,6 @@ export default function TournamentsListPage() {
                     >
                       {t.name}
                     </Link>}
-                    {rowFailure[t.id] && <ActionError message={rowFailure[t.id]} />}
                   </td>
                   <td style={tdStyle}>
                     {/* Said here and by the buttons: a phone shows only one of the two. */}
@@ -327,13 +327,13 @@ export default function TournamentsListPage() {
                     style={{
                       ...tdStyle,
                       textAlign: "right",
-                      whiteSpace: "nowrap",
+                      padding: "12px 4px",
                     }}
                   >
                     {/* The buttons keep their space, so no column or row shifts. */}
                     <div style={{ position: "relative" }}>
                     {gone[t.id] && <span aria-hidden style={{ position: "absolute", right: 0, fontWeight: 600, color: inkSoft }}>{gone[t.id]}</span>}
-                    <div style={{ visibility: gone[t.id] ? "hidden" : undefined }}>
+                    <div style={{ visibility: gone[t.id] ? "hidden" : undefined, display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
                     {view === "current" ? (
                       <button
                         onClick={() => void setArchived(t, true)}
@@ -354,7 +354,7 @@ export default function TournamentsListPage() {
                     <button
                       onClick={() => initiateDelete(t)}
                       disabled={busy}
-                      style={{ ...rowActionBtn(busy, true), marginLeft: 12 }}
+                      style={rowActionBtn(busy, true)}
                     >
                       {pendingDeleteId === t.id ? "…" : "Delete"}
                     </button>
@@ -362,6 +362,14 @@ export default function TournamentsListPage() {
                     </div>
                   </td>}
                 </tr>
+                {rowFailure[t.id] && (
+                  <tr style={{ borderBottom: `1px solid ${rule}` }}>
+                    <td colSpan={canManage ? 5 : 4} style={{ ...tdStyle, paddingTop: 0 }}>
+                      <ActionError message={rowFailure[t.id]} />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               );
             })}
           </tbody>
@@ -433,7 +441,7 @@ const thStyle: CSSProperties = {
 };
 
 const tdStyle: CSSProperties = {
-  padding: "12px",
+  padding: "12px 8px",
 };
 
 function tabBtnStyle(selected: boolean): CSSProperties {

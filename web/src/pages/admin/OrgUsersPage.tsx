@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { useAuth } from "../../auth/AuthProvider";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { PlayerPicker, emptySelection, type PlayerSelection } from "../../components/PlayerPicker";
 import {
   fetchOrgMembers,
   addOrgMember,
+  resendOrgSignIn,
+  SharedEmailError,
   setOrgMemberRole,
   removeOrgMember,
   memberName,
@@ -13,6 +16,7 @@ import {
   ROLE_BLURBS,
   type OrgMember,
   type OrgRole,
+  type AddTarget,
 } from "../../lib/orgMembers";
 import {
   ink,
@@ -57,7 +61,14 @@ export default function OrgUsersPage() {
   const [actionErr, setActionErr] = useState<string | null>(null);
 
   const [showAdd, setShowAdd] = useState(false);
-  const [addEmail, setAddEmail] = useState("");
+  // Who is being added — found by search, or a new person typed in.
+  const [addSel, setAddSel] = useState<PlayerSelection>(emptySelection);
+  // Set when the address belongs to someone with a different name (families
+  // share emails): the admin has to say it's intended before access is granted.
+  const [sharedPrompt, setSharedPrompt] = useState<{ otherName: string; email: string } | null>(null);
+  // Access was granted but the sign-in email didn't go out: say both, and offer again.
+  const [emailFail, setEmailFail] = useState<{ userId: string; name: string; email: string } | null>(null);
+  const [resendBusy, setResendBusy] = useState(false);
   // Admin is the common case — someone helping run the org, not a site owner.
   const [addRole, setAddRole] = useState<OrgRole>("admin");
   const [addBusy, setAddBusy] = useState(false);
@@ -155,30 +166,68 @@ export default function OrgUsersPage() {
     }
   };
 
+  // What the form knows about the pick: who, which address a sign-in email
+  // would go to, and whether it's ready.
+  const pick = describePick(addSel, members ?? []);
+
   // Granting owner is a hand-over whichever door it comes through, so the Add
   // form asks the same question the row's Role picker does.
   const onAddSubmit = () => {
-    if (!addEmail.trim()) return;
+    if (!pick.ready) return;
     if (addRole === "owner") setOwnerAddPending(true);
     else void onAdd();
   };
 
-  const onAdd = async () => {
-    const email = addEmail.trim();
-    if (!email) return;
+  const resetAdd = () => {
+    setAddSel(emptySelection);
+    setAddRole("admin");
+    setSharedPrompt(null);
+    setShowAdd(false);
+  };
+
+  const onAdd = async (confirmShared = false) => {
+    if (!pick.ready || !pick.target) return;
     setAddBusy(true);
     setActionMsg(null);
     setActionErr(null);
+    setEmailFail(null);
     try {
-      setMembers(await addOrgMember(org.id, email, addRole));
-      setActionMsg(`${email} now has ${ROLE_LABELS[addRole].toLowerCase()} access to ${org.name}.`);
-      setAddEmail("");
-      setAddRole("admin");
-      setShowAdd(false);
+      const res = await addOrgMember(org.id, pick.target, addRole, confirmShared);
+      setMembers(res.members);
+      const what = `${pick.name} now has ${ROLE_LABELS[addRole].toLowerCase()} access to ${org.name}.`;
+      if (res.emailError && res.userId) {
+        setEmailFail({ userId: res.userId, name: pick.name, email: pick.signInEmail ?? "" });
+        setActionMsg(null);
+      } else {
+        setActionMsg(
+          res.emailSent && pick.signInEmail
+            ? `${what} We emailed a sign-in link to ${pick.signInEmail}.`
+            : what,
+        );
+      }
+      resetAdd();
     } catch (e) {
-      setActionErr((e as { message?: string })?.message ?? "Could not add that person.");
+      if (e instanceof SharedEmailError) {
+        setSharedPrompt({ otherName: e.otherName, email: e.email });
+      } else {
+        setActionErr((e as { message?: string })?.message ?? "Could not add that person.");
+      }
     } finally {
       setAddBusy(false);
+    }
+  };
+
+  const onResend = async () => {
+    if (!emailFail) return;
+    setResendBusy(true);
+    try {
+      await resendOrgSignIn(org.id, emailFail.userId);
+      setActionMsg(`We emailed a sign-in link to ${emailFail.email}.`);
+      setEmailFail(null);
+    } catch (e) {
+      setActionErr((e as { message?: string })?.message ?? "The email didn’t go out.");
+    } finally {
+      setResendBusy(false);
     }
   };
 
@@ -197,7 +246,7 @@ export default function OrgUsersPage() {
     );
   };
 
-  const addDisabled = addBusy || addEmail.trim().length === 0;
+  const addDisabled = addBusy || !pick.ready;
 
   return (
     <div style={{ maxWidth: 760, fontFamily: bodyFontStack }}>
@@ -242,6 +291,26 @@ export default function OrgUsersPage() {
           {actionErr}
         </div>
       )}
+      {emailFail && (
+        <div
+          ref={scrollIntoView}
+          style={{ ...statusPanelStyle("danger"), marginTop: 20 }}
+          role="alert"
+        >
+          <div>
+            {emailFail.name} now has access, but the sign-in email to {emailFail.email} didn’t
+            go out.
+          </div>
+          <button
+            type="button"
+            style={{ ...ctaSecondaryStyle, marginTop: 12, minHeight: 44 }}
+            disabled={resendBusy}
+            onClick={() => void onResend()}
+          >
+            {resendBusy ? "Sending…" : "Send the email again"}
+          </button>
+        </div>
+      )}
       {orphanNote && (
         <div
           ref={scrollIntoView}
@@ -261,27 +330,23 @@ export default function OrgUsersPage() {
         <div style={{ ...panelMutedStyle, marginTop: 20 }}>
           <h2 style={{ fontSize: 16, color: ink, margin: "0 0 4px" }}>Add a person</h2>
           <p style={{ fontSize: 13, color: inkMuted, margin: "0 0 16px", lineHeight: 1.5 }}>
-            They need an account on the site first — access is granted to a login, so have
-            them sign in once before you add them.
+            Search for someone already in the system, or add them as new — we’ll set up their
+            login and email them a sign-in link.
           </p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12 }}>
-            <label style={{ flex: "1 1 240px", minWidth: 0 }}>
-              <span style={labelStyle}>Email address</span>
-              <input
-                type="email"
-                value={addEmail}
-                autoComplete="off"
-                placeholder="them@example.com"
-                onChange={(e) => {
-                  setAddEmail(e.target.value);
+            <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+              <PlayerPicker
+                label="Person"
+                selection={addSel}
+                onChange={(s) => {
+                  setAddSel(s);
+                  setSharedPrompt(null);
                   if (actionErr) setActionErr(null);
                 }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !addDisabled) onAddSubmit();
-                }}
-                style={tapInputStyle}
+                requireEmail
+                hidePhone
               />
-            </label>
+            </div>
             <label style={{ flex: "0 1 160px", minWidth: 0 }}>
               <span style={labelStyle}>Role</span>
               <select
@@ -297,10 +362,23 @@ export default function OrgUsersPage() {
               </select>
             </label>
           </div>
+          <p
+            role="status"
+            aria-live="polite"
+            style={{
+              fontSize: 13,
+              lineHeight: 1.5,
+              margin: "12px 0 0",
+              color: pick.noteTone === "warn" ? "#8a1c1c" : inkSoft,
+              overflowWrap: "anywhere",
+            }}
+          >
+            {pick.note ?? "Choose a person to add."}
+          </p>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 16 }}>
             <button
               type="button"
-              style={addDisabled ? ctaPrimaryDisabledStyle : ctaPrimaryStyle}
+              style={{ ...(addDisabled ? ctaPrimaryDisabledStyle : ctaPrimaryStyle), minHeight: 44 }}
               disabled={addDisabled}
               onClick={onAddSubmit}
             >
@@ -308,10 +386,9 @@ export default function OrgUsersPage() {
             </button>
             <button
               type="button"
-              style={ctaSecondaryStyle}
+              style={{ ...ctaSecondaryStyle, minHeight: 44 }}
               onClick={() => {
-                setShowAdd(false);
-                setAddEmail("");
+                resetAdd();
                 setActionErr(null);
               }}
             >
@@ -426,7 +503,7 @@ export default function OrgUsersPage() {
           destructive={false}
           body={
             <>
-              <strong>{addEmail.trim()}</strong> will get full access to {org.name}, including
+              <strong>{pick.name}</strong> will get full access to {org.name}, including
               adding and removing other owners — you included.
             </>
           }
@@ -435,6 +512,27 @@ export default function OrgUsersPage() {
           onConfirm={async () => {
             setOwnerAddPending(false);
             await onAdd();
+          }}
+        />
+      )}
+
+      {sharedPrompt && (
+        <ConfirmModal
+          title="That email belongs to someone else"
+          destructive={false}
+          body={
+            <>
+              <strong>{sharedPrompt.email}</strong> is the login for{" "}
+              <strong>{sharedPrompt.otherName}</strong>. Giving {pick.name} access means{" "}
+              {sharedPrompt.otherName} signs in with it too, and the sign-in link goes to that
+              address. Is that what you want?
+            </>
+          }
+          confirmLabel="Yes, give access"
+          onCancel={() => setSharedPrompt(null)}
+          onConfirm={async () => {
+            setSharedPrompt(null);
+            await onAdd(true);
           }}
         />
       )}
@@ -464,6 +562,72 @@ export default function OrgUsersPage() {
       )}
     </div>
   );
+}
+
+type Pick = {
+  ready: boolean;
+  name: string;
+  target: AddTarget | null;
+  // Where a sign-in email would go (null = none will be sent).
+  signInEmail: string | null;
+  note: string | null;
+  noteTone: "info" | "warn";
+};
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Turns the picker's selection into what the Add button needs, and the one
+// sentence that tells the admin what pressing it will do.
+function describePick(sel: PlayerSelection, members: OrgMember[]): Pick {
+  const none: Pick = { ready: false, name: "", target: null, signInEmail: null, note: null, noteTone: "info" };
+  if (sel.mode === "empty") return none;
+
+  if (sel.mode === "new") {
+    const first = sel.firstName.trim();
+    const last = sel.lastName.trim();
+    const email = sel.email.trim();
+    const name = `${first} ${last}`.trim();
+    const ok = !!first && !!last && EMAIL_RE.test(email);
+    return {
+      ready: ok,
+      name,
+      target: ok ? { newPerson: { firstName: first, lastName: last, email } } : null,
+      signInEmail: email || null,
+      note: ok ? `Adds ${name} and emails a sign-in link to ${email}.` : "First name, last name and email are all needed.",
+      noteTone: "info",
+    };
+  }
+
+  const p = sel.player;
+  const name = `${p.first_name} ${p.last_name}`.trim();
+  if (p.auth_user_id) {
+    if (members.some((m) => m.userId === p.auth_user_id)) {
+      return { ...none, name, note: `${name} already has access.`, noteTone: "warn" };
+    }
+    return {
+      ready: true,
+      name,
+      target: { playerId: p.id },
+      signInEmail: null,
+      note: `${name} can sign in now. No email will be sent.`,
+      noteTone: "info",
+    };
+  }
+  const email = (sel.emailDraft || p.email || "").trim();
+  if (!email) {
+    return { ...none, name, note: `We have no email for ${name}. Add one so we can send their sign-in link.` };
+  }
+  if (!EMAIL_RE.test(email)) {
+    return { ...none, name, note: "That email address doesn’t look right.", noteTone: "warn" };
+  }
+  return {
+    ready: true,
+    name,
+    target: { playerId: p.id, email },
+    signInEmail: email,
+    note: `${name} has no login yet. Pressing Add creates one and sends a sign-in link to ${email}.`,
+    noteTone: "info",
+  };
 }
 
 function MemberRow({

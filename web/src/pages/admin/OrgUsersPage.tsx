@@ -344,6 +344,7 @@ export default function OrgUsersPage() {
                   if (actionErr) setActionErr(null);
                 }}
                 requireEmail
+                hidePhone
               />
             </div>
             <label style={{ flex: "0 1 160px", minWidth: 0 }}>

@@ -4748,3 +4748,5 @@ Replaced the stage tabs / big button / "also at this stage" list with the approv
 - Reviewer asked for evidence, not code. Added before/after 390px shots (`docs/screenshots/1393/`) and a platform-admin "Switch org" phone test; PR body now states what ran: new spec 7/7 and 70 mock-based mobile specs green on Pixel against a local dev server; 18 DB-backed specs and the iPhone (WebKit) project not runnable here.
 - No PR-triggered CI runs these specs (e2e workflow is nightly and needs test-DB secrets), so no check run exists for the head.
 - Next: reviewer re-review; if a green check is required, add a PR workflow for the mock-based mobile specs (separate change).
+## 2026-12-23 — #1393 rework 2 on PR #1394: current page no longer yellow (Builder)
+Design re-check failed the rebased head: the current-page row and "My Tournaments" were both yellow. Current page now bold + light tint + left bar (NavLink sets aria-current); yellow stays only on the one CTA. FAIL (6d1af586…) and new PASS (ce66ccfd…) verdicts committed. Phone spec renamed `mock-admin-one-phone-menu.spec.ts` so the mock phone config actually runs it (7/7 on Pixel). Next: reviewer re-review.

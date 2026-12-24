@@ -15,6 +15,7 @@ import { PartnerInvitesProvider } from "./components/PartnerInvitesContext";
 import PendingPaymentsBar from "./components/PendingPaymentsBar";
 import { PendingPaymentsProvider } from "./components/PendingPaymentsContext";
 import SiteHeader from "./components/SiteHeader";
+import OrgNavProvider from "./components/OrgNavProvider";
 import AdminIndexPage from "./pages/admin/AdminIndexPage";
 import AdminLayout from "./pages/admin/AdminLayout";
 import { OwnersAndAdmins } from "./components/OwnersAndAdmins";
@@ -132,6 +133,7 @@ export default function App() {
   const tv = isTvPath(useLocation().pathname);
   return (
     <CustomDomainProvider>
+    <OrgNavProvider>
     <PartnerInvitesProvider>
     <PendingPaymentsProvider>
       {/* Non-prod strip across the very top (TEST / DEV). Renders nothing on
@@ -613,6 +615,7 @@ export default function App() {
       {!tv && <ConsentBanner />}
     </PendingPaymentsProvider>
     </PartnerInvitesProvider>
+    </OrgNavProvider>
     </CustomDomainProvider>
   );
 }

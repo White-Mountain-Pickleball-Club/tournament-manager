@@ -288,10 +288,11 @@ test("the bar's numbers follow a change made on the page", async ({ page }) => {
   await btn.click();
   await reveal(all, "Change requests (2)");
   await page.keyboard.press("Escape");
-  await page.evaluate(async () => {
-    const { supabase } = await import(/* @vite-ignore */ "/src/supabase.ts" as string);
-    await supabase.from("tournament_change_requests").update({ status: "approved" }).eq("id", "c-1");
-  });
+  // Make the change the way an organizer does, on the page itself (no dev-only
+  // module import, so this also runs against a built, deployed site).
+  await page.getByRole("button", { name: "Respond" }).click();
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Respond" })).toHaveCount(0);
   await btn.click();
   await reveal(all, "Change requests (1)");
 });

@@ -7,7 +7,7 @@ import { test, expect, type Page } from "@playwright/test";
 const T0 = "2026-12-14T00:00:00Z";
 const ORG = { id: "org-1", name: "Demo Club", slug: "demo", created_at: T0, updated_at: T0, deleted_at: null };
 
-async function setup(page: Page, role = "owner") {
+async function setup(page: Page, role = "owner", platformAdmin = false) {
   const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
   const user = { id: "u-1", aud: "authenticated", role: "authenticated", email: "org@example.com", app_metadata: {}, user_metadata: {}, created_at: T0 };
   const session = { access_token: "mock", refresh_token: "mock", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user };
@@ -20,6 +20,7 @@ async function setup(page: Page, role = "owner") {
     const pick = (rows: unknown[]) => route.fulfill(json(single ? (rows[0] ?? null) : rows));
     if (req.method() !== "GET" && req.method() !== "HEAD") return route.fulfill({ status: 204, body: "" });
     if (u.includes("/rpc/")) return route.fulfill(json([]));
+    if (u.includes("/platform_admins")) return pick(platformAdmin ? [{ user_id: "u-1" }] : []);
     if (u.includes("/organizations")) return pick([ORG]);
     if (u.includes("/organization_members")) return pick([{ role, organization_id: "org-1" }]);
     return pick([]);
@@ -73,4 +74,26 @@ test("768 wide keeps the sidebar and no phone org menu", async ({ page }) => {
   await page.goto("/admin/demo/tournaments");
   await expect(page.locator("aside.admin-sidebar")).toBeVisible();
   await expect(page.getByRole("button", { name: /menu/i })).toHaveCount(0);
+});
+
+test("platform admin can switch org from the phone menu", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 664 });
+  await setup(page, "owner", true);
+  await page.goto("/admin/demo/tournaments");
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.locator("#site-menu").getByRole("button", { name: /Switch org/ }).click();
+  await expect(page.locator("#site-menu").getByRole("link", { name: /Demo Club/ })).toBeVisible();
+  await expect(page.locator("#site-menu").getByRole("link", { name: "+ Create organization" })).toBeVisible();
+});
+
+test("screenshots: phone menu closed and open", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setup(page);
+  await page.goto("/admin/demo/tournaments");
+  await expect(page.locator(".admin-mobile-orgname")).toBeVisible();
+  if (process.env.SHOT_DIR) {
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/closed.png` });
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.screenshot({ path: `${process.env.SHOT_DIR}/open.png` });
+  }
 });

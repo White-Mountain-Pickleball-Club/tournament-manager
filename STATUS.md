@@ -4744,3 +4744,7 @@ Server (#1382): `admin-org-members` add takes a person (found by search, or new 
 
 ## 2026-12-23 — #1392 tournament admin home: one row of buttons per stage (Builder)
 Replaced the stage tabs / big button / "also at this stage" list with the approved mockup layout: title, one row (stage picker · dark main · up to two more · All tools), Needs you, status line, events by stage, Details (right column at 980px+). One tool list (`tournamentStage.ts`: `stageRow`, `stageNote`, `groupedTools`), `StageHome` + `AllToolsPanel` shared with every other tournament page via `TournamentHeaderRow`; `ActionMenu` got `triggerClassName`. Container queries in `index.css` (`.td-*`), 1400px cap. Tests: `mock-admin-stage-row.spec.ts` (8 sizes × 5 stages × both menus, 320→1800 sweep, keyboard) + updated old specs. Screenshots in `docs/screenshots/1392/`. Next: review + merge; merging the two phone menus stays its own card.
+## 2026-12-23 — #1393 rework on PR #1394: one phone menu (Builder)
+- Reviewer asked for evidence, not code. Added before/after 390px shots (`docs/screenshots/1393/`) and a platform-admin "Switch org" phone test; PR body now states what ran: new spec 7/7 and 70 mock-based mobile specs green on Pixel against a local dev server; 18 DB-backed specs and the iPhone (WebKit) project not runnable here.
+- No PR-triggered CI runs these specs (e2e workflow is nightly and needs test-DB secrets), so no check run exists for the head.
+- Next: reviewer re-review; if a green check is required, add a PR workflow for the mock-based mobile specs (separate change).

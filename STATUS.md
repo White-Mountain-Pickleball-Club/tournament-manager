@@ -5,6 +5,14 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-23 — Tournament admin, one row of buttons per stage: mockup approved, build queued
+
+- Ron approved the layout ("Build it!"): `mockups/tournament-admin-stages.html` (one page, reflows 320 to 1920+;
+  footer drop-down shows eight tournament states). Redesigns the stage home from #1347/#1348.
+- Design critic PASS `11ca5fc381e54806` after two FAILs; all three verdicts kept. Chrome only, not real Safari.
+- Two `build:agreed` cards for Mr. Robot: the tournament page itself, and one phone menu instead of two.
+- This branch is mockup + verdicts only; the page build brings it in. Nothing shipped yet.
+
 ## 2026-12-21 — Waitlist on a bracket's Teams tab (#1341)
 
 - Names (#1326) and Family (#1327) are LIVE on PROD: promotion #1335, merged 2026-12-21T04:24Z.

@@ -4750,3 +4750,6 @@ Replaced the stage tabs / big button / "also at this stage" list with the approv
 - Next: reviewer re-review; if a green check is required, add a PR workflow for the mock-based mobile specs (separate change).
 ## 2026-12-23 — #1393 rework 2 on PR #1394: current page no longer yellow (Builder)
 Design re-check failed the rebased head: the current-page row and "My Tournaments" were both yellow. Current page now bold + light tint + left bar (NavLink sets aria-current); yellow stays only on the one CTA. FAIL (6d1af586…) and new PASS (ce66ccfd…) verdicts committed. Phone spec renamed `mock-admin-one-phone-menu.spec.ts` so the mock phone config actually runs it (7/7 on Pixel). Next: reviewer re-review.
+
+## 2026-12-24 — Promotion gate money rule narrowed (#1398)
+- Rule (b) content check now skips INTERNAL_PATHS and blanks comments, string/template text, unquoted object keys and JSX text first; real calls/identifiers still fire. Replay over the #1397 diff: no content hits, only money paths by name. Self-tests added.

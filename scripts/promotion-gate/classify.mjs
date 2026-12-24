@@ -1,7 +1,7 @@
 // Classify a promotion's diff into (a) data loss, (b) money, (c) member-facing.
 // Pure: takes files, returns a verdict. FAILS CLOSED — see `errors` and `unclassified`.
 import { analyzeSqlDetailed } from './sql.mjs';
-import { MONEY_PATHS, MONEY_CONTENT, MEMBER_PATHS, INTERNAL_PATHS, TEST_PATH, LOCAL_ONLY_SQL } from './rules.mjs';
+import { MONEY_PATHS, MONEY_CONTENT, blankLiterals, MEMBER_PATHS, INTERNAL_PATHS, TEST_PATH, LOCAL_ONLY_SQL } from './rules.mjs';
 
 const any = (list, p) => list.some((re) => re.test(p));
 
@@ -29,8 +29,8 @@ export function classify(files) {
 
       const moneyPath = any(MONEY_PATHS, p);
       if (moneyPath) v.b.push({ path: p, why: 'money path' });
-      else if (!/\.(md|sql)$/.test(p) && !TEST_PATH.test(p) && typeof f.added === 'string') {
-        const m = MONEY_CONTENT.exec(f.added);
+      else if (!/\.(md|sql)$/.test(p) && !TEST_PATH.test(p) && !any(INTERNAL_PATHS, p) && typeof f.added === 'string') {
+        const m = MONEY_CONTENT.exec(blankLiterals(f.added));
         if (m) v.b.push({ path: p, why: `adds money-moving code (${m[0]})` });
       }
       const memberPath = any(MEMBER_PATHS, p);

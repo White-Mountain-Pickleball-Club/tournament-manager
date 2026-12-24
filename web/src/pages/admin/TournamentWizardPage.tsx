@@ -1,14 +1,17 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { ChevronDown } from "lucide-react";
 import { supabase } from "../../supabase";
 import { SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { useTournamentNav } from "../../lib/tournamentNav";
 import { LocationPicker } from "../../components/LocationPicker";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { PricingTiersEditor } from "../../components/PricingTiersEditor";
@@ -126,6 +129,14 @@ export default function TournamentWizardPage() {
     : "basics";
 
   const [tournament, setTournament] = useState<Tournament | null>(null);
+  // The address of the tournament as last saved. "Save & continue" saves and
+  // then moves on within one click, before React has re-rendered with the new
+  // address, so the move reads it from here (first save, or a changed address).
+  const savedSlug = useRef<string | null>(null);
+  useEffect(() => {
+    savedSlug.current = null;
+  }, [routeSlug]);
+  const { refresh: refreshHeader } = useTournamentNav();
   const [events, setEvents] = useState<Event[]>([]);
   const eventCount = events.length;
   // Counts for the edit-mode rail summaries (Coupons / Tournament contacts).
@@ -329,7 +340,7 @@ export default function TournamentWizardPage() {
   // (the component returns null before reaching any call site if org is absent).
   const goStep = useCallback(
     (id: StepId) => {
-      const slug = tournament?.slug ?? routeSlug;
+      const slug = savedSlug.current ?? tournament?.slug ?? routeSlug;
       if (slug) {
         navigate(`/admin/${org!.slug}/tournaments/${slug}/wizard/${id}`);
       } else {
@@ -398,6 +409,7 @@ export default function TournamentWizardPage() {
         setError(insErr?.message ?? "Failed to create tournament.");
         return false;
       }
+      savedSlug.current = data.slug;
       setTournament(data);
       // Transition from /new/basics to the resume URL at the basics
       // step — the caller (saveAndContinue) will then advance to events.
@@ -437,7 +449,9 @@ export default function TournamentWizardPage() {
         ? `Registration reopened — it now closes ${newCloses.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}.`
         : null,
     );
+    savedSlug.current = data.slug;
     setTournament(data);
+    refreshHeader();
     // Slug may have changed — keep URL in sync with same step.
     if (data.slug !== routeSlug) {
       navigate(
@@ -583,6 +597,7 @@ export default function TournamentWizardPage() {
       .is("deleted_at", null)
       .order("created_at", { ascending: true });
     setEvents(data ?? []);
+    refreshHeader();
   };
 
   const addDefaultEvents = async (divisions: DefaultDivision[]) => {
@@ -802,7 +817,6 @@ export default function TournamentWizardPage() {
         onSaveExit={() => void saveAndExit()}
         publishable={publishBlockers.length === 0}
         editMode={editMode}
-        statusLabel={tournament?.status ?? "draft"}
         sectionMeta={sectionMeta}
       />
 
@@ -1109,7 +1123,6 @@ function Rail({
   onSaveExit,
   publishable,
   editMode,
-  statusLabel,
   sectionMeta,
 }: {
   steps: StepMeta[];
@@ -1129,16 +1142,22 @@ function Rail({
   // (content-based state + current value per row, all clickable) rather
   // than a linear numbered stepper.
   editMode: boolean;
-  statusLabel: string;
   sectionMeta: Record<
     StepId,
     { state: "done" | "attention" | "empty"; summary: string }
   >;
 }) {
   const currentIdx = steps.findIndex((s) => s.id === current);
+  // Phone only: the list is folded into this button (see .wiz-fold).
+  const [open, setOpen] = useState(false);
+  const pick = (id: StepId) => {
+    setOpen(false);
+    onPick(id);
+  };
   return (
     <aside className="wiz-rail" style={railStyle}>
-      <div>
+      {/* A saved tournament's name and status are in the header above. */}
+      {!editMode && <div>
         <div style={{ fontSize: 11, color: inkMuted, textTransform: "uppercase", letterSpacing: 0.5, fontFamily: bodyFontStack }}>
           Tournament
         </div>
@@ -1150,8 +1169,8 @@ function Rail({
             display: "inline-block",
             marginTop: 6,
             padding: "2px 8px",
-            background: editMode && statusLabel === "published" ? successBg : ruleSoft,
-            color: editMode && statusLabel === "published" ? successFg : inkMuted,
+            background: ruleSoft,
+            color: inkMuted,
             borderRadius: 3,
             fontSize: 10,
             fontWeight: 600,
@@ -1160,9 +1179,23 @@ function Rail({
             fontFamily: bodyFontStack,
           }}
         >
-          {editMode ? statusLabel : "Draft"}
+          Draft
         </div>
-      </div>
+      </div>}
+
+      <button
+        type="button"
+        className="wiz-fold"
+        aria-expanded={open}
+        aria-controls="wiz-sections"
+        onClick={() => setOpen((o) => !o)}
+        style={foldBtnStyle}
+      >
+        <span style={{ flex: 1, textAlign: "left" }}>Section: {steps[currentIdx]?.title}</span>
+        <ChevronDown size={18} aria-hidden="true" style={{ transform: open ? "rotate(180deg)" : undefined }} />
+      </button>
+
+      <div id="wiz-sections" className={`wiz-sections${open ? " open" : ""}`} style={sectionsStyle}>
 
       <ol style={stepListStyle}>
         {steps.map((s, i) => {
@@ -1175,7 +1208,7 @@ function Rail({
               <li key={s.id}>
                 <button
                   type="button"
-                  onClick={() => onPick(s.id)}
+                  onClick={() => pick(s.id)}
                   style={sectionRowStyle(isCurrent)}
                 >
                   <span style={sectionIndicatorStyle(meta.state)}>
@@ -1212,7 +1245,7 @@ function Rail({
                 type="button"
                 disabled={disabled}
                 title={disabled ? forwardBlocker ?? undefined : undefined}
-                onClick={() => onPick(s.id)}
+                onClick={() => pick(s.id)}
                 style={{
                   ...stepBtnStyle(state),
                   opacity: disabled ? 0.45 : 1,
@@ -1260,10 +1293,12 @@ function Rail({
         </div>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <button
+      <button
           type="button"
-          onClick={onPublish}
+          onClick={() => {
+            setOpen(false);
+            onPublish();
+          }}
           // Publish navigates to Review (a forward step), so the
           // rail-guard blocker applies here too: can't skip past an
           // incomplete required step by clicking Publish.
@@ -1285,10 +1320,13 @@ function Rail({
         >
           {publishable ? "Review & publish →" : "Publish (needs more info)"}
         </button>
+      </div>
+
         <button
           type="button"
           onClick={onSaveExit}
           style={{
+            minHeight: 44,
             padding: "8px 14px",
             background: "transparent",
             color: inkSoft,
@@ -1301,7 +1339,6 @@ function Rail({
         >
           Save &amp; exit
         </button>
-      </div>
     </aside>
   );
 }
@@ -3081,6 +3118,25 @@ const railStyle: CSSProperties = {
   flexDirection: "column",
   gap: 16,
 };
+
+// Shown on phones only (.wiz-fold in index.css).
+const foldBtnStyle: CSSProperties = {
+  display: "none",
+  alignItems: "center",
+  gap: 8,
+  minHeight: 44,
+  padding: "0 14px",
+  background: "#ffffff",
+  border: `1px solid ${inkMuted}`,
+  borderRadius: 6,
+  color: ink,
+  fontFamily: bodyFontStack,
+  fontSize: 15,
+  fontWeight: 600,
+  cursor: "pointer",
+};
+
+const sectionsStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 16 };
 
 const stepListStyle: CSSProperties = {
   listStyle: "none",

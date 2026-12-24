@@ -5,6 +5,20 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-24 — One header on every page of a tournament (#1396)
+
+- Ron, on test: "I would expect the navigation to remain consistent -- when I clicked on Waitlist the top nav changed".
+  Cause: only the home had the title strip and row; 20 pages had a back link + All tools, and setup had nothing.
+- `TournamentLayout` now mounts the header once around every `tournaments/:tournamentSlug/*` route. It shows the stage
+  being looked at (kept per tab), marks the open page, and carries all tools; a status action pressed on an inner page
+  runs on the home. `TournamentHeaderRow` is gone; pages inside an event use `EventBackLink`.
+- Setup: section list folds into one button on phones. "Save & continue" now reads the just-saved address from a ref,
+  because the first save moves from `new/` into the layout and remounts the page.
+- `mock-admin-same-header.spec.ts` clicks page to page (every row button and All tools link, 5 stages, 2 widths) and
+  compares the header. Earlier checks only looked at each page on its own, which is how this got through.
+- Known: leaving setup with unsaved changes doesn't warn (as before). Not run on a real iPhone.
+- The pending PROD approval (release PR #1368) is pinned to the version before this; raise it again after the merge.
+
 ## 2026-12-23 — Tournament admin, one row of buttons per stage: mockup approved, build queued
 
 - Ron approved the layout ("Build it!"): `mockups/tournament-admin-stages.html` (one page, reflows 320 to 1920+;

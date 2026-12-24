@@ -7,7 +7,6 @@ import {
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Database } from "../../types/supabase";
 import {
@@ -346,7 +345,6 @@ export default function BulkEventsEditPage() {
   return (
     <div style={{ maxWidth: 1100, fontFamily: bodyFontStack }}>
       <header style={{ marginBottom: 24 }}>
-        <TournamentHeaderRow backTo={backUrl} backLabel={tournament.name} currentToolId="edit-events" />
         <h1 style={{ margin: "8px 0 4px", fontSize: 22, fontFamily: displayFontStack, color: ink }}>Edit all events</h1>
         <p style={{ color: inkSoft, margin: 0, fontSize: 14 }}>
           Quick edits across every event. For format / gender / point

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
+import { useTournamentNav } from "../../lib/tournamentNav";
 import PendingPartnerInvitesPanel from "./PendingPartnerInvitesPanel";
 import {
   RegistrationEditorModal,
@@ -246,6 +246,11 @@ export default function AttendeesPage() {
     setSearchParams(v === "events" ? { view: "events" } : {}, { replace: true });
   const [editing, setEditing] = useState<EditableRegistration | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // The header shows these numbers too.
+  const { refresh: refreshHeader } = useTournamentNav();
+  useEffect(() => {
+    if (reloadKey > 0) refreshHeader();
+  }, [reloadKey, refreshHeader]);
   const [exporting, setExporting] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -475,7 +480,6 @@ export default function AttendeesPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="attendees" />
 
       <div
         style={{

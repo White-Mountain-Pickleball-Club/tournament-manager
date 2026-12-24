@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
+import { useTournamentNav } from "../../lib/tournamentNav";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
 import {
   loadWaitlists,
@@ -50,6 +50,11 @@ export default function TournamentWaitlistPage() {
   const [filter, setFilter] = useState("");
   // Bump to refetch after an add / offer / remove (same pattern as Attendees).
   const [reloadKey, setReloadKey] = useState(0);
+  // The header shows these numbers too.
+  const { refresh: refreshHeader } = useTournamentNav();
+  useEffect(() => {
+    if (reloadKey > 0) refreshHeader();
+  }, [reloadKey, refreshHeader]);
 
   useEffect(() => {
     if (!org || !tournamentSlug) return;
@@ -139,12 +144,10 @@ export default function TournamentWaitlistPage() {
   if (loading || !tournament)
     return <div style={{ color: inkMuted }}>Loading…</div>;
 
-  const base = `/admin/${org.slug}/tournaments/${tournament.slug}`;
   const q = filter.trim().toLowerCase();
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <TournamentHeaderRow backTo={base} backLabel={tournament.name} currentToolId="waitlist" />
       <h1 style={displayHeading}>Waitlist</h1>
       <p
         style={{

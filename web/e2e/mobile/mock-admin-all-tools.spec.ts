@@ -54,7 +54,7 @@ async function setup(page: Page, status = "published") {
 
 const base = "/admin/demo/tournaments/winter-open";
 
-// #1348 phone check (D-0047): the All tools menu sits beside the back link on
+// #1348 phone check (D-0047): the All tools menu is the same on
 // other tournament pages; the page you are on is marked and nothing scrolls sideways.
 for (const [path, label] of [["checkin", "Check-in"], ["courts", "Court manager"]] as const) {
   test(`All tools on ${path}: opens, marks current page, no sideways scroll (phone)`, async ({ page }) => {
@@ -70,9 +70,9 @@ for (const [path, label] of [["checkin", "Check-in"], ["courts", "Court manager"
     await expect(current).toHaveText(label);
     await expect(all.getByRole("link", { name: label, exact: true })).toHaveCount(0);
     await reveal(all, "Schedule");
-    // status changes stay on the tournament home
-    await expect(all.getByText("Cancel tournament")).toHaveCount(0);
-    await expect(all.getByText("Close registration")).toHaveCount(0);
+    // the same list as the tournament home, status changes included (#1396)
+    await expect(all.getByText("Cancel tournament")).toBeVisible();
+    await reveal(all, "Close registration");
     const o = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(o).toBeLessThanOrEqual(1);
   });

@@ -5,7 +5,6 @@ import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { useResults } from "../../hooks/useResults";
 import { refusal } from "../../lib/refused";
 import { ActionError } from "../../components/ActionError";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Database } from "../../types/supabase";
 import {
@@ -245,9 +244,6 @@ export default function TournamentContactsPage({
 
   return (
     <div style={outerStyle}>
-      {!embedded && (
-        <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="contacts" />
-      )}
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: isStaff ? 4 : 20 }}>
         <h1 style={{ ...pageH1Style, margin: 0 }}>Tournament Contacts</h1>

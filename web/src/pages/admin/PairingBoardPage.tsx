@@ -8,7 +8,7 @@ import {
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
+import { EventBackLink } from "../../components/EventBackLink";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Database } from "../../types/supabase";
 import {
@@ -329,7 +329,7 @@ export default function PairingBoardPage() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
       <div>
-        <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`} backLabel={event.name} />
+        <EventBackLink to={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`} name={event.name} />
         <h1 style={{ margin: "12px 0 4px", fontSize: 22, color: ink }}>
           Pair teams
         </h1>

@@ -58,7 +58,11 @@ export async function setupMock(
     if (u.includes("/tournaments")) return pick([{ ...TOURN, ...opts.tournament, status }]);
     if (u.includes("/event_registrations")) return pick([]);
     if (u.includes("/event_courts")) return pick([]);
-    if (u.includes("/events")) return pick(events);
+    if (u.includes("/events")) {
+      // One event's own pages ask for it by id.
+      const id = new URL(u).searchParams.get("id")?.match(/^eq\.(.+)$/)?.[1];
+      return pick(id ? events.filter((e) => (e as { id: string }).id === id).map((e) => ({ ...(e as object), tournaments: { ...TOURN, ...opts.tournament, status } })) : events);
+    }
     return pick([]);
   });
   await page.route("**/auth/v1/**", (r) => r.fulfill(json({ user })));

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
+import { EventBackLink } from "../../components/EventBackLink";
 import { matchLabel, playoffStageLabel } from "../../lib/matchLabel";
 import type { Database } from "../../types/supabase";
 import {
+  ink,
   inkSoft,
   inkMuted,
   bg,
@@ -16,6 +17,7 @@ import {
   dangerBg,
   dangerFg,
   bodyFontStack,
+  headingFontStack,
 } from "../../lib/publicTheme";
 
 type Event = Database["public"]["Tables"]["events"]["Row"];
@@ -194,9 +196,11 @@ export default function ScorecardsPage() {
     <div className="scorecards-page">
       <style>{printCss}</style>
 
+      <div className="no-print">
+        <EventBackLink to={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`} name={event.name} />
+        <h1 style={{ margin: "4px 0 12px", fontSize: 22, fontFamily: headingFontStack, color: ink }}>Scorecards</h1>
+      </div>
       <div className="no-print" style={toolbarStyle}>
-        <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`} backLabel={event.name} />
-        <div style={{ flex: 1 }} />
         <label style={filterLabel}>
           Stage:
           <select

@@ -271,6 +271,13 @@ textarea {
     position: static !important;
     min-width: 0;
   }
+  /* The section list folds into one button so the form is in view. */
+  .wiz-fold {
+    display: flex !important;
+  }
+  .wiz-sections:not(.open) {
+    display: none !important;
+  }
   .sched-table,
   .sched-table tbody,
   .sched-table tr,
@@ -320,18 +327,19 @@ textarea {
    queries), except the title bar, which switches where the left menu does.
    Colours and fonts arrive as --td-* variables set from publicTheme.ts. */
 .td-page { container-type: inline-size; display: flex; flex-direction: column; max-width: 1400px; }
-.td-page *, .td-hdr * { box-sizing: border-box; min-width: 0; }
-.td-page svg, .td-hdr svg { flex: none; }
-.td-page :focus-visible, .td-hdr :focus-visible { outline: 3px solid var(--td-blue); outline-offset: 2px; }
-.td-page [hidden], .td-hdr [hidden] { display: none !important; }
+.td-page * { box-sizing: border-box; min-width: 0; }
+.td-page svg { flex: none; }
+.td-page :focus-visible { outline: 3px solid var(--td-blue); outline-offset: 2px; }
+.td-page [hidden] { display: none !important; }
 .td-ib { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: inherit; flex: none; text-decoration: none; }
-.td-sub { display: flex; align-items: center; gap: 6px; background: var(--td-ink); color: var(--td-bg); margin: -20px -16px 16px; padding: 8px 16px 10px 8px; }
-.td-sub h1 { font: 600 16px/1.25 var(--td-body); margin: 0; overflow-wrap: anywhere; }
-.td-sub p { margin: 2px 0 0; font: 12px/1.4 var(--td-mono); opacity: 0.85; }
+.td-sub { display: flex; align-items: center; gap: 6px; background: var(--td-ink); color: var(--td-bg); margin: 0 -16px 16px; padding: 8px 16px 10px 8px; }
+.td-sub .td-name { font: 600 16px/1.25 var(--td-body); margin: 0; overflow-wrap: anywhere; }
+.td-up { display: flex; align-items: center; gap: 6px; color: inherit; text-decoration: none; }
+.td-sub .td-line { margin: 2px 0 0; font: 12px/1.4 var(--td-mono); opacity: 0.85; }
 @media (min-width: 768px) {
   .td-sub { background: none; color: var(--td-ink); margin: 0 0 16px; padding: 0 0 0 0; }
-  .td-sub h1 { font: 400 26px/1.15 var(--td-display); }
-  .td-sub p { font-size: 13px; margin-top: 4px; }
+  .td-sub .td-name { font: 400 26px/1.15 var(--td-display); }
+  .td-sub .td-line { font-size: 13px; margin-top: 4px; }
 }
 .td-bar { position: relative; margin-bottom: 18px; scroll-margin-top: 12px; }
 .td-row { display: grid; grid-template-columns: repeat(var(--td-n, 5), minmax(0, 1fr)); gap: 6px; }
@@ -340,6 +348,9 @@ textarea {
 .td-b > svg { width: 24px; height: 24px; }
 .td-b .td-num { font: 700 22px/24px var(--td-body); letter-spacing: 0; }
 .td-b.f { background: var(--td-ink); color: var(--td-bg); }
+/* The page that is open: a bar along the top edge, in the button's text colour. */
+.td-b[aria-current="page"] { box-shadow: inset 0 5px 0 currentColor; }
+.td-b.td-blank { border-color: var(--td-rule); background: var(--td-cream); cursor: default; }
 .td-b.n { background: var(--td-warn); border-color: var(--td-warnfg); }
 .td-b.st { background: var(--td-cream); border-color: var(--td-muted); }
 .td-b[disabled] { background: #5b6169; border-color: #5b6169; color: var(--td-bg); cursor: default; }
@@ -426,10 +437,6 @@ textarea {
 @container (min-width: 980px) {
   .td-cols { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 32px; align-items: start; }
   .td-dt { border-left: 1px solid var(--td-rule); padding-left: 24px; }
-  .td-sub h1 { font-size: 32px; }
+  .td-sub .td-name { font-size: 32px; }
 }
 @media (max-width: 479px) { .td-pn:not(.s) .td-t { flex: 1 1 auto; } }
-/* Other tournament pages: back link + All tools on one line. */
-.td-hdr { container-type: inline-size; position: relative; }
-@media print { .td-hdr { display: none !important; } }
-.td-hdr .td-pn { flex: 1 1 100%; margin-top: 4px; }

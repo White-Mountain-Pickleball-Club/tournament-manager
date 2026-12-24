@@ -12,7 +12,7 @@ import { assignSuggestions } from "../../lib/courtSuggestions";
 import MatchTimer from "../../components/MatchTimer";
 import { plannedMinutesFor } from "../../lib/matchTiming";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
+import { EventBackLink } from "../../components/EventBackLink";
 import { autoTransitionEventStatus } from "../../lib/eventStatus";
 import {
   matchLabel,
@@ -403,7 +403,7 @@ export default function CourtManagerPage() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       <div>
-        <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`} backLabel={event.name} />
+        <EventBackLink to={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`} name={event.name} />
         <div
           style={{
             display: "flex",

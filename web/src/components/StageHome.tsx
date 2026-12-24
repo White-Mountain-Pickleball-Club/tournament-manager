@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown } from "lucide-react";
-import { AllToolsPanel } from "./AllToolsMenu";
+import { AllToolsPanel } from "./AllToolsPanel";
 import { AllToolsIcon, ROW_ICON, STAGE_ICON } from "./stageIcons";
 import { fitPanelOnScreen, movePanelFocus, useMenuDismiss } from "../hooks/useMenuDismiss";
 import {
@@ -12,11 +12,12 @@ import {
   type Stage,
   type Tool,
   type ToolContext,
+  type ToolId,
 } from "../lib/tournamentStage";
 import { dangerFg, headingFontStack, ink, warnBg, warnFg } from "../lib/publicTheme";
 
-// The button row of the tournament admin home (#1392, built from
-// mockups/tournament-admin-stages.html): stage picker, one dark main button,
+// The button row of a tournament, the same on every one of its pages (#1392,
+// #1396; built from mockups/tournament-admin-stages.html; TournamentLayout mounts it): stage picker, one dark main button,
 // up to two more, then All tools. The stage picker only changes the view; the
 // tournament's own stage ("Now") never moves from browsing.
 
@@ -29,6 +30,7 @@ export function StageHome({
   tools,
   ctx,
   facts,
+  currentToolId,
   busy,
   onAction,
 }: {
@@ -39,6 +41,8 @@ export function StageHome({
   tools: Tool[];
   ctx: ToolContext;
   facts: RowFacts;
+  /** The page that is open; its button is marked. Absent on the home. */
+  currentToolId?: ToolId;
   busy: boolean;
   onAction: (a: NonNullable<Tool["action"]>) => void;
 }) {
@@ -69,8 +73,8 @@ export function StageHome({
     const cls = `td-b${main ? " f" : ""}${it.warn ? " n" : ""}`;
     const inner = (
       <>
-        {it.number !== undefined ? (
-          <b className="td-num">{it.number ?? "…"}</b>
+        {it.number != null ? (
+          <b className="td-num">{it.number}</b>
         ) : (
           <Icon aria-hidden="true" />
         )}
@@ -85,7 +89,12 @@ export function StageHome({
       );
     if (tool.to)
       return (
-        <Link key={it.toolId} to={tool.to} className={cls}>
+        <Link
+          key={it.toolId}
+          to={tool.to}
+          className={cls}
+          aria-current={it.toolId === currentToolId ? "page" : undefined}
+        >
           {inner}
         </Link>
       );
@@ -163,7 +172,8 @@ export function StageHome({
             id="stage-all-tools"
             tools={tools}
             publicPath={ctx.publicPath}
-            currentStage={stage}
+            currentStage={tools.find((t) => t.id === currentToolId)?.group ?? stage}
+            currentToolId={currentToolId}
             busy={busy}
             onAction={onAction}
             onPick={() => setOpen(null)}

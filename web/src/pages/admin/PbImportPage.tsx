@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
+import { useTournamentNav } from "../../lib/tournamentNav";
 import {
   parsePbFile,
   parseAttendees,
@@ -52,6 +52,7 @@ export default function PbImportPage() {
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
+  const { refresh: refreshHeader } = useTournamentNav();
   const [summary, setSummary] = useState<PbImportSummary | null>(null);
 
   useEffect(() => {
@@ -119,9 +120,10 @@ export default function PbImportPage() {
     } catch (e) {
       setError((e as { message?: string })?.message ?? "Import failed.");
     } finally {
+      refreshHeader();
       setImporting(false);
     }
-  }, [org, tournament, attendees]);
+  }, [org, tournament, attendees, refreshHeader]);
 
   const totals = plan ? planTotals(plan) : null;
   const duprCoverage = useMemo(() => {
@@ -140,7 +142,6 @@ export default function PbImportPage() {
 
   return (
     <div style={{ padding: "24px 32px", maxWidth: 820, fontFamily: bodyFontStack, color: ink }}>
-      <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournamentSlug}`} backLabel={tournament?.name ?? "Tournament"} currentToolId="import-pb" />
       <h1 style={pageH1Style}>Import from PickleballBrackets</h1>
       <p style={{ fontSize: 14, color: inkSoft, lineHeight: 1.6, maxWidth: 640 }}>
         Registration and division setup happen on PickleballBrackets.com. When

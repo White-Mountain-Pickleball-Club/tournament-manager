@@ -49,7 +49,7 @@ svg{width:22px;height:22px;flex:none;stroke:currentColor;fill:none;stroke-width:
 .dt dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:10px 0 0;font-size:15px;color:var(--soft)}.dt dt{color:var(--mute)}.dt dd{margin:0}.lk{min-height:44px;min-width:44px;padding:0 4px;color:var(--blue);text-decoration:underline;text-underline-offset:2px;font-weight:500}.dt dt,.dt dd{display:flex;align-items:center;min-height:28px}.dt>p{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--rule);font-size:15px;color:var(--soft);max-width:75ch}
 .b[disabled]{background:#5b6169;border-color:#5b6169;cursor:default}.nd{border:1px solid var(--warnfg);background:var(--warn);border-radius:8px;padding:10px 14px;margin-bottom:18px}.nd h2{font:400 15px/1.3 var(--cond);letter-spacing:.06em;text-transform:uppercase;margin:0}.nd div{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;min-height:48px}.nd div.two{flex-wrap:nowrap}.nd div+div:not(.two){border-top:1px solid #d9c98a}.nd span{flex:1 1 180px}.nd .bt{background:#fff}
 .em{background:#fff;border:1px dashed var(--mute);border-radius:8px;padding:18px 14px;color:var(--soft)}
-.ft label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0;font-weight:600;color:var(--ink)}.ft select{min-height:44px;max-width:100%;font:inherit;font-weight:500;padding:0 10px;border:1px solid var(--mute);border-radius:6px;background:#fff;color:var(--ink)}.ft input{width:24px;height:24px}.ft .ck2{min-height:44px}
+.em p{margin:0}.em .bt{margin-top:12px}.g .gw{font-weight:600}.nd>div{padding:8px 0}.nd>div:last-child{padding-bottom:0}.ft label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:8px 0;font-weight:600;color:var(--ink)}.ft select{min-height:44px;max-width:100%;font:inherit;font-weight:500;padding:0 10px;border:1px solid var(--mute);border-radius:6px;background:#fff;color:var(--ink)}.ft input{width:24px;height:24px}.ft .ck2{min-height:44px}
 .ft{border-top:1px solid var(--rule);background:var(--cream);color:var(--soft);font-size:14px;padding:12px 16px}
 @media(max-width:359px){.row{gap:4px}.b{font-size:12px;letter-spacing:0;padding-inline:0}.in{padding-inline:12px}}
 /* short phones: a long list scrolls inside its box */
@@ -112,14 +112,14 @@ function row(z){var s=z.st;switch(view){
  default:return [['report','Summary','',s==='draft'||s==='cancelled'],['people','Attendees'],['brief','Thank-you note']]}}
 function live(z){return z.e.filter(function(e){return e.s==='active'})}
 function note(z){var h,p='';
+ if(z.st==='cancelled')return sec('This tournament is cancelled',view==='wrapup'?'There is nothing to report.':'Reactivate it from Build to work on it again.');
  if(view==='signups')return '';
- if(view==='build'){if(z.st==='cancelled')return sec('This tournament is cancelled','Reactivate it to work on it again.');
-  var c=[['Dates: Dec 29',1],[z.e.length?'Events: '+z.e.length:'Events: none yet',z.e.length],['Entry fee: $55.00',1],[z.v?'Venue: White Mountain Pickleball Club':'Venue: not chosen yet',z.v]],all=c.every(function(x){return x[1]});
+ if(view==='build'){  var c=[['Dates: Dec 29',1],[z.e.length?'Events: '+z.e.length:'Events: none yet',z.e.length],['Entry fee: $55.00',1],[z.v?'Venue: White Mountain Pickleball Club':'Venue: not chosen yet',z.v]],all=c.every(function(x){return x[1]});
   return '<section class="note"><h2>'+(all?(z.st==='draft'?'Ready to publish':'Everything is filled in'):'Finish setting up')+'</h2>'+(all&&z.st==='draft'?'<p>You check everything once more before it goes public.</p>':'')+'<ul class="ck">'+c.map(function(x){return '<li class="'+(x[1]?'y':'')+'"><i aria-hidden="true">'+(x[1]?'✓':'!')+'</i>'+(x[1]?x[0]:'<strong>'+x[0]+'</strong>')+'</li>'}).join('')+'</ul></section>'}
  if(view==='setup'){h=z.at==='run'?'Play has started':z.at==='wrapup'?'Every event is finished':'Get ready to play';p=z.at==='run'?'1 event is still to set up.':z.at==='wrapup'?'Nothing is left to set up.':z.st==='published'?'Registration is still open. Start with the times.':z.st==='closed'?'No events are set up yet. Start with the times.':'This tournament isn\'t published yet.';
   return sec(h,p+(z.v?'':' No venue yet: <button type="button" class="lk">choose one</button>'))}
  if(view==='run'){return live(z).length?sec('Playing now','1 event is live, on 3 courts.'):z.at==='wrapup'?sec('Every event is finished','Check the results in Wrap up.'):sec('Nothing is playing yet','Live events show here once you start one.')}
- return z.at==='wrapup'?sec('Finish up','2 events still need their results checked.'):z.at==='run'?sec('Not finished yet','1 event is finished. The rest show here as they end.'):sec('Not finished yet','There is nothing to report until the tournament has been played.')}
+ return z.at==='wrapup'?sec('Finish up','2 events still need their results checked.'):z.at==='run'?sec('Not finished yet','1 event is finished. The rest show here as they end.'):sec('Not finished yet',z.st==='draft'?'There is nothing to report until the tournament has been played.':'Events show here as they finish.')}
 function sec(h,p){return '<section class="note"><h2>'+h+'</h2><p>'+p+'</p></section>'}
 function card(e,z){var s=e.s,when=(s==='active'?'Started ':'Tue, Dec 29 · ')+e.t,bar='',why='',b,tag,cls='',line=e.k+' teams · '+(s==='active'?'courts 1, 2 and 3':e.c?e.c+' courts':'no courts yet');
  var pre=s==='draft'||s==='ready',open=[s==='active'?'Open live event':'Open event',''];
@@ -132,7 +132,7 @@ function card(e,z){var s=e.s,when=(s==='active'?'Started ':'Tue, Dec 29 · ')+e.
  else b=s==='active'?[open,['Courts ('+e.c+')','q']]:[open];
  b=b.concat([['More','q']]);
  return '<article class="ev"><div><h3>'+esc(e.n)+'</h3> <span class="bg '+cls+'">'+tag+'</span><p>'+line+'</p><p class="w">'+when+'</p>'+bar+why+'</div><div class="ac">'+b.map(function(x){return '<button type="button" class="bt'+(x[1]?' q':'')+'"'+(x[2]?' disabled':'')+(x[1]==='q'?' aria-haspopup="true"':'')+'>'+esc(x[0])+(x[1]==='q'?' ▾':'')+'</button>'}).join('')+'</div></article>'}
-function groups(z){var e=z.e.slice(),o={active:0,ready:1,draft:1,complete:2,verified:3};if(!e.length)return grp('Events (0)','<p class="em">No events yet. Add one to start registering teams.</p>');
+function groups(z){var e=z.e.slice(),o={active:0,ready:1,draft:1,complete:2,verified:3};if(!e.length)return grp('Events (0)','<div class="em"><p>No events yet. Add one to start registering teams.</p>'+(view==='build'?'':'<button type="button" class="bt">+ New event</button>')+'</div>');
  var f=function(a){return a.map(function(x){return card(x,z)}).join('')};
  if(view==='run')e.sort(function(a,b){return o[a.s]-o[b.s]});
  if(view==='setup'&&z.at==='setup')return grp('Events to set up (3)',f(e));

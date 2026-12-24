@@ -4753,3 +4753,7 @@ Design re-check failed the rebased head: the current-page row and "My Tournament
 
 ## 2026-12-24 — Promotion gate money rule narrowed (#1398)
 - Rule (b) content check now skips INTERNAL_PATHS and blanks comments, string/template text, unquoted object keys and JSX text first; real calls/identifiers still fire. Replay over the #1397 diff: no content hits, only money paths by name. Self-tests added.
+
+## 2026-12-24 — Nightly E2E red on main (#1401)
+- Cause: mobile Playwright projects matched `**/mobile/**`, loading `admin-stage-helpers.ts` as a test; 4 specs refused. Fix: match `**/mobile/**/*.spec.ts` (PR #1402).
+- Next: confirm the next nightly run on main starts tests; red then means a real test failure.

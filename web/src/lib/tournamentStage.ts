@@ -9,12 +9,12 @@ type EventStatus = Database["public"]["Enums"]["event_status"];
 
 export type Stage = "build" | "signups" | "setup" | "run" | "wrapup";
 
-export const STAGES: readonly { key: Stage; label: string }[] = [
-  { key: "build", label: "Build" },
-  { key: "signups", label: "Sign-ups" },
-  { key: "setup", label: "Set up" },
-  { key: "run", label: "Run" },
-  { key: "wrapup", label: "Wrap up" },
+export const STAGES: readonly { key: Stage; label: string; desc: string }[] = [
+  { key: "build", label: "Build", desc: "Details, events and publishing" },
+  { key: "signups", label: "Sign-ups", desc: "Players, waitlist and coupons" },
+  { key: "setup", label: "Set up", desc: "Times, courts and check-in" },
+  { key: "run", label: "Run", desc: "Play the events" },
+  { key: "wrapup", label: "Wrap up", desc: "Check results and say thanks" },
 ];
 
 export function parseStage(v: string | null): Stage | null {
@@ -70,8 +70,8 @@ export function eventStageRank(stage: Stage, status: EventStatus): number {
 }
 
 // ── Tool list ────────────────────────────────────────────────────────────
-// One array. Each stage filters it, and All tools renders all of it, so a
-// button is never defined twice.
+// One array. The stage row picks from it, and All tools renders all of it,
+// so a button is never defined twice.
 
 export type ToolContext = {
   base: string; // /admin/:org/tournaments/:slug
@@ -80,6 +80,8 @@ export type ToolContext = {
   isOwnerOrAdmin: boolean;
   acceptsDonations: boolean;
   eventCount: number;
+  /** Open change requests, shown beside the tool; unknown on other pages. */
+  changeRequests?: number | null;
 };
 
 export type ToolId =
@@ -90,11 +92,13 @@ export type ToolId =
   | "edit"
   | "new-event"
   | "edit-events"
+  | "merge-events"
   | "import-pb"
   | "contacts"
   | "attendees"
   | "waitlist"
   | "coupons"
+  | "change-requests"
   | "donations"
   | "public-page"
   | "close-registration"
@@ -116,12 +120,14 @@ export type Tool = {
   to?: string;
   /** Tournament-status change this button performs (confirmed where it was). */
   action?: "publish" | "close" | "reopen-registration" | "complete" | "reopen" | "reactivate" | "cancel";
-  /** Where it appears as a short-list tool; All tools lists every tool. */
-  stages: Stage[];
+  /** The All tools group it is listed under. */
+  group: Stage;
+  /** Shown beside the label when present (Change requests). */
+  count?: number | null;
   danger?: boolean;
 };
 
-const OWNER_ONLY: ToolId[] = ["continue-setup", "review-publish", "edit", "new-event", "edit-events", "courts"];
+const OWNER_ONLY: ToolId[] = ["continue-setup", "review-publish", "edit", "new-event", "edit-events", "merge-events", "courts"];
 
 export function allTools(c: ToolContext): Tool[] {
   const { base, status } = c;
@@ -135,98 +141,212 @@ export function allTools(c: ToolContext): Tool[] {
   const isPublicStatus =
     status === "published" || status === "closed" || status === "completed";
 
-  add({ id: "continue-setup", label: "Continue setup", to: `${base}/wizard`, stages: ["build"] }, status === "draft");
-  add({ id: "review-publish", label: "Review & publish", to: `${base}/wizard/review`, stages: ["build"] }, status === "draft");
-  add({ id: "publish", label: "Publish", action: "publish", stages: [] }, status === "draft");
-  add({ id: "reactivate", label: "Reactivate", action: "reactivate", stages: ["build"] }, status === "cancelled");
-  add({ id: "edit", label: "Edit details", to: `${base}/wizard`, stages: ["build"] });
-  add({ id: "new-event", label: "+ New event", to: `${base}/events/new`, stages: ["build"] });
-  add({ id: "edit-events", label: "Edit all events", to: `${base}/events/edit`, stages: ["build"] }, c.eventCount > 0);
-  add({ id: "import-pb", label: "Import from PickleballBrackets", to: `${base}/import-pb`, stages: ["build"] });
-  add({ id: "contacts", label: "Tournament contacts", to: `${base}/wizard/contacts`, stages: ["build"] });
-  add({ id: "attendees", label: "Attendees", to: `${base}/attendees`, stages: ["signups", "wrapup"] });
-  add({ id: "waitlist", label: "Waitlist", to: `${base}/waitlist`, stages: ["signups"] });
-  add({ id: "coupons", label: "Coupons", to: `${base}/wizard/coupons`, stages: ["signups"] }, c.isOwnerOrAdmin);
-  add({ id: "donations", label: "Donations", to: `${base}/donations`, stages: ["signups", "wrapup"] }, c.acceptsDonations);
-  add({ id: "public-page", label: "Public page", stages: ["signups", "run", "wrapup"] }, isPublicStatus);
-  add({ id: "close-registration", label: "Close registration", action: "close", stages: ["signups"] }, status === "published");
-  add({ id: "reopen-registration", label: "Reopen registration", action: "reopen-registration", stages: ["setup"] }, status === "closed");
-  add({ id: "schedule", label: "Schedule", to: `${base}/schedule`, stages: ["setup", "run"] });
-  add({ id: "checkin", label: "Check-in", to: `${base}/checkin`, stages: ["setup", "run"] });
-  add({ id: "briefing", label: "Player briefing", to: `${base}/briefing`, stages: ["setup", "wrapup"] });
-  add({ id: "courts", label: "Court manager", to: `${base}/courts`, stages: ["setup", "run"] });
-  add({ id: "offline", label: "Offline field", to: `${base}/offline-field`, stages: ["setup", "run"] });
-  add({ id: "mark-complete", label: "Mark complete", action: "complete", stages: ["setup", "run"] }, status === "closed");
-  add({ id: "summary", label: "Summary report", to: `${base}/summary`, stages: ["wrapup"] });
-  add({ id: "reopen", label: "Reopen", action: "reopen", stages: ["wrapup"] }, status === "completed");
+  add({ id: "continue-setup", label: "Continue setup", to: `${base}/wizard`, group: "build" }, status === "draft");
+  add({ id: "review-publish", label: "Review & publish", to: `${base}/wizard/review`, group: "build" }, status === "draft");
+  add({ id: "publish", label: "Publish", action: "publish", group: "build" }, status === "draft");
+  add({ id: "reactivate", label: "Reactivate", action: "reactivate", group: "build" }, status === "cancelled");
+  add({ id: "edit", label: "Edit details", to: `${base}/wizard`, group: "build" });
+  add({ id: "new-event", label: "New event", to: `${base}/events/new`, group: "build" });
+  add({ id: "edit-events", label: "Edit all events", to: `${base}/events/edit`, group: "build" }, c.eventCount > 0);
+  add({ id: "merge-events", label: "Merge events", to: `${base}/events/merge`, group: "build" }, c.eventCount > 1);
+  add({ id: "import-pb", label: "Import from PickleballBrackets", to: `${base}/import-pb`, group: "build" });
+  add({ id: "contacts", label: "Tournament contacts", to: `${base}/wizard/contacts`, group: "build" });
+  add({ id: "attendees", label: "Attendees", to: `${base}/attendees`, group: "signups" });
+  add({ id: "waitlist", label: "Waitlist", to: `${base}/waitlist`, group: "signups" });
+  add({ id: "coupons", label: "Coupons", to: `${base}/wizard/coupons`, group: "signups" }, c.isOwnerOrAdmin);
+  add({ id: "change-requests", label: "Change requests", to: `${base}/change-requests`, group: "signups", count: c.changeRequests }, true);
+  add({ id: "donations", label: "Donations", to: `${base}/donations`, group: "signups" }, c.acceptsDonations);
+  add({ id: "public-page", label: "Public page", group: "signups" }, isPublicStatus);
+  add({ id: "close-registration", label: "Close registration", action: "close", group: "signups" }, status === "published");
+  add({ id: "schedule", label: "Schedule", to: `${base}/schedule`, group: "setup" });
+  add({ id: "checkin", label: "Check-in", to: `${base}/checkin`, group: "setup" });
+  add({ id: "briefing", label: "Player briefing", to: `${base}/briefing`, group: "setup" });
+  add({ id: "reopen-registration", label: "Reopen registration", action: "reopen-registration", group: "setup" }, status === "closed");
+  add({ id: "courts", label: "Court manager", to: `${base}/courts`, group: "run" });
+  add({ id: "offline", label: "Offline field", to: `${base}/offline-field`, group: "run" });
+  add({ id: "mark-complete", label: "Mark complete", action: "complete", group: "run" }, status === "closed");
+  add({ id: "summary", label: "Summary report", to: `${base}/summary`, group: "wrapup" });
+  add({ id: "reopen", label: "Reopen", action: "reopen", group: "wrapup" }, status === "completed");
   add(
-    { id: "cancel", label: "Cancel tournament", action: "cancel", stages: [], danger: true },
+    { id: "cancel", label: "Cancel tournament", action: "cancel", group: "build", danger: true },
     status === "draft" || status === "published" || status === "closed",
   );
   return tools;
 }
 
-// The one filled button for a stage, and (when it cannot work) why.
-export type StageFocus = { id: ToolId; disabledReason?: string };
+// ── The row of buttons under the title ───────────────────────────────────
+// Stage picker, then the main (dark) button and up to two more, then All
+// tools. This returns the middle three.
 
-export function stageFocus(
-  stage: Stage,
-  c: ToolContext,
-  readyToPublish: boolean,
-): StageFocus {
+export type RowIcon =
+  | "pin" | "plus" | "send" | "edit" | "redo" | "contacts" | "people" | "waitlist"
+  | "coupon" | "schedule" | "check" | "briefing" | "courts" | "report" | "thanks";
+
+export type RowItem = {
+  toolId: ToolId;
+  label: string;
+  icon: RowIcon;
+  /** Big number instead of an icon (the player count). */
+  number?: number | null;
+  warn?: boolean;
+  disabledReason?: string;
+};
+
+export type StageRow = { main: RowItem; others: RowItem[] };
+
+export type RowFacts = {
+  hasVenue: boolean;
+  eventCount: number;
+  playerCount: number | null;
+  waitlisted: number;
+};
+
+export function stageRow(stage: Stage, c: ToolContext, f: RowFacts, tools: Tool[]): StageRow {
+  const has = (id: ToolId) => tools.some((t) => t.id === id);
+  const item = (toolId: ToolId, label: string, icon: RowIcon, extra: Partial<RowItem> = {}): RowItem => ({ toolId, label, icon, ...extra });
+  const keep = (list: RowItem[]) => list.filter((r) => has(r.toolId));
+
+  let main: RowItem;
+  let rest: RowItem[];
   if (!c.isOwnerOrAdmin) {
     // Staff have no building or court tools: land them on what they can do.
-    return { id: stage === "build" || stage === "signups" ? "attendees" : stage === "wrapup" ? "summary" : stage === "setup" ? "schedule" : "checkin" };
+    const plain: Record<Stage, [ToolId, string, RowIcon]> = {
+      build: ["attendees", "Attendees", "people"],
+      signups: ["attendees", "Attendees", "people"],
+      setup: ["schedule", "Schedule", "schedule"],
+      run: ["checkin", "Check-in", "check"],
+      wrapup: ["summary", "Summary", "report"],
+    };
+    const [id, label, icon] = plain[stage];
+    main = item(id, label, icon, id === "attendees" ? { number: f.playerCount } : {});
+  } else {
+    main = MAIN_FOR[stage](c, f);
   }
   switch (stage) {
     case "build":
-      if (c.status === "cancelled") return { id: "reactivate" };
-      if (c.status !== "draft")
-        return { id: "edit" };
-      return { id: readyToPublish ? "review-publish" : "continue-setup" };
+      rest = [
+        main.toolId === "edit" ? item("new-event", "New event", "plus") : item("edit", "Edit details", "edit"),
+        item("contacts", "Contacts", "contacts"),
+      ];
+      break;
     case "signups":
-      return { id: "attendees" };
+      rest = [item("waitlist", "Waitlist", "waitlist", { number: f.waitlisted, warn: f.waitlisted > 0 }), item("coupons", "Coupons", "coupon")];
+      break;
     case "setup":
-      return { id: "schedule" };
+      rest = [item("checkin", "Check-in", "check"), item("briefing", "Player briefing", "briefing")];
+      break;
     case "run":
-      return { id: "courts" };
+      rest = [item("checkin", "Check-in", "check"), item("schedule", "Schedule", "schedule")];
+      break;
     case "wrapup":
-      return c.status === "draft" || c.status === "cancelled"
-        ? { id: "summary", disabledReason: "Nothing to report until the tournament has been played." }
-        : { id: "summary" };
+      rest = [item("attendees", "Attendees", "people"), item("briefing", "Thank-you note", "thanks")];
+      break;
   }
+  const seen = new Set<ToolId>([main.toolId]);
+  const others = keep(rest).filter((r) => (seen.has(r.toolId) ? false : (seen.add(r.toolId), true))).slice(0, 2);
+  // Staff who cannot use the main tool get the first of the others instead.
+  if (!has(main.toolId) && others.length) return { main: others[0], others: others.slice(1) };
+  return { main, others };
 }
 
-// Order the short list a person would work through; the filled tool is
-// pulled out by the caller. Max 5 secondary tools.
-const SHORT_LIST_ORDER: Record<Stage, ToolId[]> = {
-  build: ["edit", "new-event", "edit-events", "import-pb", "contacts"],
-  signups: ["waitlist", "coupons", "donations", "public-page", "close-registration"],
-  setup: ["checkin", "briefing", "courts", "offline", "reopen-registration", "mark-complete"],
-  run: ["checkin", "schedule", "offline", "public-page", "mark-complete"],
-  wrapup: ["attendees", "briefing", "donations", "public-page", "reopen"],
+const MAIN_FOR: Record<Stage, (c: ToolContext, f: RowFacts) => RowItem> = {
+  build: (c, f) => {
+    const m = (toolId: ToolId, label: string, icon: RowIcon): RowItem => ({ toolId, label, icon });
+    if (c.status === "cancelled") return m("reactivate", "Reactivate", "redo");
+    if (c.status !== "draft") return m("edit", "Edit details", "edit");
+    if (!f.hasVenue) return m("edit", "Add venue", "pin");
+    if (f.eventCount === 0) return m("new-event", "New event", "plus");
+    return m("review-publish", "Review & publish", "send");
+  },
+  signups: (_c, f) => ({ toolId: "attendees", label: "Attendees", icon: "people", number: f.playerCount }),
+  setup: () => ({ toolId: "schedule", label: "Schedule", icon: "schedule" }),
+  run: () => ({ toolId: "courts", label: "Court manager", icon: "courts" }),
+  wrapup: (c) => ({
+    toolId: "summary",
+    label: "Summary",
+    icon: "report",
+    ...(c.status === "draft" || c.status === "cancelled"
+      ? { disabledReason: "Nothing to report until the tournament has been played." }
+      : {}),
+  }),
 };
 
-export function stageTools(stage: Stage, tools: Tool[], filled: ToolId): Tool[] {
-  const byId = new Map(tools.map((t) => [t.id, t]));
-  return SHORT_LIST_ORDER[stage]
-    .filter((id) => id !== filled)
-    .map((id) => byId.get(id))
-    .filter((t): t is Tool => !!t);
+// All tools: five groups in stage order, empty ones left out; Cancel is
+// returned apart so it can sit last, on its own.
+export function groupedTools(tools: Tool[]): { stage: Stage; title: string; tools: Tool[] }[] {
+  return STAGES.map((s) => ({
+    stage: s.key,
+    title: s.label,
+    tools: tools.filter((t) => t.group === s.key && !t.danger),
+  })).filter((g) => g.tools.length > 0);
 }
 
-// Tools in All tools are grouped by stage; Danger last.
-export function groupedTools(tools: Tool[]): { title: string; tools: Tool[] }[] {
-  const placed = new Set<ToolId>();
-  const groups: { title: string; tools: Tool[] }[] = [];
-  for (const s of STAGES) {
-    const list = tools.filter((t) => t.stages.includes(s.key) && !placed.has(t.id));
-    list.forEach((t) => placed.add(t.id));
-    if (list.length) groups.push({ title: s.label, tools: list });
+export function dangerTools(tools: Tool[]): Tool[] {
+  return tools.filter((t) => t.danger);
+}
+
+// ── The short status line under the row ──────────────────────────────────
+// Worked out from the tournament's real status and events, so it can never
+// contradict the buttons above it.
+
+export type NoteFacts = {
+  status: TournamentStatus;
+  /** The stage the tournament is really in (defaultStage), not the one on screen. */
+  nowStage: Stage;
+  isOwnerOrAdmin: boolean;
+  hasVenue: boolean;
+  eventStatuses: EventStatus[];
+  /** Distinct courts held by live events. */
+  liveCourts: number;
+};
+
+export type StageNote = { heading: string; text?: string; venueLink?: boolean };
+
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+// Build shows a checklist instead (see TournamentDetailPage); Sign-ups shows
+// nothing. Returns null when the stage has no line.
+export function stageNote(stage: Stage, f: NoteFacts): StageNote | null {
+  if (f.status === "cancelled")
+    return {
+      heading: "This tournament is cancelled",
+      text: f.isOwnerOrAdmin ? "Reactivate it to work on it again." : "An owner or admin can reactivate it to work on it again.",
+    };
+  const n = f.eventStatuses.length;
+  const live = f.eventStatuses.filter((s) => LIVE.includes(s)).length;
+  const toSetUp = f.eventStatuses.filter((s) => s === "draft" || s === "ready").length;
+  const toCheck = f.eventStatuses.filter((s) => s === "complete").length;
+  switch (stage) {
+    case "build":
+    case "signups":
+      return null;
+    case "setup": {
+      let heading = "Get ready to play";
+      let text: string;
+      if (f.nowStage === "run") {
+        heading = "Play has started";
+        text = toSetUp > 0 ? `${plural(toSetUp, "event is", "events are")} still to set up.` : "Every event is set up.";
+      } else if (f.nowStage === "wrapup") {
+        heading = "Every event is finished";
+        text = "Nothing is left to set up.";
+      } else if (f.status === "draft") text = "This tournament isn't published yet.";
+      else if (n === 0) text = "There are no events yet.";
+      else if (f.status === "published") text = "Registration is still open. Start with the times.";
+      else text = "Start with the times.";
+      return { heading, text, venueLink: !f.hasVenue };
+    }
+    case "run":
+      if (live > 0)
+        return {
+          heading: "Playing now",
+          text: `${plural(live, "event is", "events are")} live${f.liveCourts > 0 ? `, on ${plural(f.liveCourts, "court", "courts")}` : ""}.`,
+        };
+      if (f.nowStage === "wrapup") return { heading: "Every event is finished", text: "Check the results in Wrap up." };
+      return { heading: "Nothing is playing yet", text: "Live events show here once you start one." };
+    case "wrapup":
+      if (f.status === "draft") return { heading: "Not finished yet", text: "There is nothing to report until the tournament has been played." };
+      if (toCheck > 0) return { heading: "Finish up", text: `${plural(toCheck, "event still needs", "events still need")} its results checked.`.replace("events still need its", "events still need their") };
+      if (n > 0 && f.eventStatuses.every((s) => s === "verified")) return { heading: "Everything is checked" };
+      return { heading: "Not finished yet", text: "Events move to Results to check as they finish." };
   }
-  const rest = tools.filter((t) => !placed.has(t.id) && !t.danger);
-  if (rest.length) groups.splice(1, 0, { title: "Publishing", tools: rest });
-  const danger = tools.filter((t) => t.danger);
-  if (danger.length) groups.push({ title: "Danger", tools: danger });
-  return groups;
 }

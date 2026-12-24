@@ -1,36 +1,26 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { SectionTabs } from "./SectionTabs";
-import { PublicPageLink } from "./PublicPageLink";
-import { AllToolsMenu } from "./AllToolsMenu";
-import { dangerBtn, filledBtn, outlineBtn, toolBtnBase } from "./toolButtonStyles";
-
-export { filledBtn, outlineBtn };
+import { ChevronDown } from "lucide-react";
+import { AllToolsPanel } from "./AllToolsMenu";
+import { AllToolsIcon, ROW_ICON, STAGE_ICON } from "./stageIcons";
+import { fitPanelOnScreen, movePanelFocus, useMenuDismiss } from "../hooks/useMenuDismiss";
 import {
   STAGES,
-  stageFocus,
-  stageTools,
+  stageRow,
+  type RowFacts,
+  type RowItem,
   type Stage,
   type Tool,
   type ToolContext,
 } from "../lib/tournamentStage";
-import {
-  bodyFontStack,
-  courtBlue,
-  dangerFg,
-  headingFontStack,
-  bg,
-  ink,
-  inkSoft,
-  rule,
-  warnBg,
-  warnFg,
-} from "../lib/publicTheme";
+import { dangerFg, headingFontStack, ink, warnBg, warnFg } from "../lib/publicTheme";
 
-// Stage area of the tournament admin home (#1347, brief
-// docs/design/tournament-admin-stages.md): five stage tabs, the one filled
-// button for the stage, a "Needs you" slot, a short tool list, and an
-// All tools disclosure that lists every tool from the old header.
+// The button row of the tournament admin home (#1392, built from
+// mockups/tournament-admin-stages.html): stage picker, one dark main button,
+// up to two more, then All tools. The stage picker only changes the view; the
+// tournament's own stage ("Now") never moves from browsing.
+
+type Open = "stage" | "tools" | null;
 
 export function StageHome({
   stage,
@@ -38,12 +28,9 @@ export function StageHome({
   onStage,
   tools,
   ctx,
-  readyToPublish,
-  statusLine,
+  facts,
   busy,
   onAction,
-  needsYou,
-  notice,
 }: {
   stage: Stage;
   /** The stage the tournament is actually at (tagged "Now"). */
@@ -51,86 +38,137 @@ export function StageHome({
   onStage: (s: Stage) => void;
   tools: Tool[];
   ctx: ToolContext;
-  readyToPublish: boolean;
-  /** Plain text for what's missing on Build ("Needs a venue"). */
-  statusLine: ReactNode;
+  facts: RowFacts;
   busy: boolean;
   onAction: (a: NonNullable<Tool["action"]>) => void;
-  needsYou: ReactNode;
-  /** Why the last action on this section was refused; shown where it was pressed. */
-  notice?: ReactNode;
 }) {
-  const focus = stageFocus(stage, ctx, readyToPublish);
-  const filled = tools.find((t) => t.id === focus.id);
-  const secondary = stageTools(stage, tools, focus.id);
+  const [open, setOpen] = useState<Open>(null);
+  const wrapRef = useRef<HTMLElement | null>(null);
+  const stageBtn = useRef<HTMLButtonElement | null>(null);
+  const toolsBtn = useRef<HTMLButtonElement | null>(null);
+  const close = useCallback(
+    (refocus: boolean) => {
+      setOpen(null);
+      if (refocus) (open === "stage" ? stageBtn : toolsBtn).current?.focus();
+    },
+    [open],
+  );
+  useMenuDismiss(open !== null, close, wrapRef);
+  useEffect(() => {
+    if (open) fitPanelOnScreen(wrapRef.current);
+  }, [open]);
 
-  const renderTool = (t: Tool, kind: "filled" | "outline" | "danger", disabledReason?: string) => {
-    const style = kind === "filled" ? filledBtn : kind === "danger" ? dangerBtn : outlineBtn;
-    if (t.id === "public-page") return <PublicPageLink key={t.id} path={ctx.publicPath} tall />;
-    if (t.to) {
-      return disabledReason ? (
-        <button key={t.id} type="button" disabled style={{ ...style, opacity: 0.5, cursor: "not-allowed" }}>
-          {t.label}
+  const row = stageRow(stage, ctx, facts, tools);
+  const items = [row.main, ...row.others];
+  const StageIcon = STAGE_ICON[stage];
+  const stageLabel = STAGES.find((s) => s.key === stage)?.label ?? "";
+
+  const renderItem = (it: RowItem, main: boolean) => {
+    const tool = tools.find((t) => t.id === it.toolId);
+    const Icon = ROW_ICON[it.icon];
+    const cls = `td-b${main ? " f" : ""}${it.warn ? " n" : ""}`;
+    const inner = (
+      <>
+        {it.number !== undefined ? (
+          <b className="td-num">{it.number ?? "…"}</b>
+        ) : (
+          <Icon aria-hidden="true" />
+        )}
+        <span>{it.label}</span>
+      </>
+    );
+    if (it.disabledReason || !tool)
+      return (
+        <button key={it.toolId} type="button" className={cls} disabled title={it.disabledReason}>
+          {inner}
         </button>
-      ) : (
-        <Link key={t.id} to={t.to} style={style}>
-          {t.label}
+      );
+    if (tool.to)
+      return (
+        <Link key={it.toolId} to={tool.to} className={cls}>
+          {inner}
         </Link>
       );
-    }
     return (
       <button
-        key={t.id}
+        key={it.toolId}
         type="button"
+        className={cls}
         disabled={busy}
-        onClick={() => t.action && onAction(t.action)}
-        style={{ ...style, opacity: busy ? 0.6 : 1, cursor: busy ? "not-allowed" : "pointer" }}
+        onClick={() => tool.action && onAction(tool.action)}
       >
-        {t.label}
+        {inner}
       </button>
     );
   };
 
   return (
-    <section id="stage-home" aria-label="Tournament stage" style={{ marginTop: 20 }}>
-      <SectionTabs
-        compact
-        tabs={STAGES.map((s) => ({
-          key: s.key,
-          label: s.label,
-          badge: s.key === nowStage ? "Now" : undefined,
-        }))}
-        value={stage}
-        onChange={onStage}
-        idPrefix="stage"
-        ariaLabel="Tournament stage"
-      />
-      <div role="tabpanel" id={`stage-panel-${stage}`} aria-labelledby={`stage-tab-${stage}`}>
-        {filled ? (
-          <div className="stage-filled">{renderTool(filled, "filled", focus.disabledReason)}</div>
-        ) : null}
-        {focus.disabledReason && <p style={noteStyle}>{focus.disabledReason}</p>}
-        {stage === "build" && statusLine && <p style={noteStyle}>{statusLine}</p>}
-
-        {notice}
-
-        {needsYou}
-
-        {secondary.length > 0 && (
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
-            {secondary.map((t) => renderTool(t, "outline"))}
+    <section id="stage-home" aria-label="Tournament stage" className="td-bar" ref={wrapRef}>
+      <div className="td-row" style={{ ["--td-n" as string]: items.length + 2 }}>
+        <button
+          ref={stageBtn}
+          type="button"
+          className="td-b st"
+          aria-expanded={open === "stage"}
+          aria-controls="stage-picker"
+          aria-label={`Stage: ${stageLabel}. Look at another stage`}
+          onClick={() => setOpen(open === "stage" ? null : "stage")}
+        >
+          <StageIcon aria-hidden="true" />
+          <span>{stageLabel}</span>
+          <ChevronDown className="td-ch" aria-hidden="true" />
+        </button>
+        {items.map((it, i) => renderItem(it, i === 0))}
+        <button
+          ref={toolsBtn}
+          type="button"
+          className="td-b"
+          aria-expanded={open === "tools"}
+          aria-controls="stage-all-tools"
+          onClick={() => setOpen(open === "tools" ? null : "tools")}
+        >
+          <AllToolsIcon aria-hidden="true" />
+          <span>All tools</span>
+        </button>
+        {open === "stage" && (
+          <div id="stage-picker" role="region" aria-label="Stages" className="td-pn s" onKeyDown={movePanelFocus}>
+            <p>Look at another stage. This doesn&rsquo;t change the tournament.</p>
+            {STAGES.map((s) => {
+              const Icon = STAGE_ICON[s.key];
+              return (
+                <button
+                  key={s.key}
+                  type="button"
+                  className="td-mi"
+                  aria-current={s.key === stage ? "true" : undefined}
+                  onClick={() => {
+                    close(true);
+                    onStage(s.key);
+                  }}
+                >
+                  <Icon aria-hidden="true" />
+                  <span>
+                    {s.label}
+                    <small>{s.desc}</small>
+                  </span>
+                  {s.key === nowStage && <em>Now</em>}
+                  {s.key === stage && <em>Viewing</em>}
+                </button>
+              );
+            })}
           </div>
         )}
-      </div>
-
-      <div style={{ marginTop: 16 }}>
-        <AllToolsMenu
-          id="stage-all-tools"
-          tools={tools}
-          publicPath={ctx.publicPath}
-          busy={busy}
-          onAction={onAction}
-        />
+        {open === "tools" && (
+          <AllToolsPanel
+            id="stage-all-tools"
+            tools={tools}
+            publicPath={ctx.publicPath}
+            currentStage={stage}
+            busy={busy}
+            onAction={onAction}
+            onPick={() => setOpen(null)}
+          />
+        )}
       </div>
     </section>
   );
@@ -152,14 +190,14 @@ export function NeedsYou({
       role="region"
       aria-labelledby="needs-you-h"
       style={{
-        marginTop: 12,
+        marginBottom: 18,
         border: `1px solid ${warnFg}`,
         background: warnBg,
         borderRadius: 8,
-        padding: "12px 14px",
+        padding: "10px 14px",
       }}
     >
-      <h2 id="needs-you-h" style={{ margin: "0 0 4px", fontFamily: headingFontStack, fontSize: 14, textTransform: "uppercase", letterSpacing: "0.06em", color: ink }}>
+      <h2 id="needs-you-h" style={{ margin: "0 0 4px", fontFamily: headingFontStack, fontSize: 15, fontWeight: 400, textTransform: "uppercase", letterSpacing: "0.06em", color: ink }}>
         Needs you
       </h2>
       {error && (
@@ -175,13 +213,9 @@ export function NeedsRow({ count, to, label, linkLabel }: { count: number; to: s
     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", minHeight: 44, fontSize: 14, color: ink }}>
       <strong>{count}</strong>
       <span style={{ flex: 1, minWidth: 120 }}>{label}</span>
-      <Link to={to} style={{ ...linkBtn }}>
+      <Link to={to} className="td-bt q">
         {linkLabel}
       </Link>
     </div>
   );
 }
-
-const linkBtn: CSSProperties = { ...toolBtnBase, border: `1px solid ${rule}`, color: courtBlue, background: bg, fontWeight: 600 };
-
-const noteStyle: CSSProperties = { margin: "8px 0 0", fontSize: 13, color: inkSoft, lineHeight: 1.5, fontFamily: bodyFontStack };

@@ -5,6 +5,14 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-23 — Tournament admin, one row of buttons per stage: mockup approved, build queued
+
+- Ron approved the layout ("Build it!"): `mockups/tournament-admin-stages.html` (one page, reflows 320 to 1920+;
+  footer drop-down shows eight tournament states). Redesigns the stage home from #1347/#1348.
+- Design critic PASS `11ca5fc381e54806` after two FAILs; all three verdicts kept. Chrome only, not real Safari.
+- Two `build:agreed` cards for Mr. Robot: the tournament page itself, and one phone menu instead of two.
+- This branch is mockup + verdicts only; the page build brings it in. Nothing shipped yet.
+
 ## 2026-12-21 — Waitlist on a bracket's Teams tab (#1341)
 
 - Names (#1326) and Family (#1327) are LIVE on PROD: promotion #1335, merged 2026-12-21T04:24Z.
@@ -4733,3 +4741,6 @@ Server (#1382): `admin-org-members` add takes a person (found by search, or new 
 - Part 1 (PR #1385): owners-and-admins page guard on owner-only routes + shared pieces (`refused.ts`, `ActionError`, `OffScreenNotice`, `OwnersAndAdmins`, `useResults`), ported from `feature/admin-stage-nav`. Phone spec `mock-admin-owners-only.spec.ts`.
 - Parts 2-4 in flight (each its own sub-issue/PR, all need #1385 merged first): tournaments list + home + All tools; Schedule; coupons + contacts.
 - Next: merge #1385, then the three page PRs; #1378 closes when every acceptance box is met. #1361 (event page) reuses the shared pieces.
+
+## 2026-12-23 — #1392 tournament admin home: one row of buttons per stage (Builder)
+Replaced the stage tabs / big button / "also at this stage" list with the approved mockup layout: title, one row (stage picker · dark main · up to two more · All tools), Needs you, status line, events by stage, Details (right column at 980px+). One tool list (`tournamentStage.ts`: `stageRow`, `stageNote`, `groupedTools`), `StageHome` + `AllToolsPanel` shared with every other tournament page via `TournamentHeaderRow`; `ActionMenu` got `triggerClassName`. Container queries in `index.css` (`.td-*`), 1400px cap. Tests: `mock-admin-stage-row.spec.ts` (8 sizes × 5 stages × both menus, 320→1800 sweep, keyboard) + updated old specs. Screenshots in `docs/screenshots/1392/`. Next: review + merge; merging the two phone menus stays its own card.

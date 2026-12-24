@@ -1,3 +1,4 @@
+import { reveal } from "./admin-stage-helpers";
 import { test, expect, type Page } from "@playwright/test";
 
 // #1378 phone check (D-0047): tournaments list and tournament home, staff view and refused changes.
@@ -76,10 +77,10 @@ for (const width of [390, 1280]) {
     await expect(page.getByText("Owners and admins can change this.")).toBeVisible();
     await page.getByRole("button", { name: /All tools/ }).click();
     const menu = page.getByRole("region", { name: "All tools" });
-    for (const gone of ["Edit details", "+ New event", "Edit all events", "Continue setup", "Close registration", "Cancel tournament", "Court manager", "Coupons"])
+    for (const gone of ["Edit details", "New event", "Edit all events", "Merge events", "Continue setup", "Close registration", "Cancel tournament", "Court manager", "Coupons"])
       await expect(menu.getByText(gone, { exact: true })).toHaveCount(0);
     for (const kept of ["Attendees", "Waitlist", "Import from PickleballBrackets", "Check-in", "Player briefing", "Offline field"])
-      await expect(menu.getByText(kept, { exact: true })).toBeVisible();
+      await reveal(menu, kept);
     await expect(page.getByRole("link", { name: /^(Edit all|Merge|\+ New event)$/ })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /More|Resume|Verify/ })).toHaveCount(0);
     expect(await noSideways(page)).toBe(true);
@@ -92,8 +93,8 @@ test("owners keep every tool in All tools (phone)", async ({ page }) => {
   await page.goto(base);
   await page.getByRole("button", { name: /All tools/ }).click();
   const menu = page.getByRole("region", { name: "All tools" });
-  for (const kept of ["Edit details", "+ New event", "Edit all events", "Close registration", "Cancel tournament", "Court manager", "Coupons", "Attendees", "Check-in", "Offline field"])
-    await expect(menu.getByText(kept, { exact: true })).toBeVisible();
+  for (const kept of ["Edit details", "New event", "Edit all events", "Merge events", "Close registration", "Cancel tournament", "Court manager", "Coupons", "Attendees", "Check-in", "Offline field", /^Change requests \(\d+\)$/])
+    await reveal(menu, kept);
 });
 
 test("a refused archive says so on the row and the tournament stays (phone)", async ({ page }) => {
@@ -123,7 +124,7 @@ test("a refused tournament status change shows its reason and the page stays (ph
   await setup(page, "owner");
   await page.goto(`${base}?stage=signups`);
   await page.getByRole("button", { name: /All tools/ }).click();
-  await page.getByRole("region", { name: "All tools" }).getByRole("button", { name: "Close registration" }).click();
+  await (await reveal(page.getByRole("region", { name: "All tools" }), "Close registration")).click();
   await expect(page.getByRole("alert").filter({ hasText: "Couldn't change the tournament's status" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Winter Open" })).toBeVisible();
   expect(await noSideways(page)).toBe(true);
@@ -150,7 +151,7 @@ test("a failed refresh keeps the page and offers Try again (phone)", async ({ pa
   await page.route("**/rest/v1/tournaments*", (r) => (r.request().method() === "PATCH" ? r.fulfill({ status: 200, contentType: "application/json", body: '[{"id":"t-1"}]' }) : r.fallback()));
   await page.route("**/rest/v1/events*", (r) => r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ message: "boom" }) }));
   await page.getByRole("button", { name: /All tools/ }).click();
-  await page.getByRole("region", { name: "All tools" }).getByRole("button", { name: "Close registration" }).click();
+  await (await reveal(page.getByRole("region", { name: "All tools" }), "Close registration")).click();
   await expect(page.getByRole("alert").filter({ hasText: "boom" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Winter Open" })).toBeVisible();

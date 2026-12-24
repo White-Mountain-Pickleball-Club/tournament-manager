@@ -1,3 +1,4 @@
+import { reveal } from "./admin-stage-helpers";
 import { test, expect, type Page } from "@playwright/test";
 
 // (setup copied from the stage-home spec) #1347 phone check (D-0047): the tournament admin home shows one stage at a
@@ -68,7 +69,7 @@ for (const [path, label] of [["checkin", "Check-in"], ["courts", "Court manager"
     const current = all.locator('[aria-current="page"]');
     await expect(current).toHaveText(label);
     await expect(all.getByRole("link", { name: label, exact: true })).toHaveCount(0);
-    await expect(all.getByRole("link", { name: "Schedule" })).toBeVisible();
+    await reveal(all, "Schedule");
     // status changes stay on the tournament home
     await expect(all.getByText("Cancel tournament")).toHaveCount(0);
     await expect(all.getByText("Close registration")).toHaveCount(0);

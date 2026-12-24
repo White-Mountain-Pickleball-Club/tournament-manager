@@ -295,3 +295,28 @@ test("page titles stay smaller than the tournament's name on a computer", async 
     await expect(page.locator("h1").first(), p).toHaveCSS("font-size", "22px");
   }
 });
+
+test("setup that can't load its tournament says so and offers nothing to save", async ({ page }) => {
+  await setupMock(page);
+  const created: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && /rest\/v1\/tournaments(\?|$)/.test(r.url())) created.push(r.url());
+  });
+  await page.route(/rest\/v1\/tournaments\?select=\*&/, (r) =>
+    r.fulfill({ status: 500, contentType: "application/json", body: '{"message":"down"}' }),
+  );
+  await page.goto(`${base}/wizard/basics`);
+  await expect(page.getByText(/down/)).toBeVisible();
+  await page.waitForTimeout(500);
+  const save = page.getByRole("button", { name: /^Save/ });
+  if (await save.count()) {
+    // What the form used to allow: fill it in and save.
+    await page.locator('input[type="text"]').first().fill("Second Open");
+    await page.locator('input[type="date"]').nth(0).fill("2027-01-10");
+    await page.locator('input[type="date"]').nth(1).fill("2027-01-10");
+    await save.first().click();
+    await page.waitForTimeout(500);
+  }
+  expect(created).toEqual([]);
+  await expect(save).toHaveCount(0);
+});

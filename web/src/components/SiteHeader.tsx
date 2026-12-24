@@ -386,9 +386,17 @@ export default function SiteHeader() {
                   to={item.to}
                   end={item.end}
                   onClick={() => setMenuOpen(false)}
-                  style={({ isActive }) =>
-                    mobileItemStyle(isActive ? "cta" : "ghost")
-                  }
+                  style={({ isActive }) => ({
+                    ...mobileItemStyle("ghost"),
+                    ...(isActive
+                      ? {
+                          // Current page: not yellow (yellow is the one CTA).
+                          background: "rgba(255,255,255,0.12)",
+                          fontWeight: 700,
+                          borderLeft: `4px solid ${CREAM}`,
+                        }
+                      : null),
+                  })}
                 >
                   {item.label}
                 </NavLink>

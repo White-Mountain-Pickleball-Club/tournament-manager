@@ -15,8 +15,10 @@ import { PartnerInvitesProvider } from "./components/PartnerInvitesContext";
 import PendingPaymentsBar from "./components/PendingPaymentsBar";
 import { PendingPaymentsProvider } from "./components/PendingPaymentsContext";
 import SiteHeader from "./components/SiteHeader";
+import OrgNavProvider from "./components/OrgNavProvider";
 import AdminIndexPage from "./pages/admin/AdminIndexPage";
 import AdminLayout from "./pages/admin/AdminLayout";
+import { OwnersAndAdmins } from "./components/OwnersAndAdmins";
 import AttendeesPage from "./pages/admin/AttendeesPage";
 import SiteAttendeesPage from "./pages/admin/SiteAttendeesPage";
 import SiteAdminPage from "./pages/admin/SiteAdminPage";
@@ -131,6 +133,7 @@ export default function App() {
   const tv = isTvPath(useLocation().pathname);
   return (
     <CustomDomainProvider>
+    <OrgNavProvider>
     <PartnerInvitesProvider>
     <PendingPaymentsProvider>
       {/* Non-prod strip across the very top (TEST / DEV). Renders nothing on
@@ -476,11 +479,11 @@ export default function App() {
         <Route path="tournaments" element={<TournamentsListPage />} />
         <Route
           path="tournaments/new"
-          element={<TournamentWizardPage />}
+          element={<OwnersAndAdmins><TournamentWizardPage /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/new/:stepId"
-          element={<TournamentWizardPage />}
+          element={<OwnersAndAdmins><TournamentWizardPage /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/:tournamentSlug"
@@ -488,19 +491,19 @@ export default function App() {
         />
         <Route
           path="tournaments/:tournamentSlug/edit"
-          element={<TournamentFormPage mode="edit" />}
+          element={<OwnersAndAdmins><TournamentFormPage mode="edit" /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/:tournamentSlug/wizard"
-          element={<TournamentWizardPage />}
+          element={<OwnersAndAdmins><TournamentWizardPage /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/:tournamentSlug/wizard/:stepId"
-          element={<TournamentWizardPage />}
+          element={<OwnersAndAdmins><TournamentWizardPage /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/:tournamentSlug/courts"
-          element={<TournamentCourtManagerPage />}
+          element={<OwnersAndAdmins><TournamentCourtManagerPage /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/:tournamentSlug/attendees"
@@ -552,15 +555,15 @@ export default function App() {
         />
         <Route
           path="tournaments/:tournamentSlug/events/merge"
-          element={<MergeEventsPage />}
+          element={<OwnersAndAdmins><MergeEventsPage /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/:tournamentSlug/events/edit"
-          element={<BulkEventsEditPage />}
+          element={<OwnersAndAdmins><BulkEventsEditPage /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/:tournamentSlug/events/new"
-          element={<EventFormPage mode="create" />}
+          element={<OwnersAndAdmins><EventFormPage mode="create" /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/:tournamentSlug/events/:eventId"
@@ -568,11 +571,11 @@ export default function App() {
         />
         <Route
           path="tournaments/:tournamentSlug/events/:eventId/edit"
-          element={<EventFormPage mode="edit" />}
+          element={<OwnersAndAdmins><EventFormPage mode="edit" /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/:tournamentSlug/events/:eventId/courts"
-          element={<CourtManagerPage />}
+          element={<OwnersAndAdmins><CourtManagerPage /></OwnersAndAdmins>}
         />
         <Route
           path="tournaments/:tournamentSlug/events/:eventId/scorecards"
@@ -612,6 +615,7 @@ export default function App() {
       {!tv && <ConsentBanner />}
     </PendingPaymentsProvider>
     </PartnerInvitesProvider>
+    </OrgNavProvider>
     </CustomDomainProvider>
   );
 }

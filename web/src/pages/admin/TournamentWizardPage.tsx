@@ -848,6 +848,9 @@ export default function TournamentWizardPage() {
             onRemoveEvent={(id) => void removeEvent(id)}
           />
         )}
+        {currentStep === "events" && tournament && (
+          <OneBracketPerDayToggle tournament={tournament} />
+        )}
         {currentStep === "pricing" && (
           <PricingStep
             pattern={pricingPattern}
@@ -2523,6 +2526,99 @@ function DonationsToggle({
         </label>
       )}
 
+      {saveError && (
+        <p style={{ margin: 0, fontSize: 12, color: dangerFg, fontFamily: bodyFontStack }}>
+          Couldn’t save: {saveError}
+        </p>
+      )}
+    </section>
+  );
+}
+
+// Self-saving tournament rule (#1369): a player may hold only one bracket per
+// day. Same card chrome as DonationsToggle; saved as you click.
+function OneBracketPerDayToggle({ tournament }: { tournament: Tournament }) {
+  const [on, setOn] = useState(tournament.one_bracket_per_day ?? false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+
+  const persist = async (next: boolean) => {
+    setSaving(true);
+    setSaved(false);
+    setSaveError(null);
+    const { error } = await supabase
+      .from("tournaments")
+      .update({ one_bracket_per_day: next })
+      .eq("id", tournament.id);
+    setSaving(false);
+    if (error) {
+      setOn(!next);
+      setSaveError(error.message);
+    } else setSaved(true);
+  };
+
+  return (
+    <section
+      style={{
+        marginTop: 24,
+        display: "flex",
+        flexDirection: "column",
+        gap: 10,
+        padding: 16,
+        border: `1px solid ${rule}`,
+        borderRadius: 8,
+      }}
+    >
+      <div style={{ display: "flex", alignItems: "baseline", gap: 10 }}>
+        <h3
+          style={{
+            margin: 0,
+            fontSize: 13,
+            fontFamily: headingFontStack,
+            letterSpacing: "0.04em",
+            textTransform: "uppercase",
+            color: ink,
+          }}
+        >
+          One bracket per day
+        </h3>
+        {saving && <span style={{ fontSize: 11, color: inkMuted }}>Saving…</span>}
+        {saved && !saving && (
+          <span style={{ fontSize: 11, color: successFg }}>Saved ✓</span>
+        )}
+      </div>
+      <label
+        style={{
+          display: "flex",
+          alignItems: "flex-start",
+          gap: 8,
+          fontSize: 14,
+          color: ink,
+          fontFamily: bodyFontStack,
+          cursor: "pointer",
+          minHeight: 44,
+        }}
+      >
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => {
+            setOn(e.target.checked);
+            void persist(e.target.checked);
+          }}
+          style={{ marginTop: 2, width: 20, height: 20 }}
+        />
+        <span>
+          Players may enter only one bracket per day
+          <span style={{ display: "block", fontSize: 12, color: inkMuted, marginTop: 2 }}>
+            Sign-up and director adds refuse a second bracket on the same day and
+            name the bracket the player is already in. Brackets without a
+            scheduled start time are not affected. Bracket-site imports are
+            always kept, with a warning on any conflict.
+          </span>
+        </span>
+      </label>
       {saveError && (
         <p style={{ margin: 0, fontSize: 12, color: dangerFg, fontFamily: bodyFontStack }}>
           Couldn’t save: {saveError}

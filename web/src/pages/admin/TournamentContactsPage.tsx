@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { useResults } from "../../hooks/useResults";
+import { refusal } from "../../lib/refused";
+import { ActionError } from "../../components/ActionError";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import type { Database } from "../../types/supabase";
 import {
@@ -16,9 +20,7 @@ import {
   ctaPrimaryStyle,
   ctaSecondaryStyle,
   inputStyle,
-  statusPanelStyle,
   bodyFontStack,
-  breadcrumbLinkStyle,
 } from "../../lib/publicTheme";
 
 type Tournament = Database["public"]["Tables"]["tournaments"]["Row"];
@@ -32,6 +34,9 @@ type DraftContact = {
   is_public: boolean;
   receives_form_messages: boolean;
 };
+
+// 44px tap targets on phones.
+const tapStyle = (style: CSSProperties): CSSProperties => ({ ...style, minHeight: 44, padding: "0 18px" });
 
 const emptyDraft = (): DraftContact => ({
   name: "",
@@ -50,7 +55,10 @@ export default function TournamentContactsPage({
 }: {
   embedded?: boolean;
 }) {
-  const { org } = useCurrentOrg();
+  const { org, role } = useCurrentOrg();
+  const isStaff = role === "staff";
+  const canChange = role === "owner" || role === "admin";
+  const { say, notices } = useResults();
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
   const outerStyle = embedded
     ? { fontFamily: bodyFontStack }
@@ -77,6 +85,17 @@ export default function TournamentContactsPage({
 
   // Reorder busy
   const [reorderBusy, setReorderBusy] = useState<string | null>(null);
+
+  // Why a delete or reorder was refused, shown on the contact's own row.
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const setRowError = (id: string, message: string | null) =>
+    setRowErrors((prev) => {
+      const next = { ...prev };
+      if (message) next[id] = message;
+      else delete next[id];
+      return next;
+    });
+  const rowElement = (id: string) => () => document.getElementById(`contact-${id}`);
 
   const load = useCallback(async () => {
     if (!org || !tournamentSlug) return;
@@ -116,7 +135,7 @@ export default function TournamentContactsPage({
     setAddBusy(true);
     setAddError(null);
     const maxOrder = contacts.reduce((m, c) => Math.max(m, c.sort_order), -1);
-    const { error: err } = await supabase.from("tournament_contacts").insert({
+    const reply = await supabase.from("tournament_contacts").insert({
       tournament_id: tournament.id,
       name: addDraft.name.trim(),
       role: addDraft.role.trim() || null,
@@ -125,9 +144,10 @@ export default function TournamentContactsPage({
       is_public: addDraft.is_public,
       receives_form_messages: addDraft.receives_form_messages,
       sort_order: maxOrder + 1,
-    });
+    }).select("id");
     setAddBusy(false);
-    if (err) { setAddError(err.message); return; }
+    const refused = refusal(reply);
+    if (refused) { setAddError(refused.message); return; }
     setShowAdd(false);
     setAddDraft(emptyDraft());
     void load();
@@ -151,7 +171,7 @@ export default function TournamentContactsPage({
     if (!editDraft.name.trim()) { setEditError("Name is required."); return; }
     setEditBusy(true);
     setEditError(null);
-    const { error: err } = await supabase
+    const reply = await supabase
       .from("tournament_contacts")
       .update({
         name: editDraft.name.trim(),
@@ -162,20 +182,32 @@ export default function TournamentContactsPage({
         receives_form_messages: editDraft.receives_form_messages,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", editingId);
+      .eq("id", editingId)
+      .select("id");
     setEditBusy(false);
-    if (err) { setEditError(err.message); return; }
+    const refused = refusal(reply);
+    if (refused) { setEditError(refused.message); return; }
     setEditingId(null);
     void load();
   };
 
   const handleDelete = async () => {
     if (!pendingDelete) return;
-    await supabase
+    const target = pendingDelete;
+    setPendingDelete(null);
+    setRowError(target.id, null);
+    const reply = await supabase
       .from("tournament_contacts")
       .update({ deleted_at: new Date().toISOString() })
-      .eq("id", pendingDelete.id);
-    setPendingDelete(null);
+      .eq("id", target.id)
+      .select("id");
+    const refused = refusal(reply);
+    if (refused) {
+      setRowError(target.id, `"${target.name}" was not removed. ${refused.message}`);
+      say(`"${target.name}" was not removed. ${refused.message}`, rowElement(target.id), true, target.id);
+      return;
+    }
+    say(`Removed "${target.name}".`);
     void load();
   };
 
@@ -185,51 +217,54 @@ export default function TournamentContactsPage({
     const a = contacts[idx];
     const b = contacts[swapIdx];
     setReorderBusy(a.id);
-    await Promise.all([
+    setRowError(a.id, null);
+    const replies = await Promise.all([
       supabase
         .from("tournament_contacts")
         .update({ sort_order: b.sort_order, updated_at: new Date().toISOString() })
-        .eq("id", a.id),
+        .eq("id", a.id)
+        .select("id"),
       supabase
         .from("tournament_contacts")
         .update({ sort_order: a.sort_order, updated_at: new Date().toISOString() })
-        .eq("id", b.id),
+        .eq("id", b.id)
+        .select("id"),
     ]);
     setReorderBusy(null);
+    const refused = replies.map(refusal).find(Boolean);
+    if (refused) {
+      setRowError(a.id, `"${a.name}" was not moved. ${refused.message}`);
+      say(`"${a.name}" was not moved. ${refused.message}`, rowElement(a.id), true, a.id);
+    }
     void load();
   };
 
   if (!org || loading) return <div style={{ ...outerStyle, color: inkSoft }}>Loading…</div>;
-  if (error) return <div style={outerStyle}><div style={{ color: courtRed, fontSize: 13 }}>{error}</div></div>;
+  if (error) return <div style={outerStyle}><ActionError message={error} onRetry={async () => { await load(); }} /></div>;
   if (!tournament) return null;
 
   return (
     <div style={outerStyle}>
       {!embedded && (
-        <nav style={{ fontSize: 13, color: inkMuted, marginBottom: 16 }}>
-          <Link
-            to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-            style={breadcrumbLinkStyle}
-          >
-            {tournament.name}
-          </Link>
-          {" / Tournament Contacts"}
-        </nav>
+        <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="contacts" />
       )}
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: isStaff ? 4 : 20 }}>
         <h1 style={{ ...pageH1Style, margin: 0 }}>Tournament Contacts</h1>
-        {!showAdd && (
+        {canChange && !showAdd && (
           <button
             onClick={() => { setShowAdd(true); setAddDraft(emptyDraft()); setAddError(null); }}
-            style={ctaPrimaryStyle}
+            style={tapStyle(ctaPrimaryStyle)}
           >
             + Add contact
           </button>
         )}
       </div>
+      {isStaff && (
+        <p style={{ margin: "0 0 20px", fontSize: 13, color: inkMuted }}>Owners and admins can change this.</p>
+      )}
 
-      {showAdd && (
+      {canChange && showAdd && (
         <div style={{ ...panelStyle, marginBottom: 8 }}>
           <h2 style={{ margin: "0 0 16px", fontSize: 15, fontWeight: 600, color: ink }}>New contact</h2>
           <ContactForm
@@ -238,13 +273,13 @@ export default function TournamentContactsPage({
             error={addError}
           />
           <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-            <button onClick={handleAdd} disabled={addBusy} style={addBusy ? { ...ctaPrimaryStyle, opacity: 0.7 } : ctaPrimaryStyle}>
+            <button onClick={handleAdd} disabled={addBusy} style={tapStyle(addBusy ? { ...ctaPrimaryStyle, opacity: 0.7 } : ctaPrimaryStyle)}>
               {addBusy ? "Saving…" : "Save contact"}
             </button>
             <button
               onClick={() => { setShowAdd(false); setAddError(null); }}
               disabled={addBusy}
-              style={ctaSecondaryStyle}
+              style={tapStyle(ctaSecondaryStyle)}
             >
               Cancel
             </button>
@@ -257,7 +292,7 @@ export default function TournamentContactsPage({
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {contacts.map((c, idx) =>
-            editingId === c.id ? (
+            canChange && editingId === c.id ? (
               <div key={c.id} style={{ ...panelStyle, marginBottom: 8 }}>
                 <h2 style={{ margin: "0 0 16px", fontSize: 15, fontWeight: 600, color: ink }}>Edit contact</h2>
                 <ContactForm
@@ -266,13 +301,13 @@ export default function TournamentContactsPage({
                   error={editError}
                 />
                 <div style={{ display: "flex", gap: 8, marginTop: 16 }}>
-                  <button onClick={handleSaveEdit} disabled={editBusy} style={editBusy ? { ...ctaPrimaryStyle, opacity: 0.7 } : ctaPrimaryStyle}>
+                  <button onClick={handleSaveEdit} disabled={editBusy} style={tapStyle(editBusy ? { ...ctaPrimaryStyle, opacity: 0.7 } : ctaPrimaryStyle)}>
                     {editBusy ? "Saving…" : "Save"}
                   </button>
                   <button
                     onClick={() => { setEditingId(null); setEditError(null); }}
                     disabled={editBusy}
-                    style={ctaSecondaryStyle}
+                    style={tapStyle(ctaSecondaryStyle)}
                   >
                     Cancel
                   </button>
@@ -281,6 +316,8 @@ export default function TournamentContactsPage({
             ) : (
               <ContactRow
                 key={c.id}
+                canChange={canChange}
+                error={rowErrors[c.id] ?? null}
                 contact={c}
                 idx={idx}
                 total={contacts.length}
@@ -294,7 +331,9 @@ export default function TournamentContactsPage({
         </div>
       )}
 
-      {pendingDelete && (
+      {notices}
+
+      {canChange && pendingDelete && (
         <ConfirmModal
           title={`Remove "${pendingDelete.name}"?`}
           body="This contact will be removed from the tournament. This action can be reversed by an admin via the database."
@@ -318,40 +357,40 @@ function ContactForm({
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      {error && <div style={statusPanelStyle("danger")}>{error}</div>}
-      <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+      {error && <ActionError message={error} />}
+      <div style={{ display: "grid", gridTemplateColumns: "100px minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Name *</label>
         <input
-          style={inputStyle}
+          style={{ ...inputStyle, minHeight: 44, boxSizing: "border-box" }}
           value={draft.name}
           onChange={(e) => onChange({ ...draft, name: e.target.value })}
           placeholder="e.g. Tournament Director"
           autoFocus
         />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "100px minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Role</label>
         <input
-          style={inputStyle}
+          style={{ ...inputStyle, minHeight: 44, boxSizing: "border-box" }}
           value={draft.role}
           onChange={(e) => onChange({ ...draft, role: e.target.value })}
           placeholder="e.g. Registration, On-site contact"
         />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "100px minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Phone</label>
         <input
-          style={inputStyle}
+          style={{ ...inputStyle, minHeight: 44, boxSizing: "border-box" }}
           value={draft.phone}
           onChange={(e) => onChange({ ...draft, phone: e.target.value })}
           placeholder="e.g. (555) 123-4567"
           type="tel"
         />
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "120px 1fr", gap: 8, alignItems: "center" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "100px minmax(0, 1fr)", gap: 8, alignItems: "center" }}>
         <label style={{ fontSize: 13, color: inkSoft, fontWeight: 500 }}>Email</label>
         <input
-          style={inputStyle}
+          style={{ ...inputStyle, minHeight: 44, boxSizing: "border-box" }}
           value={draft.email}
           onChange={(e) => onChange({ ...draft, email: e.target.value })}
           placeholder="e.g. director@example.com"
@@ -359,7 +398,7 @@ function ContactForm({
         />
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
-        <label style={{ fontSize: 13, color: inkSoft, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+        <label style={{ fontSize: 13, color: inkSoft, display: "flex", alignItems: "center", gap: 8, minHeight: 44, cursor: "pointer" }}>
           <input
             type="checkbox"
             checked={draft.is_public}
@@ -367,7 +406,7 @@ function ContactForm({
           />
           {" Show on public tournament page"}
         </label>
-        <label style={{ fontSize: 13, color: inkSoft, display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+        <label style={{ fontSize: 13, color: inkSoft, display: "flex", alignItems: "center", gap: 8, minHeight: 44, cursor: "pointer" }}>
           <input
             type="checkbox"
             checked={draft.receives_form_messages}
@@ -381,6 +420,8 @@ function ContactForm({
 }
 
 function ContactRow({
+  canChange,
+  error,
   contact,
   idx,
   total,
@@ -389,6 +430,8 @@ function ContactRow({
   onDelete,
   onMove,
 }: {
+  canChange: boolean;
+  error: string | null;
   contact: Contact;
   idx: number;
   total: number;
@@ -399,7 +442,9 @@ function ContactRow({
 }) {
   const busy = reorderBusy === contact.id;
   return (
-    <div style={{ ...panelMutedStyle, display: "flex", gap: 12, alignItems: "flex-start" }}>
+    <div id={`contact-${contact.id}`} style={{ scrollMarginBlock: 12 }}>
+    <div style={{ ...panelMutedStyle, display: "flex", gap: 12, alignItems: "flex-start", flexWrap: "wrap" }}>
+      {canChange && (
       <div style={{ display: "flex", gap: 4, flexDirection: "column" }}>
         <button
           onClick={() => onMove(-1)}
@@ -420,8 +465,9 @@ function ContactRow({
           ▼
         </button>
       </div>
+      )}
 
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ flex: "1 1 160px", minWidth: 0, overflowWrap: "anywhere" }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ fontWeight: 600, fontSize: 14, color: ink }}>{contact.name}</span>
           {contact.role && (
@@ -444,22 +490,28 @@ function ContactRow({
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
-        <button onClick={onEdit} style={rowEditBtnStyle}>Edit</button>
-        <button onClick={onDelete} style={rowDeleteBtnStyle}>Remove</button>
-      </div>
+      {canChange && (
+        <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
+          <button onClick={onEdit} style={rowEditBtnStyle}>Edit</button>
+          <button onClick={onDelete} style={rowDeleteBtnStyle}>Remove</button>
+        </div>
+      )}
+    </div>
+    {error && <ActionError message={error} />}
     </div>
   );
 }
 
 function reorderBtnStyle(disabled: boolean) {
   return {
+    minWidth: 44,
+    minHeight: 44,
     padding: "2px 6px",
     background: "transparent",
     color: disabled ? "#ddd" : inkMuted,
     border: "none",
     borderRadius: 3,
-    fontSize: 10,
+    fontSize: 14,
     cursor: disabled ? "default" : "pointer",
     fontFamily: "inherit",
     lineHeight: 1,
@@ -485,23 +537,25 @@ const msgBadgeStyle = {
 };
 
 const rowEditBtnStyle = {
-  padding: "4px 10px",
+  minHeight: 44,
+  padding: "4px 12px",
   background: "transparent",
   color: courtBlue,
   border: `1px solid ${courtBlue}`,
   borderRadius: 4,
-  fontSize: 12,
+  fontSize: 13,
   cursor: "pointer",
   fontFamily: "inherit",
 };
 
 const rowDeleteBtnStyle = {
-  padding: "4px 10px",
+  minHeight: 44,
+  padding: "4px 12px",
   background: "transparent",
   color: courtRed,
   border: `1px solid ${courtRed}`,
   borderRadius: 4,
-  fontSize: 12,
+  fontSize: 13,
   cursor: "pointer",
   fontFamily: "inherit",
 };

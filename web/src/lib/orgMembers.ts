@@ -47,16 +47,51 @@ export async function fetchOrgMembers(organizationId: string): Promise<OrgMember
   return res.members ?? [];
 }
 
-// Grants access to an existing account. Membership points at a login row, so
-// there's nothing to grant until the person has signed in once — that case
-// comes back as the "no_account" message rather than a silent no-op.
+// Who is being given access: someone found by search, or a brand-new person.
+export type AddTarget =
+  | { playerId: string; email?: string }
+  | { newPerson: { firstName: string; lastName: string; email: string } };
+
+export type AddResult = {
+  members: OrgMember[];
+  // false when the person already had a working login (nothing to send).
+  emailSent: boolean;
+  // Set when access was granted but the sign-in email failed.
+  emailError?: string;
+  userId: string | null;
+};
+
+// Grants access server-side: the function finds or creates the login, links it
+// to the same person, and emails a sign-in link only when there was no login.
+// Throws a SharedEmailError when the address already belongs to a different
+// named person, so the page can ask before granting.
 export async function addOrgMember(
   organizationId: string,
-  email: string,
+  target: AddTarget,
   role: OrgRole,
-): Promise<OrgMember[]> {
-  const res = await invoke({ organizationId, action: "add", email, role });
-  return res.members ?? [];
+  confirmSharedEmail = false,
+): Promise<AddResult> {
+  const res = await invoke({ organizationId, action: "add", role, confirmSharedEmail, ...target });
+  return {
+    members: res.members ?? [],
+    emailSent: res.emailSent === true,
+    emailError: res.emailError,
+    userId: res.member?.userId ?? null,
+  };
+}
+
+export async function resendOrgSignIn(organizationId: string, userId: string): Promise<void> {
+  await invoke({ organizationId, action: "resend_signin", userId });
+}
+
+export class SharedEmailError extends Error {
+  otherName: string;
+  email: string;
+  constructor(otherName: string, email: string) {
+    super("shared_email");
+    this.otherName = otherName;
+    this.email = email;
+  }
 }
 
 export async function setOrgMemberRole(
@@ -76,19 +111,39 @@ export async function removeOrgMember(
   return res.members ?? [];
 }
 
-type FnResponse = { members?: OrgMember[]; member?: OrgMember | null; ok?: boolean };
+type FnResponse = {
+  members?: OrgMember[];
+  member?: OrgMember | null;
+  ok?: boolean;
+  emailSent?: boolean;
+  emailError?: string;
+};
 
 async function invoke(body: Record<string, unknown>): Promise<FnResponse> {
   const { data, error } = await supabase.functions.invoke("admin-org-members", { body });
-  if (error) throw new Error(friendly(await readFnError(error)));
+  if (error) {
+    const body = await readFnBody(error);
+    if (body.error === "shared_email") {
+      throw new SharedEmailError(body.otherName ?? "someone else", body.email ?? "");
+    }
+    throw new Error(friendly(body.error ?? "Something went wrong."));
+  }
   return (data ?? {}) as FnResponse;
 }
 
 // The function's error codes, said the way the page should say them.
 function friendly(code: string): string {
   switch (code) {
-    case "no_account":
-      return "No account with that email yet. Ask them to sign in to the site once, then add them here.";
+    case "email_required":
+      return "Add an email address so we can send them a sign-in link.";
+    case "bad_email":
+      return "That email address doesn’t look right.";
+    case "name_required":
+      return "Add a first and last name.";
+    case "player_not_found":
+      return "That person is no longer on file. Search again.";
+    case "email_failed":
+      return "The email didn’t go out. Try again in a moment.";
     case "already_member":
       return "That person already has access to this organization.";
     case "only_owner_manages_owners":
@@ -110,15 +165,17 @@ function friendly(code: string): string {
 
 // Unwrap a supabase FunctionsError — the edge function's JSON body is on
 // err.context as a Response (same idiom used across the admin pages).
-async function readFnError(err: unknown): Promise<string> {
+async function readFnBody(
+  err: unknown,
+): Promise<{ error?: string; otherName?: string; email?: string }> {
   const ctx = (err as { context?: Response })?.context;
   if (ctx && typeof ctx.json === "function") {
     try {
-      const b = (await ctx.json()) as { error?: string };
-      if (b?.error) return b.error;
+      const b = (await ctx.json()) as { error?: string; otherName?: string; email?: string };
+      if (b?.error) return b;
     } catch {
       /* fall through */
     }
   }
-  return (err as { message?: string })?.message ?? "Something went wrong.";
+  return { error: (err as { message?: string })?.message ?? "Something went wrong." };
 }

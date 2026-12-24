@@ -31,6 +31,8 @@ import {
   courtBlue,
   cream,
   creamDeep,
+  dangerBg,
+  dangerFg,
   ctaPrimaryStyle,
   ctaPrimaryDisabledStyle,
   ctaSecondaryStyle,
@@ -43,6 +45,7 @@ import {
   sectionH2Style,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { sameDayConflicts } from "../../../../supabase/functions/_shared/oneBracketPerDay";
 import type { Database } from "../../types/supabase";
 
 type Tournament = Database["public"]["Tables"]["tournaments"]["Row"];
@@ -680,10 +683,25 @@ export default function RegisterPage() {
     lineItems.map((item) => [item.event.id, item]),
   );
 
+  // One-bracket-per-day (#1369): picking two brackets on the same day is
+  // shown up front with the reason, and Confirm stays off — the player never
+  // submits into a predictable refusal. The database enforces it regardless.
+  const sameDayPairs = tournament?.one_bracket_per_day
+    ? sameDayConflicts(
+        true,
+        basketEvents.map((ev) => ({
+          eventId: ev.id,
+          eventName: ev.name,
+          startsAt: ev.scheduled_start_at,
+        })),
+      )
+    : [];
+
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!user || !me) return;
     setError(null);
+    if (sameDayPairs.length > 0) return;
 
     if (!hasChanges) {
       // Button is disabled in this state but the user could still
@@ -1631,12 +1649,35 @@ export default function RegisterPage() {
           </div>
         )}
 
+        {sameDayPairs.length > 0 && (
+          <div
+            role="alert"
+            style={{
+              padding: 14,
+              background: dangerBg,
+              border: `1px solid ${dangerFg}`,
+              borderRadius: 8,
+              marginBottom: 16,
+              fontSize: 13,
+              color: dangerFg,
+              lineHeight: 1.6,
+            }}
+          >
+            {sameDayPairs.map(([a, b]) => (
+              <div key={`${a.eventId}-${b.eventId}`}>
+                This tournament allows one bracket per day. “{a.eventName}” and
+                “{b.eventName}” are on the same day — choose one of them.
+              </div>
+            ))}
+          </div>
+        )}
+
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button
             type="submit"
-            disabled={submitting || !hasChanges}
+            disabled={submitting || !hasChanges || sameDayPairs.length > 0}
             style={
-              submitting || !hasChanges
+              submitting || !hasChanges || sameDayPairs.length > 0
                 ? { ...ctaPrimaryDisabledStyle, padding: "14px 22px" }
                 : { ...ctaPrimaryStyle, padding: "14px 22px" }
             }

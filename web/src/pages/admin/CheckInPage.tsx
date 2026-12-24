@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { CheckInPrintModal } from "../../components/CheckInPrintModal";
 import {
   buildCheckInRoster,
@@ -227,11 +228,7 @@ export default function CheckInPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <p style={{ margin: "0 0 6px", fontSize: 13 }}>
-        <Link to={base} style={{ color: inkSoft }}>
-          ← {tournament.name}
-        </Link>
-      </p>
+      <TournamentHeaderRow backTo={base} backLabel={tournament.name} currentToolId="checkin" />
 
       <div
         style={{

@@ -9,6 +9,7 @@ import {
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import {
   fmtDuration,
   poolPlayExplanation,
@@ -33,6 +34,9 @@ import { bracketRoundsForN } from "../../lib/playoffBracket";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { SchedulePrintModal } from "../../components/SchedulePrintModal";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { ActionError } from "../../components/ActionError";
+import { refusal } from "../../lib/refused";
+import { useResults } from "../../hooks/useResults";
 import { NoCourtCountNotice } from "../../components/NoCourtCountNotice";
 import type { Database } from "../../types/supabase";
 import {
@@ -158,7 +162,10 @@ type Overlap =
 // to see whether the venue's rental window can absorb everything,
 // and tweak event format / court allocation until it fits.
 export default function SchedulePage() {
-  const { org } = useCurrentOrg();
+  const { org, role } = useCurrentOrg();
+  // Staff read the schedule; the database takes changes from owners and admins.
+  const canManage = role !== "staff";
+  const { say, notices } = useResults();
   const { tournamentSlug } = useParams<{ tournamentSlug: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   // View tab driven by ?view= so refresh + back keep the user where
@@ -448,12 +455,18 @@ export default function SchedulePage() {
   const [printing, setPrinting] = useState(false);
   const locked = !!tournament?.schedule_locked_at;
   // Everything that edits the schedule is off while busy OR locked.
-  const frozen = busy || locked;
+  const frozen = busy || locked || !canManage;
   // Drag-to-reorder (HTML5 DnD; ▲▼ stay for keyboard + touch).
   const [dragId, setDragId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   // Per-row inline save errors (courts / pools / playoff edits).
   const [rowErr, setRowErr] = useState<Record<string, string>>({});
+  // A refusal said at the event's row, and at the foot of the screen when that
+  // row is off screen.
+  const refuseRow = (eventId: string, message: string) => {
+    setRowErr((m) => ({ ...m, [eventId]: message }));
+    say(message, () => document.getElementById(`sched-row-${eventId}`), true, `sched-${eventId}`);
+  };
 
   // Per-row "Details" disclosure — the estimator breakdown that used to live
   // on the retired stand-alone RR estimator tool.
@@ -591,10 +604,11 @@ export default function SchedulePage() {
         untyped
           .from("events")
           .update({ scheduled_start_at: new Date(p.startMs).toISOString(), scheduled_pinned: false })
-          .eq("id", p.id),
+          .eq("id", p.id)
+          .select("id"),
       ),
     );
-    const firstErr = startResults.find((r) => r.error)?.error;
+    const firstErr = startResults.map((r) => refusal(r)).find(Boolean);
     if (firstErr) {
       setError(firstErr.message);
       setBusy(false);
@@ -643,14 +657,14 @@ export default function SchedulePage() {
     setRowErr((m) => ({ ...m, [eventId]: "" }));
     const results = await Promise.all(
       renumbered.map((e) =>
-        untyped.from("events").update({ schedule_order: e.schedule_order }).eq("id", e.id),
+        untyped.from("events").update({ schedule_order: e.schedule_order }).eq("id", e.id).select("id"),
       ),
     );
-    const firstErr = results.find((r) => r.error)?.error;
+    const firstErr = results.map((r) => refusal(r)).find(Boolean);
     if (firstErr) {
       // Put the list back the way the server has it so the page doesn't lie.
       setEvents(before);
-      setRowErr((m) => ({ ...m, [eventId]: `Couldn't change the order: ${firstErr.message}` }));
+      refuseRow(eventId, `Couldn't change the order: ${firstErr.message}`);
     }
   };
   const onMove = (eventId: string, dir: -1 | 1) => {
@@ -672,10 +686,10 @@ export default function SchedulePage() {
     setRowErr((m) => ({ ...m, [eventId]: "" }));
     setEvents((prev) => prev.map((e) => (e.id === eventId ? { ...e, ...patch } : e)));
     // playoff_seeding is newer than the generated types → untyped write.
-    const { error: updErr } = await untyped.from("events").update(patch).eq("id", eventId);
+    const updErr = refusal(await untyped.from("events").update(patch).eq("id", eventId).select("id"));
     if (updErr) {
       setEvents((prev) => prev.map((e) => (e.id === eventId ? before : e)));
-      setRowErr((m) => ({ ...m, [eventId]: `Couldn't save: ${updErr.message}` }));
+      refuseRow(eventId, `Couldn't save: ${updErr.message}`);
     }
   };
 
@@ -685,17 +699,15 @@ export default function SchedulePage() {
     setRowErr((m) => ({ ...m, [eventId]: "" }));
     if (has) {
       setEventCourts((prev) => prev.filter((ec) => !(ec.event_id === eventId && ec.court_number === court)));
-      const { error: delErr } = await supabase
-        .from("event_courts")
-        .delete()
-        .eq("event_id", eventId)
-        .eq("court_number", court);
+      const delErr = refusal(
+        await supabase.from("event_courts").delete().eq("event_id", eventId).eq("court_number", court).select("event_id"),
+      );
       if (delErr) {
         setEventCourts((prev) => [
           ...prev,
           { event_id: eventId, court_number: court, created_at: new Date().toISOString() } as EventCourt,
         ]);
-        setRowErr((m) => ({ ...m, [eventId]: `Couldn't release court ${court}: ${delErr.message}` }));
+        refuseRow(eventId, `Couldn't release court ${court}: ${delErr.message}`);
       }
     } else {
       const optimistic = { event_id: eventId, court_number: court, created_at: new Date().toISOString() } as EventCourt;
@@ -705,7 +717,7 @@ export default function SchedulePage() {
         .insert({ event_id: eventId, court_number: court });
       if (insErr) {
         setEventCourts((prev) => prev.filter((ec) => ec !== optimistic));
-        setRowErr((m) => ({ ...m, [eventId]: `Couldn't assign court ${court}: ${insErr.message}` }));
+        refuseRow(eventId, `Couldn't assign court ${court}: ${insErr.message}`);
       }
     }
   };
@@ -714,13 +726,16 @@ export default function SchedulePage() {
     setError(null);
     if (rows.length === 0) return;
     setBusy(true);
-    const { error: updErr } = await untyped
-      .from("events")
-      .update({ scheduled_start_at: null, scheduled_pinned: false })
-      .in(
-        "id",
-        rows.map((r) => r.event.id),
-      );
+    const updErr = refusal(
+      await untyped
+        .from("events")
+        .update({ scheduled_start_at: null, scheduled_pinned: false })
+        .in(
+          "id",
+          rows.map((r) => r.event.id),
+        )
+        .select("id"),
+    );
     if (updErr) {
       setError(updErr.message);
       setBusy(false);
@@ -738,10 +753,9 @@ export default function SchedulePage() {
     const value = Math.max(0, Math.min(240, parseInt(bufferLocal || "0", 10) || 0));
     if (value === tournament.inter_event_buffer_minutes) return;
     setError(null);
-    const { error: updErr } = await supabase
-      .from("tournaments")
-      .update({ inter_event_buffer_minutes: value })
-      .eq("id", tournament.id);
+    const updErr = refusal(
+      await supabase.from("tournaments").update({ inter_event_buffer_minutes: value }).eq("id", tournament.id).select("id"),
+    );
     if (updErr) {
       setError(updErr.message);
       return;
@@ -754,10 +768,9 @@ export default function SchedulePage() {
     if (!tournament) return;
     setError(null);
     const next = locked ? null : new Date().toISOString();
-    const { error: updErr } = await untyped
-      .from("tournaments")
-      .update({ schedule_locked_at: next })
-      .eq("id", tournament.id);
+    const updErr = refusal(
+      await untyped.from("tournaments").update({ schedule_locked_at: next }).eq("id", tournament.id).select("id"),
+    );
     if (updErr) {
       setError(updErr.message);
       return;
@@ -777,12 +790,10 @@ export default function SchedulePage() {
     const e = events.find((x) => x.id === eventId);
     if (!e || !e.scheduled_start_at) return;
     const next = !e.scheduled_pinned;
-    const { error: updErr } = await untyped
-      .from("events")
-      .update({ scheduled_pinned: next })
-      .eq("id", eventId);
+    setRowErr((m) => ({ ...m, [eventId]: "" }));
+    const updErr = refusal(await untyped.from("events").update({ scheduled_pinned: next }).eq("id", eventId).select("id"));
     if (updErr) {
-      setError(updErr.message);
+      refuseRow(eventId, `Couldn't ${next ? "pin" : "un-pin"} this event: ${updErr.message}`);
       return;
     }
     setEvents((prev) => prev.map((x) => (x.id === eventId ? { ...x, scheduled_pinned: next } : x)));
@@ -799,12 +810,11 @@ export default function SchedulePage() {
     const iso = localValue ? fromLocalInput(localValue) : null;
     // Typing a start time PINS the event as a day anchor; clearing it un-pins.
     const pinned = iso != null;
-    const { error: updErr } = await untyped
-      .from("events")
-      .update({ scheduled_start_at: iso, scheduled_pinned: pinned })
-      .eq("id", eventId);
+    const updErr = refusal(
+      await untyped.from("events").update({ scheduled_start_at: iso, scheduled_pinned: pinned }).eq("id", eventId).select("id"),
+    );
     if (updErr) {
-      setRowErr((m) => ({ ...m, [eventId]: `Couldn't save the start time: ${updErr.message}` }));
+      refuseRow(eventId, `Couldn't save the start time: ${updErr.message}`);
       return;
     }
     setEvents((prev) =>
@@ -861,9 +871,9 @@ export default function SchedulePage() {
     if (changed.length === 0) return;
     setBusy(true);
     const results = await Promise.all(
-      changed.map((p) => untyped.from("events").update({ scheduled_start_at: new Date(p.startMs).toISOString(), scheduled_pinned: false }).eq("id", p.id)),
+      changed.map((p) => untyped.from("events").update({ scheduled_start_at: new Date(p.startMs).toISOString(), scheduled_pinned: false }).eq("id", p.id).select("id")),
     );
-    const firstErr = results.find((r) => r.error)?.error;
+    const firstErr = results.map((r) => refusal(r)).find(Boolean);
     if (firstErr) {
       setError(`Start saved, but later events couldn't be moved: ${firstErr.message}`);
       setBusy(false);
@@ -920,6 +930,7 @@ export default function SchedulePage() {
   if (courtCount == null || courtCount < 1) {
     return (
       <NoCourtCountNotice
+        canManage={canManage}
         orgSlug={org.slug}
         tournamentSlug={tournament.slug}
         hasVenue={tournament.location_id != null}
@@ -934,23 +945,19 @@ export default function SchedulePage() {
 
   return (
     <div>
-      <Link
-        to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-        style={{ color: courtBlue, textDecoration: "none", fontSize: 13 }}
-      >
-        ← {tournament.name}
-      </Link>
+      <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="schedule" />
       <h1 style={{ margin: "12px 0 4px", fontSize: 22, fontFamily: headingFontStack, textTransform: "uppercase", letterSpacing: "0.04em" }}>Schedule</h1>
+      {!canManage && <p style={{ margin: "0 0 8px", fontSize: 14, color: inkSoft }}>Owners and admins can change this.</p>}
       <p style={{ color: inkMuted, margin: 0, fontSize: 13 }}>
         Time estimates per event based on registered teams, court allocation,
         and the format / scoring settings on each event. Numbers update as
-        teams register and as you edit event settings.
+        teams register{canManage && " and as you edit event settings"}.
       </p>
 
       {/* Auto-schedule controls — visible whenever there are events
           to schedule, so the user can lay out a daily plan from a
           start anchor in one click. */}
-      {rows.length > 0 && (
+      {canManage && rows.length > 0 && (
         <div
           style={{
             marginTop: 16,
@@ -1095,11 +1102,11 @@ export default function SchedulePage() {
           style={{ marginTop: 12, padding: "10px 12px", background: warnBg, border: `1px solid ${warnFg}`, borderRadius: 6, fontSize: 13, color: warnFg, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}
         >
           <span>
-            <strong>Schedule locked</strong> {fmtDayHeading(new Date(tournament.schedule_locked_at))} at {fmtTime(new Date(tournament.schedule_locked_at))}. Start times, order, courts and setup can't change until you unlock.
+            <strong>Schedule locked</strong> {fmtDayHeading(new Date(tournament.schedule_locked_at))} at {fmtTime(new Date(tournament.schedule_locked_at))}. {canManage && "Start times, order, courts and setup can't change until you unlock."}
           </span>
-          <button onClick={() => void onToggleLock()} disabled={busy} style={{ ...detailsBtnStyle, color: warnFg, borderColor: warnFg, minHeight: 36 }}>
+          {canManage && <button onClick={() => void onToggleLock()} disabled={busy} style={{ ...detailsBtnStyle, color: warnFg, borderColor: warnFg, minHeight: 44 }}>
             Unlock
-          </button>
+          </button>}
         </div>
       )}
       {error && (
@@ -1116,7 +1123,7 @@ export default function SchedulePage() {
         </div>
       )}
 
-      {planAll.length > 0 && !locked && (
+      {canManage && planAll.length > 0 && !locked && (
         <div
           style={{
             marginTop: 12,
@@ -1193,7 +1200,7 @@ export default function SchedulePage() {
       )}
 
       {rows.length === 0 ? (
-        <Empty>No events yet. Add one to start scheduling.</Empty>
+        <Empty>No events yet.{canManage && " Add one to start scheduling."}</Empty>
       ) : (
         <>
         <div className="no-print">
@@ -1253,6 +1260,7 @@ export default function SchedulePage() {
             <CourtTimeline
               courtCount={courtCount}
               rows={rows}
+              canManage={canManage}
             />
           )}
 
@@ -1289,6 +1297,7 @@ export default function SchedulePage() {
               {rows.map((r) => (
                 <Fragment key={r.event.id}>
                 <tr
+                  id={`sched-row-${r.event.id}`}
                   draggable={!frozen}
                   onDragStart={(e) => {
                     setDragId(r.event.id);
@@ -1332,7 +1341,7 @@ export default function SchedulePage() {
                         flexWrap: "wrap",
                       }}
                     >
-                      <span
+                      {canManage && <span
                         aria-hidden
                         title="Drag to reorder"
                         style={{
@@ -1345,7 +1354,7 @@ export default function SchedulePage() {
                         }}
                       >
                         ⋮⋮
-                      </span>
+                      </span>}
                       <Link
                         to={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${r.event.id}`}
                         style={{
@@ -1361,11 +1370,11 @@ export default function SchedulePage() {
                         thisEventId={r.event.id}
                       />
                       {rowErr[r.event.id] && !openDetails.has(r.event.id) && (
-                        <div role="alert" style={{ flexBasis: "100%", fontSize: 12, color: dangerFg }}>
-                          {rowErr[r.event.id]}
+                        <div style={{ flexBasis: "100%" }}>
+                          <ActionError message={rowErr[r.event.id]} />
                         </div>
                       )}
-                      <span style={{ display: "inline-flex", gap: 2 }}>
+                      {canManage && <span style={{ display: "inline-flex", gap: 2 }}>
                         <button
                           type="button"
                           onClick={() => void onMove(r.event.id, -1)}
@@ -1386,7 +1395,7 @@ export default function SchedulePage() {
                         >
                           ▼
                         </button>
-                      </span>
+                      </span>}
                       <button
                         type="button"
                         onClick={() => toggleDetails(r.event.id)}
@@ -1394,7 +1403,7 @@ export default function SchedulePage() {
                         aria-controls={`estimate-${r.event.id}`}
                         style={detailsBtnStyle}
                       >
-                        {openDetails.has(r.event.id) ? "Hide setup ▴" : "Details & setup ▾"}
+                        {canManage ? (openDetails.has(r.event.id) ? "Hide setup ▴" : "Details & setup ▾") : openDetails.has(r.event.id) ? "Hide details ▴" : "Details ▾"}
                       </button>
                       {/* Jump straight to the full event console (teams /
                           settings / games) or the Setup & Start wizard for this
@@ -1406,12 +1415,12 @@ export default function SchedulePage() {
                       >
                         Open console ↗
                       </Link>
-                      <Link
+                      {canManage && <Link
                         to={`/admin/${org.slug}/tournaments/${tournamentSlug}/events/${r.event.id}?wizard=1`}
                         style={eventLinkStyle}
                       >
                         Setup &amp; start ↗
-                      </Link>
+                      </Link>}
                     </div>
                     <div
                       style={{ fontSize: 11, color: inkMuted, marginTop: 2 }}
@@ -1522,7 +1531,9 @@ export default function SchedulePage() {
                     {r.estTeams < 2 ? "—" : fmtDuration(r.totalMinutes)}
                   </td>
                   <td data-label="Start" style={tdStyle}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+                    {!canManage ? (
+                      r.scheduledStart ? `${fmtDayHeading(r.scheduledStart)}, ${fmtTime(r.scheduledStart)}` : "—"
+                    ) : <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
                       <input
                         type="datetime-local"
                         step={900}
@@ -1565,7 +1576,7 @@ export default function SchedulePage() {
                           📌
                         </button>
                       )}
-                    </div>
+                    </div>}
                   </td>
                   <td data-label="End"
                     style={{
@@ -1580,7 +1591,7 @@ export default function SchedulePage() {
                   <tr style={{ borderBottom: `1px solid ${ruleSoft}` }}>
                     <td colSpan={8} className="sched-detail-cell" style={{ padding: "0 12px 12px" }}>
                       {(() => {
-                        const p = plan.find((x) => x.id === r.event.id);
+                        const p = canManage ? plan.find((x) => x.id === r.event.id) : null;
                         const reason = p ? planReason(p, rows) : null;
                         return reason ? (
                           <div style={{ margin: "8px 0", fontSize: 12, color: warnFg }}>
@@ -1588,7 +1599,7 @@ export default function SchedulePage() {
                           </div>
                         ) : null;
                       })()}
-                      <SetupPanel
+                      {canManage && <SetupPanel
                         row={r}
                         courtCount={courtCount}
                         busy={frozen}
@@ -1596,7 +1607,7 @@ export default function SchedulePage() {
                         error={rowErr[r.event.id] ?? ""}
                         onPatch={(patch) => void onPatchEvent(r.event.id, patch)}
                         onToggleCourt={(c) => void onToggleCourt(r.event.id, c)}
-                      />
+                      />}
                       {r.estTeams >= 2 ? (
                         <EstimateDetails id={`estimate-${r.event.id}`} row={r} />
                       ) : (
@@ -1612,7 +1623,7 @@ export default function SchedulePage() {
             </tbody>
           </table>
 
-          <div
+          {canManage && <div
             style={{
               marginTop: 16,
               padding: 12,
@@ -1634,12 +1645,13 @@ export default function SchedulePage() {
             courts (one per medal match), so the next event can start on the
             courts pool play released while a bracket finishes. Auto-schedule
             also gives each event its own slice of court numbers.
-          </div>
+          </div>}
             </>
           )}
         </div>
         </>
       )}
+      {notices}
       {printing && (
         <SchedulePrintModal
           tournamentName={tournament.name}
@@ -2020,9 +2032,11 @@ const EVENT_PALETTE = [
 function CourtTimeline({
   courtCount,
   rows,
+  canManage,
 }: {
   courtCount: number;
   rows: EventRow[];
+  canManage: boolean;
 }) {
   const scheduled = rows.filter(
     (r) => r.scheduledStart !== null && r.scheduledEnd !== null,
@@ -2030,7 +2044,7 @@ function CourtTimeline({
   if (scheduled.length === 0)
     return (
       <p role="status" style={{ marginTop: 16, fontSize: 13, color: inkMuted }}>
-        Nothing is scheduled yet. Set a start time on an event in the Table view, or use Auto-schedule, and it will show up here.
+        Nothing is scheduled yet.{canManage && " Set a start time on an event in the Table view, or use Auto-schedule, and it will show up here."}
       </p>
     );
 

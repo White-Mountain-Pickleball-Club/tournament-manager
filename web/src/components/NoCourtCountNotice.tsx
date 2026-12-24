@@ -10,10 +10,13 @@ export function NoCourtCountNotice({
   orgSlug,
   tournamentSlug,
   hasVenue,
+  canManage = true,
 }: {
   orgSlug: string;
   tournamentSlug: string;
   hasVenue: boolean;
+  // Staff can't change the venue, so they are not sent to the form.
+  canManage?: boolean;
 }) {
   return (
     <div
@@ -46,12 +49,14 @@ export function NoCourtCountNotice({
           venue, so pick one (or add its court count) before scheduling.
         </p>
       )}
-      <Link
-        to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/edit`}
-        style={linkStyle}
-      >
-        {hasVenue ? "Edit tournament" : "Choose a venue"}
-      </Link>
+      {canManage && (
+        <Link
+          to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/edit`}
+          style={linkStyle}
+        >
+          {hasVenue ? "Edit tournament" : "Choose a venue"}
+        </Link>
+      )}
     </div>
   );
 }

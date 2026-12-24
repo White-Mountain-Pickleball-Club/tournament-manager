@@ -5,6 +5,14 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-23 — Tournament admin, one row of buttons per stage: mockup approved, build queued
+
+- Ron approved the layout ("Build it!"): `mockups/tournament-admin-stages.html` (one page, reflows 320 to 1920+;
+  footer drop-down shows eight tournament states). Redesigns the stage home from #1347/#1348.
+- Design critic PASS `11ca5fc381e54806` after two FAILs; all three verdicts kept. Chrome only, not real Safari.
+- Two `build:agreed` cards for Mr. Robot: the tournament page itself, and one phone menu instead of two.
+- This branch is mockup + verdicts only; the page build brings it in. Nothing shipped yet.
+
 ## 2026-12-21 — Waitlist on a bracket's Teams tab (#1341)
 
 - Names (#1326) and Family (#1327) are LIVE on PROD: promotion #1335, merged 2026-12-21T04:24Z.
@@ -4683,3 +4691,62 @@ The SQL data-loss scan no longer reads `supabase/seed.sql` (local-only fixture);
 ## 2026-12-22 — #1358 Design brief: tournament admin by stage
 - Brief written at docs/design/tournament-admin-stages.md (docs only). Derived from code, not a rendered walk: local stack was not running. Header has 20 distinct buttons (13 nav + 7 status).
 - Next: merge, then #1347 (build card) goes back to Agent Ready.
+## 2026-12-22 — #1350 rework on PR #1356 (Simulate round admin-only)
+- Reviewer asked for a rendered verdict and a phone check. Added a mocked 390px phone test for the court manager (organizer: button absent; platform admin: present; no overflow; 1280 shots too), re-ran the critic (rendered: yes, PASS). Typecheck clean.
+- Next: reviewer re-review.
+
+## 2026-12-22 — Builder: #1166 PickleballBrackets.com findings doc (PR #1362)
+Docs-only. Wrote `docs/pickleballbrackets-findings.md` from the two #970 traces, the shipped CSV import and the existing `pbcom-driver/`. Finding: the push half is already built (D-0045/D-0050); recommendation is keep it, build nothing new. Next: PB.com terms-of-service read (listed under "still to capture"); after merge the Chief of Staff puts the push-half choice to Ron.
+## 2026-12-14 — #1270 tournament page loading skeleton (Builder)
+## 2026-12-22 — #1270 tournament page loading skeleton (Builder)
+Public tournament page now shows a grey page-shaped skeleton (header band, tab bar, detail cards; pulse, static under reduced motion, screen-reader "Loading tournament…") instead of bare "Loading…". Tab-bar styles extracted to `sectionTabsStyles.ts` so skeleton and real tabs share them. Typecheck/build/lint clean; critic PASS; before/after shots in `.design/screenshots/1270/`. Next: reviewer; confirm no layout jump on the PR preview with real data.
+
+## 2026-12-22 — #1270 rework (skeleton loader, PR #1280)
+- Removed a stray #1272 entry that belonged to another card; dropped two superseded rework notes.
+- Critic re-run on the current head with a rendered pass (390 + 1280); PASS committed under the new UI hash.
+- Phone spec corrected: the old tab-position check measured the wrong element and the real tab bar sits far below the header, so it now pins the header band's top only. Ran green on Pixel 5 against the branch preview; iPhone (WebKit) runs only in CI/regression.
+
+## 2026-12-22 — Builder: #1347 tournament admin home, one stage at a time
+- Five stage tabs (Build, Sign-ups, Set up, Run, Wrap up) opening on the stage the tournament is at; one filled button per stage; "Needs you" band (refund requests, change requests, waitlist, failed refunds); All tools disclosure; per-event row is now main button + Open + More menu, with Courts as a disclosure. Chosen stage lives in `?stage=`.
+- New: `lib/tournamentStage.ts` (stage rules + one shared tool list), `StageHome`, `ActionMenu`; `SectionTabs` got a `compact` variant; `PublicPageLink` got `tall`.
+- Phone spec `mock-admin-stage-home.spec.ts` green on Pixel 5; critic PASS committed.
+- Next: reviewer. Not rendered: Build/Sign-ups/Set up/Wrap up bodies with real data.
+
+## 2026-12-22 — #1365 nightly E2E red after #1344 (Builder)
+Not a product bug — two test-side causes. (1) Seed tournament had no venue, so Schedule showed the "set a court count" notice and `.sched-table` never rendered (specs from #1349 landed after the last green run). Seed now creates "E2E Venue" (4 courts) and links it. (2) Users and Roles audit looked for the "Add a person" heading, which only exists after the button opens the panel; the test now clicks it first. Next: nightly re-run on `main` after merge.
+
+## 2026-12-22 — Builder: #1348 All tools menu on every tournament page
+- Extracted the All tools disclosure from `StageHome` into `AllToolsMenu` (button styles to `toolButtonStyles.ts`); new `TournamentHeaderRow` (back link + menu, hidden in print) replaces the back link on every tournament admin page except the wizard (attendees, waitlist, check-in, schedule, courts, briefing, summary, donations, coupons, contacts, PB import, bulk edit, merge events, change requests, event console/settings/court manager/pairing/pool sheets/scorecards).
+- Off the home page the menu lists navigation tools only; status changes stay on the home with their confirms. Current page is `aria-current="page"`.
+- Row fetches its own small tournament lookup (status, donations, event count) rather than taking each page's data.
+- Phone spec `mock-admin-all-tools.spec.ts` (check-in, court manager) green with the stage-home spec. Next: reviewer; design critic verdict pending at PR time.
+
+## 2026-12-23 — Builder: #1369 one bracket per day (three PRs)
+- Tournament setting `one_bracket_per_day` (default off). [DB] PR #1373: column + trigger refusing a second active bracket the same Eastern calendar day (brackets with no scheduled start never conflict; imports with `source_system` are exempt). [FN] PR #1374: bracket-site import imports anyway and warns per conflicting player; director add reports reason `one_bracket_per_day`; shared pure helper + tests. [UX] PR: toggle card under the wizard Events step; sign-up page shows the same-day conflict and disables Confirm.
+- Order: merge/apply DB first, then FN, then UX. Next: reviewer. Open call: Eastern timezone assumed (no per-tournament timezone column).
+
+## 2026-12-23 — Builder: #1372 rework (one bracket per day UX PR)
+- Reviewer asked for the 390px phone check. Added `web/e2e/mobile/mock-one-bracket-per-day.spec.ts` (network-mocked, populated): wizard Events-step toggle card fits with a ≥44px checkbox row, and the Register page shows the same-day alert with Confirm disabled, in the viewport and ≥44px, no sideways scroll. Green on the pixel project locally; the iphone (WebKit) project runs in CI (WebKit isn't installed on this machine).
+- Stacked-diff / ordering findings: left as-is — #1373 and #1374 are still open, so a rebase now would drop the files the UI needs. Rebase onto `main` once both merge so this diff is UX-only. Issue #1372 now carries written acceptance criteria.
+
+## 2026-12-23 — #1372 rework (PR #1375)
+Merged `main` in (no force-push). Diff is now UX-only plus restoring `20261223120000_one_bracket_per_day.sql` and the 3 type lines: the #1374 merge deleted them from `main` (its branch predated #1373), so `main` typechecks red without them. Restored byte-for-byte from 1475d27. UI diff hash unchanged (1ea6cad121c8c191) → its PASS verdict still matches. Phone check runs in CI on this head.
+
+## 2026-12-23 — Coupon edit no longer shifts times (#1377)
+Edit form loaded `starts_at/expires_at` via UTC `slice(0,16)` but saved as local → offset drift each edit. Now both directions use `lib/couponWindow.ts` (wraps `scheduleTime` helpers). Test runs under TZ=America/New_York. No stored data changed; no screen layout change (no design brief needed).
+## 2026-12-23 — #1376 add an org admin by searching for the person (PRs #1382 [FN], UX PR)
+Server (#1382): `admin-org-members` add takes a person (found by search, or new first/last/email), finds/creates the login via `find_user_by_email`, links it to the same player, grants the role, audits, and emails a sign-in link only when no login existed; `resend_signin` for a failed send; shared-email refusal until confirmed. Account steps extracted to `_shared/accountLink.ts`, reused by `admin-onboard-player`. Not executed (no Deno here) — syntax-checked only. UX: Users and Roles "Add a person" now reuses `PlayerPicker` (new `requireEmail`/`hidePhone` props); phone check `mock-admin-org-users-add.spec.ts`. Next: merge + deploy the [FN] PR first, then validate the UX preview.
+
+## 2026-12-23 — #1378 refused changes: split into four PRs (Builder)
+- Part 1 (PR #1385): owners-and-admins page guard on owner-only routes + shared pieces (`refused.ts`, `ActionError`, `OffScreenNotice`, `OwnersAndAdmins`, `useResults`), ported from `feature/admin-stage-nav`. Phone spec `mock-admin-owners-only.spec.ts`.
+- Parts 2-4 in flight (each its own sub-issue/PR, all need #1385 merged first): tournaments list + home + All tools; Schedule; coupons + contacts.
+- Next: merge #1385, then the three page PRs; #1378 closes when every acceptance box is met. #1361 (event page) reuses the shared pieces.
+
+## 2026-12-23 — #1392 tournament admin home: one row of buttons per stage (Builder)
+Replaced the stage tabs / big button / "also at this stage" list with the approved mockup layout: title, one row (stage picker · dark main · up to two more · All tools), Needs you, status line, events by stage, Details (right column at 980px+). One tool list (`tournamentStage.ts`: `stageRow`, `stageNote`, `groupedTools`), `StageHome` + `AllToolsPanel` shared with every other tournament page via `TournamentHeaderRow`; `ActionMenu` got `triggerClassName`. Container queries in `index.css` (`.td-*`), 1400px cap. Tests: `mock-admin-stage-row.spec.ts` (8 sizes × 5 stages × both menus, 320→1800 sweep, keyboard) + updated old specs. Screenshots in `docs/screenshots/1392/`. Next: review + merge; merging the two phone menus stays its own card.
+## 2026-12-23 — #1393 rework on PR #1394: one phone menu (Builder)
+- Reviewer asked for evidence, not code. Added before/after 390px shots (`docs/screenshots/1393/`) and a platform-admin "Switch org" phone test; PR body now states what ran: new spec 7/7 and 70 mock-based mobile specs green on Pixel against a local dev server; 18 DB-backed specs and the iPhone (WebKit) project not runnable here.
+- No PR-triggered CI runs these specs (e2e workflow is nightly and needs test-DB secrets), so no check run exists for the head.
+- Next: reviewer re-review; if a green check is required, add a PR workflow for the mock-based mobile specs (separate change).
+## 2026-12-23 — #1393 rework 2 on PR #1394: current page no longer yellow (Builder)
+Design re-check failed the rebased head: the current-page row and "My Tournaments" were both yellow. Current page now bold + light tint + left bar (NavLink sets aria-current); yellow stays only on the one CTA. FAIL (6d1af586…) and new PASS (ce66ccfd…) verdicts committed. Phone spec renamed `mock-admin-one-phone-menu.spec.ts` so the mock phone config actually runs it (7/7 on Pixel). Next: reviewer re-review.

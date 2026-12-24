@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { useResults } from "../../hooks/useResults";
+import { refusal } from "../../lib/refused";
+import { ActionError } from "../../components/ActionError";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { couponWindowToDraft, draftToCouponWindow } from "../../lib/couponWindow";
 import type { Database } from "../../types/supabase";
 
 type Tournament = Database["public"]["Tables"]["tournaments"]["Row"];
@@ -53,8 +58,7 @@ function toPayload(draft: DraftCoupon, tournamentId: string) {
     discount_type: draft.discount_type,
     discount_value: val,
     max_uses: draft.max_uses !== "" ? parseInt(draft.max_uses) : null,
-    starts_at: draft.starts_at ? new Date(draft.starts_at).toISOString() : null,
-    expires_at: draft.expires_at ? new Date(draft.expires_at).toISOString() : null,
+    ...draftToCouponWindow(draft),
     active: draft.active,
   };
 }
@@ -69,8 +73,7 @@ function couponToEditDraft(c: Coupon): DraftCoupon {
     discount_type: c.discount_type,
     discount_value: displayValue,
     max_uses: c.max_uses != null ? String(c.max_uses) : "",
-    starts_at: c.starts_at ? c.starts_at.slice(0, 16) : "",
-    expires_at: c.expires_at ? c.expires_at.slice(0, 16) : "",
+    ...couponWindowToDraft(c),
     active: c.active,
   };
 }
@@ -104,6 +107,19 @@ export default function TournamentCouponsPage({
   const [pendingDelete, setPendingDelete] = useState<Coupon | null>(null);
 
   const isAdmin = role === "owner" || role === "admin";
+  const isStaff = role === "staff";
+  const { say, notices } = useResults();
+
+  // Why a toggle or delete was refused, shown on the coupon's own row.
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const setRowError = (id: string, message: string | null) =>
+    setRowErrors((prev) => {
+      const next = { ...prev };
+      if (message) next[id] = message;
+      else delete next[id];
+      return next;
+    });
+  const rowElement = (id: string) => () => document.getElementById(`coupon-${id}`);
 
   const load = useCallback(async () => {
     if (!org || !tournamentSlug) return;
@@ -142,11 +158,13 @@ export default function TournamentCouponsPage({
     if (validErr) { setAddError(validErr); return; }
     setAddBusy(true);
     setAddError(null);
-    const { error: err } = await supabase
+    const reply = await supabase
       .from("coupons")
-      .insert(toPayload(addDraft, tournament.id));
+      .insert(toPayload(addDraft, tournament.id))
+      .select("id");
     setAddBusy(false);
-    if (err) { setAddError(err.message); return; }
+    const refused = refusal(reply);
+    if (refused) { setAddError(refused.message); return; }
     setShowAdd(false);
     setAddDraft(emptyDraft());
     void load();
@@ -165,53 +183,68 @@ export default function TournamentCouponsPage({
     setEditBusy(true);
     setEditError(null);
     const payload = toPayload(editDraft, tournament.id);
-    const { error: err } = await supabase
+    const reply = await supabase
       .from("coupons")
       .update({ ...payload, updated_at: new Date().toISOString() })
-      .eq("id", editingId);
+      .eq("id", editingId)
+      .select("id");
     setEditBusy(false);
-    if (err) { setEditError(err.message); return; }
+    const refused = refusal(reply);
+    if (refused) { setEditError(refused.message); return; }
     setEditingId(null);
     void load();
   };
 
   const handleToggleActive = async (c: Coupon) => {
-    await supabase
+    setRowError(c.id, null);
+    const verb = c.active ? "deactivated" : "activated";
+    const reply = await supabase
       .from("coupons")
       .update({ active: !c.active, updated_at: new Date().toISOString() })
-      .eq("id", c.id);
+      .eq("id", c.id)
+      .select("id");
+    const refused = refusal(reply);
+    if (refused) {
+      const words = `Coupon ${c.code} was not ${verb}. ${refused.message}`;
+      setRowError(c.id, words);
+      say(words, rowElement(c.id), true, c.id);
+      return;
+    }
     void load();
   };
 
   const handleDelete = async () => {
     if (!pendingDelete) return;
-    await supabase
+    const target = pendingDelete;
+    setPendingDelete(null);
+    setRowError(target.id, null);
+    const reply = await supabase
       .from("coupons")
       .update({ deleted_at: new Date().toISOString() })
-      .eq("id", pendingDelete.id);
-    setPendingDelete(null);
+      .eq("id", target.id)
+      .select("id");
+    const refused = refusal(reply);
+    if (refused) {
+      const words = `Coupon ${target.code} was not deleted. ${refused.message}`;
+      setRowError(target.id, words);
+      say(words, rowElement(target.id), true, target.id);
+      return;
+    }
+    say(`Deleted coupon ${target.code}.`);
     void load();
   };
 
   if (!org || loading) return <div style={outerStyle}>Loading…</div>;
-  if (error) return <div style={outerStyle}><div style={errorStyle}>{error}</div></div>;
+  if (error) return <div style={outerStyle}><ActionError message={error} onRetry={async () => { await load(); }} /></div>;
   if (!tournament) return null;
 
   return (
     <div style={outerStyle}>
       {!embedded && (
-        <nav style={{ fontSize: 13, color: "#888", marginBottom: 16 }}>
-          <Link
-            to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-            style={{ color: "#2563eb", textDecoration: "none" }}
-          >
-            {tournament.name}
-          </Link>
-          {" / Coupons"}
-        </nav>
+        <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="coupons" />
       )}
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: isStaff ? 4 : 20 }}>
         <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700 }}>Coupons</h1>
         {isAdmin && !showAdd && (
           <button
@@ -223,10 +256,8 @@ export default function TournamentCouponsPage({
         )}
       </div>
 
-      {!isAdmin && (
-        <div style={noticeStyle}>
-          Only tournament admins can manage coupons.
-        </div>
+      {isStaff && (
+        <p style={{ margin: "0 0 20px", fontSize: 13, color: "#6b7280" }}>Owners and admins can change this.</p>
       )}
 
       {isAdmin && showAdd && (
@@ -285,6 +316,7 @@ export default function TournamentCouponsPage({
                 key={c.id}
                 coupon={c}
                 isAdmin={isAdmin}
+                error={rowErrors[c.id] ?? null}
                 onEdit={() => startEdit(c)}
                 onToggleActive={() => handleToggleActive(c)}
                 onDelete={() => setPendingDelete(c)}
@@ -294,7 +326,9 @@ export default function TournamentCouponsPage({
         </div>
       )}
 
-      {pendingDelete && (
+      {notices}
+
+      {isAdmin && pendingDelete && (
         <ConfirmModal
           title={`Delete coupon "${pendingDelete.code}"?`}
           body="This coupon will be soft-deleted and immediately stop validating at checkout."
@@ -318,7 +352,7 @@ function CouponForm({
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      {error && <div style={inlineErrorStyle}>{error}</div>}
+      {error && <ActionError message={error} />}
       <div style={fieldRowStyle}>
         <label style={labelStyle}>Code *</label>
         <input
@@ -412,12 +446,14 @@ function fmtDate(iso: string | null): string {
 function CouponRow({
   coupon,
   isAdmin,
+  error,
   onEdit,
   onToggleActive,
   onDelete,
 }: {
   coupon: Coupon;
   isAdmin: boolean;
+  error: string | null;
   onEdit: () => void;
   onToggleActive: () => void;
   onDelete: () => void;
@@ -428,8 +464,9 @@ function CouponRow({
       : `${coupon.uses_count} uses`;
 
   return (
+    <div id={`coupon-${coupon.id}`} style={{ scrollMarginBlock: 12 }}>
     <div style={rowCardStyle}>
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div style={{ flex: "1 1 160px", minWidth: 0 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <span style={{ fontWeight: 700, fontSize: 14, fontFamily: "monospace", letterSpacing: "0.05em" }}>
             {coupon.code}
@@ -458,6 +495,8 @@ function CouponRow({
         </div>
       )}
     </div>
+    {error && <ActionError message={error} />}
+    </div>
   );
 }
 
@@ -468,34 +507,10 @@ const pageStyle: CSSProperties = {
   maxWidth: 720,
 };
 
-const errorStyle: CSSProperties = {
-  color: "#dc2626",
-  fontSize: 13,
-};
-
-const inlineErrorStyle: CSSProperties = {
-  color: "#dc2626",
-  fontSize: 12,
-  padding: "6px 10px",
-  background: "#fef2f2",
-  border: "1px solid #fecaca",
-  borderRadius: 4,
-};
-
 const emptyStyle: CSSProperties = {
   padding: "24px 0",
   color: "#888",
   fontSize: 13,
-};
-
-const noticeStyle: CSSProperties = {
-  padding: "10px 14px",
-  background: "#f9fafb",
-  border: "1px solid #e5e7eb",
-  borderRadius: 6,
-  fontSize: 13,
-  color: "#6b7280",
-  marginBottom: 16,
 };
 
 const formCardStyle: CSSProperties = {
@@ -512,13 +527,14 @@ const rowCardStyle: CSSProperties = {
   borderRadius: 8,
   padding: "12px 16px",
   display: "flex",
+  flexWrap: "wrap",
   gap: 12,
   alignItems: "center",
 };
 
 const fieldRowStyle: CSSProperties = {
   display: "grid",
-  gridTemplateColumns: "120px 1fr",
+  gridTemplateColumns: "100px minmax(0, 1fr)",
   gap: 8,
   alignItems: "center",
 };
@@ -534,11 +550,13 @@ const checkboxLabelStyle: CSSProperties = {
   color: "#444",
   display: "flex",
   alignItems: "center",
-  gap: 6,
+  gap: 8,
+  minHeight: 44,
   cursor: "pointer",
 };
 
 const inputStyle: CSSProperties = {
+  minHeight: 44,
   padding: "6px 10px",
   border: "1px solid #e2e2e2",
   borderRadius: 4,
@@ -549,7 +567,8 @@ const inputStyle: CSSProperties = {
 };
 
 const primaryBtn: CSSProperties = {
-  padding: "6px 14px",
+  minHeight: 44,
+  padding: "6px 16px",
   background: "#2563eb",
   color: "#fff",
   border: "none",
@@ -561,7 +580,8 @@ const primaryBtn: CSSProperties = {
 };
 
 const secondaryBtn: CSSProperties = {
-  padding: "6px 14px",
+  minHeight: 44,
+  padding: "6px 16px",
   background: "#fff",
   color: "#555",
   border: "1px solid #e2e2e2",
@@ -572,7 +592,8 @@ const secondaryBtn: CSSProperties = {
 };
 
 const rowActionBtn: CSSProperties = {
-  padding: "4px 10px",
+  minHeight: 44,
+  padding: "4px 12px",
   background: "#fff",
   color: "#2563eb",
   border: "1px solid #2563eb",
@@ -583,7 +604,8 @@ const rowActionBtn: CSSProperties = {
 };
 
 const rowDeleteBtn: CSSProperties = {
-  padding: "4px 10px",
+  minHeight: 44,
+  padding: "4px 12px",
   background: "#fff",
   color: "#dc2626",
   border: "1px solid #fecaca",

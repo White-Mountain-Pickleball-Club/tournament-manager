@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import {
   parsePbFile,
   parseAttendees,
@@ -32,7 +33,6 @@ import {
   ctaSecondaryStyle,
   statusPanelStyle,
   bodyFontStack,
-  breadcrumbLinkStyle,
 } from "../../lib/publicTheme";
 
 // Import an org's PickleballBrackets.com registrant export into this tournament
@@ -140,12 +140,7 @@ export default function PbImportPage() {
 
   return (
     <div style={{ padding: "24px 32px", maxWidth: 820, fontFamily: bodyFontStack, color: ink }}>
-      <Link
-        to={`/admin/${org.slug}/tournaments/${tournamentSlug}`}
-        style={breadcrumbLinkStyle}
-      >
-        ← {tournament?.name ?? "Tournament"}
-      </Link>
+      <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournamentSlug}`} backLabel={tournament?.name ?? "Tournament"} currentToolId="import-pb" />
       <h1 style={pageH1Style}>Import from PickleballBrackets</h1>
       <p style={{ fontSize: 14, color: inkSoft, lineHeight: 1.6, maxWidth: 640 }}>
         Registration and division setup happen on PickleballBrackets.com. When

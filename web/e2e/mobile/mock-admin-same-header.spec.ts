@@ -234,11 +234,20 @@ test("a status button says so when the home could not load, and does nothing lat
   await page.locator("#stage-home").getByRole("button", { name: "All tools" }).click();
   await (await reveal(page.getByRole("region", { name: "All tools" }), "Close registration")).click();
   await expect(page.getByText(/"Close registration" wasn't done/)).toBeVisible();
+  // Pressing it again while the page is still down is refused too, not held.
+  await page.locator("#stage-home").getByRole("button", { name: "All tools" }).click();
+  await (await reveal(page.getByRole("region", { name: "All tools" }), "Close registration")).click();
+  await expect(page.getByText(/"Close registration" wasn't done/)).toBeVisible();
   broken = false;
   await page.getByRole("button", { name: /Try again/ }).click();
   await expect(page.getByRole("heading", { name: /^Events/ })).toBeVisible();
   await page.waitForTimeout(300);
   expect(patches).toEqual([]);
+  // What the message says to do works.
+  await page.locator("#stage-home").getByRole("button", { name: "All tools" }).click();
+  await (await reveal(page.getByRole("region", { name: "All tools" }), "Close registration")).click();
+  await expect.poll(() => patches.length).toBe(1);
+  await expect(page.getByText(/wasn't done/)).toHaveCount(0);
 });
 
 test("the stage holds through a visit to a player's page", async ({ page }) => {
@@ -302,11 +311,12 @@ test("setup that can't load its tournament says so and offers nothing to save", 
   page.on("request", (r) => {
     if (r.method() === "POST" && /rest\/v1\/tournaments(\?|$)/.test(r.url())) created.push(r.url());
   });
+  let down = true;
   await page.route(/rest\/v1\/tournaments\?select=\*&/, (r) =>
-    r.fulfill({ status: 500, contentType: "application/json", body: '{"message":"down"}' }),
+    !down ? r.fallback() : r.fulfill({ status: 500, contentType: "application/json", body: '{"message":"down"}' }),
   );
   await page.goto(`${base}/wizard/basics`);
-  await expect(page.getByText(/down/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Couldn't load this tournament's setup.")).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(500);
   const save = page.getByRole("button", { name: /^Save/ });
   if (await save.count()) {
@@ -319,4 +329,7 @@ test("setup that can't load its tournament says so and offers nothing to save", 
   }
   expect(created).toEqual([]);
   await expect(save).toHaveCount(0);
+  down = false;
+  await page.getByRole("button", { name: /Try again/ }).click();
+  await expect(page.locator('input[type="text"]').first()).toHaveValue("Winter Open");
 });

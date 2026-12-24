@@ -795,7 +795,11 @@ export default function TournamentDetailPage() {
     <div className="td-page" style={{ fontFamily: bodyFontStack, color: ink, ...tdVars }}>
       {notices}
       {error && <ActionError message={error} onRetry={refresh} retrying={refreshing} />}
-      {failures.tournament && <ActionError message={failures.tournament} />}
+      {failures.tournament && (
+        <div style={{ marginBottom: 18 }}>
+          <ActionError message={failures.tournament} />
+        </div>
+      )}
 
       <NeedsYou empty={!hasNeeds} error={needsError}>
         {isAdmin && pendingWithdrawals.length > 0 && (

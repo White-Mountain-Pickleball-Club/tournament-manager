@@ -197,6 +197,8 @@ export default function TournamentWizardPage() {
     return () => clearTimeout(t);
   }, [justSaved]);
   const [loadingDraft, setLoadingDraft] = useState(isResume);
+  const [loadFailure, setLoadFailure] = useState<"missing" | "failed" | null>(null);
+  const [loadTry, setLoadTry] = useState(0);
   // Soft-required publish warning modal (cancellation policy, Stripe).
   const [showPublishWarning, setShowPublishWarning] = useState(false);
 
@@ -248,10 +250,11 @@ export default function TournamentWizardPage() {
         .maybeSingle();
       if (cancelled) return;
       if (tErr || !t) {
-        setError(tErr?.message ?? "Tournament not found.");
+        setLoadFailure(tErr ? "failed" : "missing");
         setLoadingDraft(false);
         return;
       }
+      setLoadFailure(null);
       setTournament(t);
       setName(t.name);
       setSlug(t.slug);
@@ -332,7 +335,7 @@ export default function TournamentWizardPage() {
     return () => {
       cancelled = true;
     };
-  }, [isResume, org, routeSlug]);
+  }, [isResume, org, routeSlug, loadTry]);
 
   // Must be declared before any early returns to satisfy Rules of Hooks.
   // `org` is always non-null when this callback is actually invoked
@@ -357,7 +360,14 @@ export default function TournamentWizardPage() {
   // Without the saved tournament the form would be blank, and saving it would
   // start a second one.
   if (isResume && !tournament)
-    return <ActionError message={error ?? "Couldn't load this tournament's setup. Reload the page to try again."} />;
+    return loadFailure === "missing" ? (
+      <ActionError message="Tournament not found." />
+    ) : (
+      <ActionError
+        message="Couldn't load this tournament's setup."
+        onRetry={async () => setLoadTry((n) => n + 1)}
+      />
+    );
 
   // ── Save handlers ───────────────────────────────────────────────
 
@@ -1163,7 +1173,13 @@ function Rail({
     onPick(id);
   };
   return (
-    <aside className="wiz-rail" style={railStyle}>
+    <aside
+      className="wiz-rail"
+      style={railStyle}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && open) fold();
+      }}
+    >
       {/* A saved tournament's name and status are in the header above. */}
       {!editMode && <div>
         <div style={{ fontSize: 11, color: inkMuted, textTransform: "uppercase", letterSpacing: 0.5, fontFamily: bodyFontStack }}>

@@ -143,14 +143,17 @@ export default function TournamentLayout() {
   // where its result shows, and is forgotten if the organizer leaves first.
   const [asked, setAsked] = useState<{ action: ToolAction; label: string } | null>(null);
   const [notDone, setNotDone] = useState<string | null>(null);
+  // The home is open but its own read failed, so it can't take a request yet.
+  const [homeFailed, setHomeFailed] = useState(false);
   const publishFacts = useCallback(
     (f: TournamentFacts | "missing" | "failed") => {
       turn.current++;
+      setHomeFailed(typeof f !== "object");
       if (typeof f === "object") accept(f);
       else {
         if (f === "missing" || !loadedId.current) setProblem(f);
         setAsked((a) => {
-          if (a) setNotDone(`"${a.label}" wasn't done, because the page couldn't load. Try it again.`);
+          if (a) setNotDone(couldNotLoad(a.label));
           return null;
         });
       }
@@ -168,6 +171,7 @@ export default function TournamentLayout() {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- only on leaving the home
       setAsked(null);
       setNotDone(null);
+      setHomeFailed(false);
     }
   }, [isHome]);
   useEffect(() => {
@@ -188,10 +192,13 @@ export default function TournamentLayout() {
   }, [home, asked, facts, isAdmin]);
 
   const onAction = (a: ToolAction) => {
+    const label = tools.find((t) => t.action === a)?.label ?? "That change";
+    // Never held for later: the page's own Try again must only load the page.
+    if (!home && isHome && homeFailed) return setNotDone(couldNotLoad(label));
     setNotDone(null);
     if (home) return home.onAction(a);
     // Status changes happen on the home, where their result and any refusal show.
-    setAsked({ action: a, label: tools.find((t) => t.action === a)?.label ?? "That change" });
+    setAsked({ action: a, label });
     if (!isHome) navigate(`${base}${withStage("", stagePicked)}`);
   };
 
@@ -298,7 +305,11 @@ export default function TournamentLayout() {
           </div>
         )}
         {row}
-        {notDone && <ActionError message={notDone} />}
+        {notDone && (
+          <div style={{ marginBottom: 18 }}>
+            <ActionError message={notDone} />
+          </div>
+        )}
       </div>
       {isHome ? (
         <Outlet />
@@ -310,6 +321,9 @@ export default function TournamentLayout() {
     </TournamentNavContext.Provider>
   );
 }
+
+const couldNotLoad = (label: string) =>
+  `"${label}" wasn't done, because the page couldn't load. Load it with "Try again", then press "${label}".`;
 
 function withStage(search: string, stage: Stage | null): string {
   const p = new URLSearchParams(search);

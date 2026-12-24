@@ -20,6 +20,9 @@ on 2026-08-27 to keep this lean; nothing was lost.
   fire later on Back (now held in memory, dropped on leaving); stage lost after a player's page; bar numbers stale after
   a change (`writeSignal.ts` tells the header from the database client's fetch, so no page has to); page titles bigger
   than the tournament's name. Setup also no longer shows a blank form when the tournament fails to load.
+- Round 2 FAIL (`18fdc17ba2506b61`), fixed with tests: a status button pressed again while the home is down was still
+  held and could run on "Try again" (now refused with what to do); setup's load failure showed raw server words and no
+  retry (now a plain sentence and "Try again"). Escape closes the setup section list.
 - Known: leaving setup with unsaved changes doesn't warn (as before). Not run on a real iPhone.
 - The pending PROD approval (release PR #1368) is pinned to the version before this; raise it again after the merge.
 

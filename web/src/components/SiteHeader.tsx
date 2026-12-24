@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useOrgNav } from "../lib/orgNavContext";
+import { courtGreen } from "../lib/publicTheme";
 import { supabase } from "../supabase";
 import { useAuth } from "../auth/AuthProvider";
 // V5 brush wordmark — outlined SVG, no font dependency. Cream BERT &
@@ -389,7 +390,7 @@ export default function SiteHeader() {
                   style={({ isActive }) => ({
                     ...mobileItemStyle("ghost"),
                     ...(isActive
-                      ? { background: "#1f8a4c", fontWeight: 600 }
+                      ? { background: courtGreen, fontWeight: 600 }
                       : {}),
                   })}
                 >
@@ -575,6 +576,7 @@ const mobileSectionStyle: CSSProperties = {
   letterSpacing: "0.14em",
   textTransform: "uppercase",
   padding: "8px 12px 2px",
+  overflowWrap: "anywhere",
 };
 
 const mobileGreetingStyle: CSSProperties = {

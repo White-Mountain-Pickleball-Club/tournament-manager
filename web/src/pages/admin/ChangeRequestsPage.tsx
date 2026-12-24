@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { useTournamentNav } from "../../lib/tournamentNav";
 import { useAuth } from "../../auth/AuthProvider";
 import type { Database } from "../../types/supabase";
 import {
@@ -138,11 +137,6 @@ export default function ChangeRequestsPage() {
   const [resolveError, setResolveError] = useState<string | null>(null);
   // Increment to trigger a reload after resolve
   const [loadTick, setLoadTick] = useState(0);
-  // The header shows this count too.
-  const { refresh: refreshHeader } = useTournamentNav();
-  useEffect(() => {
-    if (loadTick > 0) refreshHeader();
-  }, [loadTick, refreshHeader]);
 
   useEffect(() => {
     if (!org || !tournamentSlug) return;

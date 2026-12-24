@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, Outlet, useLocation, useNavigate, useNavigationType, useParams } from "react-router-dom";
+import { Link, Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { supabase } from "../supabase";
 import { useCurrentOrg } from "../hooks/useCurrentOrg";
 import { ActionError } from "./ActionError";
 import { StageHome } from "./StageHome";
 import { tdVars } from "./tdTheme";
-import { allTools, defaultStage, parseStage, type Stage, type ToolContext } from "../lib/tournamentStage";
+import { onCountedWrite } from "../lib/writeSignal";
+import { allTools, defaultStage, parseStage, type Stage, type Tool, type ToolContext } from "../lib/tournamentStage";
 import {
   countPlayers,
   readStage,
@@ -70,7 +71,6 @@ export default function TournamentLayout() {
   const { org, role } = useCurrentOrg();
   const { orgSlug, tournamentSlug } = useParams<{ orgSlug: string; tournamentSlug: string }>();
   const { pathname, search } = useLocation();
-  const navType = useNavigationType();
   const navigate = useNavigate();
   const base = `/admin/${orgSlug}/tournaments/${tournamentSlug}`;
   const rest = pathname.slice(base.length);
@@ -82,9 +82,10 @@ export default function TournamentLayout() {
   const [retrying, setRetrying] = useState(false);
   const [home, setHome] = useState<HomeHandle | null>(null);
   // The stage picked in this tournament. Opening the home fresh starts at the
-  // tournament's real stage; a reload or Back on an inner page keeps the pick.
+  // tournament's real stage; an inner page keeps the pick through a reload,
+  // Back, or a visit to a player's page.
   const [picked, setPicked] = useState<Stage | null>(
-    () => urlStage ?? (isHome || navType !== "POP" ? null : parseStage(readStage(base))),
+    () => urlStage ?? (isHome ? null : parseStage(readStage(base))),
   );
   const stagePicked = urlStage ?? picked;
 
@@ -93,7 +94,7 @@ export default function TournamentLayout() {
   // A plain link back to the home keeps the stage; put it in the address too.
   useEffect(() => {
     if (!isHome || urlStage || !picked) return;
-    navigate({ pathname, search: withStage(search, picked) }, { replace: true, state: window.history.state?.usr });
+    navigate({ pathname, search: withStage(search, picked) }, { replace: true });
   }, [isHome, urlStage, picked, pathname, search, navigate]);
 
   // Newest answer wins: the home's own data, or a later load.
@@ -124,24 +125,74 @@ export default function TournamentLayout() {
     if (!isHome) void load();
   }, [isHome, pathname, load]);
 
-  const refresh = useCallback(() => void load(), [load]);
+  // A page changed something the header counts: read it again once it settles.
+  useEffect(() => {
+    if (isHome) return;
+    let timer = 0;
+    const off = onCountedWrite(() => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void load(), 250);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      off();
+    };
+  }, [isHome, load]);
+
+  // A status button pressed on another page. It runs when the home is ready,
+  // where its result shows, and is forgotten if the organizer leaves first.
+  const [asked, setAsked] = useState<{ action: ToolAction; label: string } | null>(null);
+  const [notDone, setNotDone] = useState<string | null>(null);
   const publishFacts = useCallback(
     (f: TournamentFacts | "missing" | "failed") => {
       turn.current++;
       if (typeof f === "object") accept(f);
-      else if (f === "missing" || !loadedId.current) setProblem(f);
+      else {
+        if (f === "missing" || !loadedId.current) setProblem(f);
+        setAsked((a) => {
+          if (a) setNotDone(`"${a.label}" wasn't done, because the page couldn't load. Try it again.`);
+          return null;
+        });
+      }
     },
     [accept],
   );
   const nav = useMemo(
-    () => ({ pickedStage: stagePicked, refresh, publishFacts, setHome }),
-    [stagePicked, refresh, publishFacts],
+    () => ({ pickedStage: stagePicked, publishFacts, setHome }),
+    [stagePicked, publishFacts],
   );
 
+  const isAdmin = role === "owner" || role === "admin";
+  useEffect(() => {
+    if (!isHome) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- only on leaving the home
+      setAsked(null);
+      setNotDone(null);
+    }
+  }, [isHome]);
+  useEffect(() => {
+    if (!home || !asked || !facts) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- taken once, before it runs
+    setAsked(null);
+    // The status may have moved on since the button was drawn.
+    const offered = allTools({
+      base: "",
+      publicPath: "",
+      status: facts.status,
+      isOwnerOrAdmin: isAdmin,
+      acceptsDonations: false,
+      eventCount: 0,
+    }).some((t) => t.action === asked.action);
+    if (offered) home.onAction(asked.action);
+    else setNotDone(`"${asked.label}" wasn't done. The tournament's status has changed since.`);
+  }, [home, asked, facts, isAdmin]);
+
   const onAction = (a: ToolAction) => {
+    setNotDone(null);
     if (home) return home.onAction(a);
     // Status changes happen on the home, where their result and any refusal show.
-    navigate(`${base}${withStage("", stagePicked)}`, { state: { runAction: a } });
+    setAsked({ action: a, label: tools.find((t) => t.action === a)?.label ?? "That change" });
+    if (!isHome) navigate(`${base}${withStage("", stagePicked)}`);
   };
 
   const listPath = `/admin/${orgSlug}/tournaments`;
@@ -155,17 +206,19 @@ export default function TournamentLayout() {
       </div>
     );
 
+  let tools: Tool[] = [];
   let row: ReactNode;
   if (facts && org) {
     const ctx: ToolContext = {
       base: `/admin/${org.slug}/tournaments/${facts.slug}`,
       publicPath: `/t/${org.slug}/${facts.slug}`,
       status: facts.status,
-      isOwnerOrAdmin: role === "owner" || role === "admin",
+      isOwnerOrAdmin: isAdmin,
       acceptsDonations: facts.acceptsDonations,
       eventCount: facts.eventStatuses.length,
       changeRequests: facts.changeRequests,
     };
+    tools = allTools(ctx);
     const nowStage = defaultStage(facts.status, facts.eventStatuses);
     row = (
       <StageHome
@@ -177,7 +230,7 @@ export default function TournamentLayout() {
           if (!isHome) navigate(`${base}${same ? "" : withStage("", next)}`);
           else if (!same) navigate({ pathname, search: withStage(search, next) }, { replace: true });
         }}
-        tools={allTools(ctx)}
+        tools={tools}
         ctx={ctx}
         facts={{
           hasVenue: facts.hasVenue,
@@ -192,6 +245,7 @@ export default function TournamentLayout() {
     );
   } else if (problem === "failed") {
     row = isHome ? null : (
+      <div style={{ marginBottom: 18 }}>
       <ActionError
         message="Couldn't load the tournament buttons."
         retrying={retrying}
@@ -201,6 +255,7 @@ export default function TournamentLayout() {
           setRetrying(false);
         }}
       />
+      </div>
     );
   } else {
     row = (
@@ -243,8 +298,15 @@ export default function TournamentLayout() {
           </div>
         )}
         {row}
+        {notDone && <ActionError message={notDone} />}
       </div>
-      <Outlet />
+      {isHome ? (
+        <Outlet />
+      ) : (
+        <div className="td-inner">
+          <Outlet />
+        </div>
+      )}
     </TournamentNavContext.Provider>
   );
 }

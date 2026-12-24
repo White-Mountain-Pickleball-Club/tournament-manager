@@ -9,7 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { ConfirmModal } from "../../components/ConfirmModal";
@@ -17,7 +17,6 @@ import { NeedsYou, NeedsRow } from "../../components/StageHome";
 import { tdVars } from "../../components/tdTheme";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import {
-  allTools,
   defaultStage,
   eventStageRank,
   stageNote,
@@ -122,8 +121,6 @@ export default function TournamentDetailPage() {
   // The header above (TournamentLayout) owns the stage; this page hands it the
   // numbers it loads and does the status changes its buttons ask for.
   const { pickedStage, publishFacts, setHome } = useTournamentNav();
-  const location = useLocation();
-  const navigate = useNavigate();
   useReturnPlace(!loading);
   // Why the page couldn't load or refresh. Never replaces a page that is showing.
   const [error, setError] = useState<string | null>(null);
@@ -683,26 +680,6 @@ export default function TournamentDetailPage() {
     setHome({ onAction: (a) => runAction.current(a), busy: statusBusy });
     return () => setHome(null);
   }, [ready, statusBusy, setHome]);
-  // Asked for on another page of this tournament: do it here, once. It is taken
-  // off the history entry first, so a reload or Back never repeats it.
-  const asked = (location.state as { runAction?: ToolAction } | null)?.runAction;
-  const taken = useRef<string | null>(null);
-  useEffect(() => {
-    if (!ready || !asked || !t || taken.current === location.key) return;
-    taken.current = location.key;
-    navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
-    // The status may have moved on since the button was drawn.
-    const offered = allTools({
-      base: "",
-      publicPath: "",
-      status: t.status,
-      isOwnerOrAdmin: role === "owner" || role === "admin",
-      acceptsDonations: false,
-      eventCount: 0,
-    });
-    if (offered.some((x) => x.action === asked)) runAction.current(asked);
-  }, [ready, asked, t, role, location, navigate]);
-
   if (!org) return null;
   if (loading)
     return <div style={{ color: inkMuted, fontSize: 14, fontFamily: bodyFontStack }}>Loading…</div>;

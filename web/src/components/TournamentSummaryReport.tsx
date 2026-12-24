@@ -81,7 +81,7 @@ export function TournamentSummaryReport({
       {/* ── Masthead ─────────────────────────────────────────────── */}
       <header style={{ borderBottom: `3px solid ${ink}`, paddingBottom: 14, marginBottom: 20 }}>
         <div style={eyebrow}>Tournament summary</div>
-        <h1 style={title}>{header.tournamentName}</h1>
+        <h1 className="keep-size" style={title}>{header.tournamentName}</h1>
         <div style={{ fontSize: 14, color: inkSoft, lineHeight: 1.5 }}>
           {fmtDateRange(header.startsAt, header.endsAt)}
           {header.venueName && <> · {header.venueName}</>}

@@ -192,3 +192,106 @@ test("a new tournament: Save & continue moves on to its own next step", async ({
   await expect(page).toHaveURL(/winter-open\/wizard\/events/);
   await expect(page.locator("#stage-home")).toBeVisible();
 });
+
+test("a status button is forgotten if you leave before the home has loaded", async ({ page }) => {
+  await setupMock(page);
+  const patches: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PATCH" && r.url().includes("/tournaments")) patches.push(r.url());
+  });
+  await page.goto(`${base}/waitlist`);
+  await expect(page.locator("#stage-home")).toBeVisible();
+  // Hold the home's own read of the tournament.
+  let hold = true;
+  await page.route(/rest\/v1\/tournaments\?.*court_count/, async (r) => {
+    while (hold) await new Promise((f) => setTimeout(f, 50));
+    await r.fallback().catch(() => {});
+  });
+  await page.locator("#stage-home").getByRole("button", { name: "All tools" }).click();
+  await (await reveal(page.getByRole("region", { name: "All tools" }), "Close registration")).click();
+  await expect(page.locator("h1.td-name")).toBeVisible();
+  await page.locator("#stage-home").getByRole("link", { name: "Check-in" }).click();
+  await expect(page.getByRole("heading", { name: "Check-in" })).toBeVisible();
+  hold = false;
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: /^Events/ })).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(patches).toEqual([]);
+});
+
+test("a status button says so when the home could not load, and does nothing later", async ({ page }) => {
+  await setupMock(page);
+  const patches: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "PATCH" && r.url().includes("/tournaments")) patches.push(r.url());
+  });
+  await page.goto(`${base}/waitlist`);
+  await expect(page.locator("#stage-home")).toBeVisible();
+  let broken = true;
+  await page.route(/rest\/v1\/tournaments\?.*court_count/, (r) =>
+    broken ? r.fulfill({ status: 500, contentType: "application/json", body: '{"message":"down"}' }) : r.fallback(),
+  );
+  await page.locator("#stage-home").getByRole("button", { name: "All tools" }).click();
+  await (await reveal(page.getByRole("region", { name: "All tools" }), "Close registration")).click();
+  await expect(page.getByText(/"Close registration" wasn't done/)).toBeVisible();
+  broken = false;
+  await page.getByRole("button", { name: /Try again/ }).click();
+  await expect(page.getByRole("heading", { name: /^Events/ })).toBeVisible();
+  await page.waitForTimeout(300);
+  expect(patches).toEqual([]);
+});
+
+test("the stage holds through a visit to a player's page", async ({ page }) => {
+  await setupMock(page);
+  await page.goto(`${base}?stage=wrapup`);
+  await page.locator("#stage-home").getByRole("link", { name: "Attendees" }).click();
+  await expect(page.locator("#stage-home .st")).toContainText("Wrap up");
+  // Leave for a page outside the tournament and come back by a link, not Back.
+  const go = (to: string) =>
+    page.evaluate((u) => {
+      history.pushState({ key: "x", idx: 9 }, "", u);
+      dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+    }, to);
+  await go("/admin/players/p-1");
+  await expect(page.locator("#stage-home")).toHaveCount(0);
+  await go(`${base}/attendees`);
+  await expect(page.locator("#stage-home .st")).toContainText("Wrap up");
+});
+
+test("the bar's numbers follow a change made on the page", async ({ page }) => {
+  await setupMock(page);
+  let open = 2;
+  await page.route("**/rest/v1/tournament_change_requests*", (r) => {
+    const m = r.request().method();
+    if (m === "PATCH") {
+      open = 1;
+      return r.fulfill({ status: 204, body: "" });
+    }
+    if (m === "HEAD") return r.fulfill({ status: 200, headers: { "content-range": `0-0/${open}`, "access-control-allow-origin": "*", "access-control-expose-headers": "content-range" }, body: "" });
+    return r.fulfill({
+      status: 200, contentType: "application/json",
+      body: JSON.stringify([{ id: "c-1", tournament_id: "t-1", status: open === 2 ? "open" : "approved", request_type: "other", payload: { note: "Swap" }, created_at: "2026-12-14T00:00:00Z", player: { first_name: "Al", last_name: "Wolf", email: null } }]),
+    });
+  });
+  await page.goto(`${base}/change-requests`);
+  const all = page.getByRole("region", { name: "All tools" });
+  const btn = page.locator("#stage-home").getByRole("button", { name: "All tools" });
+  await btn.click();
+  await reveal(all, "Change requests (2)");
+  await page.keyboard.press("Escape");
+  await page.evaluate(async () => {
+    const { supabase } = await import(/* @vite-ignore */ "/src/supabase.ts" as string);
+    await supabase.from("tournament_change_requests").update({ status: "approved" }).eq("id", "c-1");
+  });
+  await btn.click();
+  await reveal(all, "Change requests (1)");
+});
+
+test("page titles stay smaller than the tournament's name on a computer", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await setupMock(page);
+  for (const p of ["/waitlist", "/checkin", "/import-pb", "/wizard/contacts", "/events/merge"]) {
+    await page.goto(`${base}${p}`);
+    await expect(page.locator("h1").first(), p).toHaveCSS("font-size", "22px");
+  }
+});

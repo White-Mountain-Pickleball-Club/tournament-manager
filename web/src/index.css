@@ -350,6 +350,9 @@ textarea {
 .td-b.f { background: var(--td-ink); color: var(--td-bg); }
 /* The page that is open: a bar along the top edge, in the button's text colour. */
 .td-b[aria-current="page"] { box-shadow: inset 0 5px 0 currentColor; }
+/* Inside a tournament the page title sits below the tournament's name in size.
+   The printed summary has a title of its own and keeps it. */
+.td-inner h1:not(.keep-size) { font-size: 22px !important; }
 .td-b.td-blank { border-color: var(--td-rule); background: var(--td-cream); cursor: default; }
 .td-b.n { background: var(--td-warn); border-color: var(--td-warnfg); }
 .td-b.st { background: var(--td-cream); border-color: var(--td-muted); }
@@ -417,6 +420,7 @@ textarea {
 @container (min-width: 768px) {
   .td-row { display: flex; flex-wrap: nowrap; gap: 10px; }
   .td-b { flex: 0 1 auto; flex-direction: row; min-height: 48px; padding: 0 16px; gap: 9px; font-size: 15px; }
+  .td-blank { width: 130px; }
   .td-b > svg { width: 20px; height: 20px; }
   .td-b .td-num { font-size: 18px; }
   .td-b .td-ch { width: 16px; height: 12px; }

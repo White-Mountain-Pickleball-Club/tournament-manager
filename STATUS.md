@@ -16,6 +16,10 @@ on 2026-08-27 to keep this lean; nothing was lost.
   because the first save moves from `new/` into the layout and remounts the page.
 - `mock-admin-same-header.spec.ts` clicks page to page (every row button and All tools link, 5 stages, 2 widths) and
   compares the header. Earlier checks only looked at each page on its own, which is how this got through.
+- Design critic round 1 FAIL (`58e1f9c240e69422`), all fixed with tests: a status button pressed on another page could
+  fire later on Back (now held in memory, dropped on leaving); stage lost after a player's page; bar numbers stale after
+  a change (`writeSignal.ts` tells the header from the database client's fetch, so no page has to); page titles bigger
+  than the tournament's name. Setup also no longer shows a blank form when the tournament fails to load.
 - Known: leaving setup with unsaved changes doesn't warn (as before). Not run on a real iPhone.
 - The pending PROD approval (release PR #1368) is pinned to the version before this; raise it again after the merge.
 

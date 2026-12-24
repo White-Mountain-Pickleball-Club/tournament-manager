@@ -11,8 +11,8 @@ import { ChevronDown } from "lucide-react";
 import { supabase } from "../../supabase";
 import { SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { useTournamentNav } from "../../lib/tournamentNav";
 import { LocationPicker } from "../../components/LocationPicker";
+import { ActionError } from "../../components/ActionError";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { PricingTiersEditor } from "../../components/PricingTiersEditor";
 import TournamentCouponsPage from "./TournamentCouponsPage";
@@ -136,7 +136,6 @@ export default function TournamentWizardPage() {
   useEffect(() => {
     savedSlug.current = null;
   }, [routeSlug]);
-  const { refresh: refreshHeader } = useTournamentNav();
   const [events, setEvents] = useState<Event[]>([]);
   const eventCount = events.length;
   // Counts for the edit-mode rail summaries (Coupons / Tournament contacts).
@@ -355,6 +354,11 @@ export default function TournamentWizardPage() {
     return <div style={{ padding: 24, color: inkSoft, fontFamily: bodyFontStack }}>Loading draft…</div>;
   }
 
+  // Without the saved tournament the form would be blank, and saving it would
+  // start a second one.
+  if (isResume && !tournament)
+    return <ActionError message={error ?? "Couldn't load this tournament's setup. Reload the page to try again."} />;
+
   // ── Save handlers ───────────────────────────────────────────────
 
   const saveBasics = async (): Promise<boolean> => {
@@ -451,7 +455,6 @@ export default function TournamentWizardPage() {
     );
     savedSlug.current = data.slug;
     setTournament(data);
-    refreshHeader();
     // Slug may have changed — keep URL in sync with same step.
     if (data.slug !== routeSlug) {
       navigate(
@@ -597,7 +600,6 @@ export default function TournamentWizardPage() {
       .is("deleted_at", null)
       .order("created_at", { ascending: true });
     setEvents(data ?? []);
-    refreshHeader();
   };
 
   const addDefaultEvents = async (divisions: DefaultDivision[]) => {
@@ -1150,8 +1152,14 @@ function Rail({
   const currentIdx = steps.findIndex((s) => s.id === current);
   // Phone only: the list is folded into this button (see .wiz-fold).
   const [open, setOpen] = useState(false);
-  const pick = (id: StepId) => {
+  const foldRef = useRef<HTMLButtonElement | null>(null);
+  const fold = () => {
     setOpen(false);
+    // On a phone the pressed row is about to be hidden; no-op where the button isn't shown.
+    foldRef.current?.focus({ preventScroll: true });
+  };
+  const pick = (id: StepId) => {
+    fold();
     onPick(id);
   };
   return (
@@ -1185,6 +1193,7 @@ function Rail({
 
       <button
         type="button"
+        ref={foldRef}
         className="wiz-fold"
         aria-expanded={open}
         aria-controls="wiz-sections"
@@ -1296,7 +1305,7 @@ function Rail({
       <button
           type="button"
           onClick={() => {
-            setOpen(false);
+            fold();
             onPublish();
           }}
           // Publish navigates to Review (a forward step), so the

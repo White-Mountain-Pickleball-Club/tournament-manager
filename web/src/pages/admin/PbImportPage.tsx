@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { useTournamentNav } from "../../lib/tournamentNav";
 import {
   parsePbFile,
   parseAttendees,
@@ -52,7 +51,6 @@ export default function PbImportPage() {
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
-  const { refresh: refreshHeader } = useTournamentNav();
   const [summary, setSummary] = useState<PbImportSummary | null>(null);
 
   useEffect(() => {
@@ -120,10 +118,9 @@ export default function PbImportPage() {
     } catch (e) {
       setError((e as { message?: string })?.message ?? "Import failed.");
     } finally {
-      refreshHeader();
       setImporting(false);
     }
-  }, [org, tournament, attendees, refreshHeader]);
+  }, [org, tournament, attendees]);
 
   const totals = plan ? planTotals(plan) : null;
   const duprCoverage = useMemo(() => {

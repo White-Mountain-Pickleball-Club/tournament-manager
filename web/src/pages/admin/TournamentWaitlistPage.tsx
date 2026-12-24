@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { useTournamentNav } from "../../lib/tournamentNav";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
 import {
   loadWaitlists,
@@ -50,11 +49,6 @@ export default function TournamentWaitlistPage() {
   const [filter, setFilter] = useState("");
   // Bump to refetch after an add / offer / remove (same pattern as Attendees).
   const [reloadKey, setReloadKey] = useState(0);
-  // The header shows these numbers too.
-  const { refresh: refreshHeader } = useTournamentNav();
-  useEffect(() => {
-    if (reloadKey > 0) refreshHeader();
-  }, [reloadKey, refreshHeader]);
 
   useEffect(() => {
     if (!org || !tournamentSlug) return;

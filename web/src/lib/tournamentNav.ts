@@ -49,8 +49,6 @@ export type HomeHandle = { onAction: (a: ToolAction) => void; busy: boolean };
 export type TournamentNav = {
   /** The stage the organizer picked to look at; null means the tournament's real one. */
   pickedStage: Stage | null;
-  /** Re-read the header's numbers after a page changed something. */
-  refresh: () => void;
   publishFacts: (f: TournamentFacts | "missing" | "failed") => void;
   setHome: (h: HomeHandle | null) => void;
 };
@@ -58,7 +56,6 @@ export type TournamentNav = {
 const noop = () => {};
 export const TournamentNavContext = createContext<TournamentNav>({
   pickedStage: null,
-  refresh: noop,
   publishFacts: noop,
   setHome: noop,
 });

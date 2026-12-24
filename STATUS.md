@@ -4779,3 +4779,7 @@ Design re-check failed the rebased head: the current-page row and "My Tournament
 ## 2026-12-24 — Nightly E2E red on main (#1401)
 - Cause: mobile Playwright projects matched `**/mobile/**`, loading `admin-stage-helpers.ts` as a test; 4 specs refused. Fix: match `**/mobile/**/*.spec.ts` (PR #1402).
 - Next: confirm the next nightly run on main starts tests; red then means a real test failure.
+
+## 2026-12-24 — Nightly E2E still red after #1401 (#1404)
+- Causes (all in the tests, not the app): #1392/#1396 moved Close/Reopen registration into the header's "All tools" panel and replaced the "published" pill with the header status line ("Published"); and the "bar's numbers" spec imported `/src/supabase.ts`, which only a dev server serves, so it failed on the deployed build.
+- Fix: #860 spec opens All tools and checks the header line; the numbers spec now approves through the page's Respond/Send. Pixel run of the numbers spec green locally; #860 specs need the test DB (not run here).

@@ -23,6 +23,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Round 2 FAIL (`18fdc17ba2506b61`), fixed with tests: a status button pressed again while the home is down was still
   held and could run on "Try again" (now refused with what to do); setup's load failure showed raw server words and no
   retry (now a plain sentence and "Try again"). Escape closes the setup section list.
+- Round 3 PASS (`4b763a008533385b`). Its non-blocking notes are in the verdict file.
 - Known: leaving setup with unsaved changes doesn't warn (as before). Not run on a real iPhone.
 - The pending PROD approval (release PR #1368) is pinned to the version before this; raise it again after the merge.
 

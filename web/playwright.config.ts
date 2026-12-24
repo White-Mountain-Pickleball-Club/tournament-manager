@@ -75,12 +75,12 @@ export default defineConfig({
     {
       name: "iphone",
       use: { ...devices["iPhone 13"] }, // WebKit, ~390px, touch
-      testMatch: ["**/mobile/**", "**/flows/auth.spec.ts", "**/flows/discovery.spec.ts"],
+      testMatch: ["**/mobile/**/*.spec.ts", "**/flows/auth.spec.ts", "**/flows/discovery.spec.ts"],
     },
     {
       name: "pixel",
       use: { ...devices["Pixel 5"] }, // Chromium, ~393px, touch
-      testMatch: ["**/mobile/**", "**/flows/auth.spec.ts", "**/flows/discovery.spec.ts"],
+      testMatch: ["**/mobile/**/*.spec.ts", "**/flows/auth.spec.ts", "**/flows/discovery.spec.ts"],
     },
   ],
 });

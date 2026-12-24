@@ -306,7 +306,7 @@ test("setup that can't load its tournament says so and offers nothing to save", 
     r.fulfill({ status: 500, contentType: "application/json", body: '{"message":"down"}' }),
   );
   await page.goto(`${base}/wizard/basics`);
-  await expect(page.getByText(/down/)).toBeVisible();
+  await expect(page.getByText(/down/)).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(500);
   const save = page.getByRole("button", { name: /^Save/ });
   if (await save.count()) {

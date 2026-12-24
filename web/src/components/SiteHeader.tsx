@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { useOrgNav } from "../lib/orgNavContext";
-import { courtGreen } from "../lib/publicTheme";
 import { supabase } from "../supabase";
 import { useAuth } from "../auth/AuthProvider";
 // V5 brush wordmark — outlined SVG, no font dependency. Cream BERT &
@@ -387,12 +386,9 @@ export default function SiteHeader() {
                   to={item.to}
                   end={item.end}
                   onClick={() => setMenuOpen(false)}
-                  style={({ isActive }) => ({
-                    ...mobileItemStyle("ghost"),
-                    ...(isActive
-                      ? { background: courtGreen, fontWeight: 600 }
-                      : {}),
-                  })}
+                  style={({ isActive }) =>
+                    mobileItemStyle(isActive ? "cta" : "ghost")
+                  }
                 >
                   {item.label}
                 </NavLink>

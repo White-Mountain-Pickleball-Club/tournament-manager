@@ -198,7 +198,7 @@ export type RowFacts = {
   hasVenue: boolean;
   eventCount: number;
   playerCount: number | null;
-  waitlisted: number;
+  waitlisted: number | null;
 };
 
 export function stageRow(stage: Stage, c: ToolContext, f: RowFacts, tools: Tool[]): StageRow {
@@ -230,7 +230,7 @@ export function stageRow(stage: Stage, c: ToolContext, f: RowFacts, tools: Tool[
       ];
       break;
     case "signups":
-      rest = [item("waitlist", "Waitlist", "waitlist", { number: f.waitlisted, warn: f.waitlisted > 0 }), item("coupons", "Coupons", "coupon")];
+      rest = [item("waitlist", "Waitlist", "waitlist", { number: f.waitlisted, warn: (f.waitlisted ?? 0) > 0 }), item("coupons", "Coupons", "coupon")];
       break;
     case "setup":
       rest = [item("checkin", "Check-in", "check"), item("briefing", "Player briefing", "briefing")];

@@ -90,6 +90,7 @@ import TournamentContactsPage from "./pages/admin/TournamentContactsPage";
 import TournamentCouponsPage from "./pages/admin/TournamentCouponsPage";
 import TournamentDonationsPage from "./pages/admin/TournamentDonationsPage";
 import LocationsPage from "./pages/admin/LocationsPage";
+import TournamentLayout from "./components/TournamentLayout";
 import TournamentDetailPage from "./pages/admin/TournamentDetailPage";
 import TournamentsListPage from "./pages/admin/TournamentsListPage";
 import PairingBoardPage from "./pages/admin/PairingBoardPage";
@@ -485,110 +486,113 @@ export default function App() {
           path="tournaments/new/:stepId"
           element={<OwnersAndAdmins><TournamentWizardPage /></OwnersAndAdmins>}
         />
-        <Route
-          path="tournaments/:tournamentSlug"
-          element={<TournamentDetailPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/edit"
-          element={<OwnersAndAdmins><TournamentFormPage mode="edit" /></OwnersAndAdmins>}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/wizard"
-          element={<OwnersAndAdmins><TournamentWizardPage /></OwnersAndAdmins>}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/wizard/:stepId"
-          element={<OwnersAndAdmins><TournamentWizardPage /></OwnersAndAdmins>}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/courts"
-          element={<OwnersAndAdmins><TournamentCourtManagerPage /></OwnersAndAdmins>}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/attendees"
-          element={<AttendeesPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/import-pb"
-          element={<PbImportPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/contacts"
-          element={<TournamentContactsPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/coupons"
-          element={<TournamentCouponsPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/donations"
-          element={<TournamentDonationsPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/change-requests"
-          element={<ChangeRequestsPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/schedule"
-          element={<SchedulePage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/checkin"
-          element={<CheckInPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/briefing"
-          element={<TournamentBriefingPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/summary"
-          element={<TournamentSummaryPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/waitlist"
-          element={<TournamentWaitlistPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/offline-field"
-          element={<OfflineFieldPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/events/merge"
-          element={<OwnersAndAdmins><MergeEventsPage /></OwnersAndAdmins>}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/events/edit"
-          element={<OwnersAndAdmins><BulkEventsEditPage /></OwnersAndAdmins>}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/events/new"
-          element={<OwnersAndAdmins><EventFormPage mode="create" /></OwnersAndAdmins>}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/events/:eventId"
-          element={<EventConsolePage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/events/:eventId/edit"
-          element={<OwnersAndAdmins><EventFormPage mode="edit" /></OwnersAndAdmins>}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/events/:eventId/courts"
-          element={<OwnersAndAdmins><CourtManagerPage /></OwnersAndAdmins>}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/events/:eventId/scorecards"
-          element={<ScorecardsPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/events/:eventId/pool-sheets"
-          element={<PoolSheetsPage />}
-        />
-        <Route
-          path="tournaments/:tournamentSlug/events/:eventId/pair-teams"
-          element={<PairingBoardPage />}
-        />
+        {/* Every page of one tournament sits under one header (#1396). */}
+        <Route path="tournaments/:tournamentSlug" element={<TournamentLayout />}>
+          <Route
+            index
+            element={<TournamentDetailPage />}
+          />
+          <Route
+            path="edit"
+            element={<OwnersAndAdmins><TournamentFormPage mode="edit" /></OwnersAndAdmins>}
+          />
+          <Route
+            path="wizard"
+            element={<OwnersAndAdmins><TournamentWizardPage /></OwnersAndAdmins>}
+          />
+          <Route
+            path="wizard/:stepId"
+            element={<OwnersAndAdmins><TournamentWizardPage /></OwnersAndAdmins>}
+          />
+          <Route
+            path="courts"
+            element={<OwnersAndAdmins><TournamentCourtManagerPage /></OwnersAndAdmins>}
+          />
+          <Route
+            path="attendees"
+            element={<AttendeesPage />}
+          />
+          <Route
+            path="import-pb"
+            element={<PbImportPage />}
+          />
+          <Route
+            path="contacts"
+            element={<TournamentContactsPage />}
+          />
+          <Route
+            path="coupons"
+            element={<TournamentCouponsPage />}
+          />
+          <Route
+            path="donations"
+            element={<TournamentDonationsPage />}
+          />
+          <Route
+            path="change-requests"
+            element={<ChangeRequestsPage />}
+          />
+          <Route
+            path="schedule"
+            element={<SchedulePage />}
+          />
+          <Route
+            path="checkin"
+            element={<CheckInPage />}
+          />
+          <Route
+            path="briefing"
+            element={<TournamentBriefingPage />}
+          />
+          <Route
+            path="summary"
+            element={<TournamentSummaryPage />}
+          />
+          <Route
+            path="waitlist"
+            element={<TournamentWaitlistPage />}
+          />
+          <Route
+            path="offline-field"
+            element={<OfflineFieldPage />}
+          />
+          <Route
+            path="events/merge"
+            element={<OwnersAndAdmins><MergeEventsPage /></OwnersAndAdmins>}
+          />
+          <Route
+            path="events/edit"
+            element={<OwnersAndAdmins><BulkEventsEditPage /></OwnersAndAdmins>}
+          />
+          <Route
+            path="events/new"
+            element={<OwnersAndAdmins><EventFormPage mode="create" /></OwnersAndAdmins>}
+          />
+          <Route
+            path="events/:eventId"
+            element={<EventConsolePage />}
+          />
+          <Route
+            path="events/:eventId/edit"
+            element={<OwnersAndAdmins><EventFormPage mode="edit" /></OwnersAndAdmins>}
+          />
+          <Route
+            path="events/:eventId/courts"
+            element={<OwnersAndAdmins><CourtManagerPage /></OwnersAndAdmins>}
+          />
+          <Route
+            path="events/:eventId/scorecards"
+            element={<ScorecardsPage />}
+          />
+          <Route
+            path="events/:eventId/pool-sheets"
+            element={<PoolSheetsPage />}
+          />
+          <Route
+            path="events/:eventId/pair-teams"
+            element={<PairingBoardPage />}
+          />
+        </Route>
       </Route>
 
         <Route path="/estimate" element={<EstimatePage />} />

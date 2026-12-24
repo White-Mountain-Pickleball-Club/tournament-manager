@@ -146,7 +146,7 @@ Today the event card has no menu: a flat row of buttons plus a "Courts assigned"
 - Tapping a tab updates it with `setSearchParams(..., { replace: true })`, so tapping tabs does not stack browser history (decision; Back then leaves the tournament cleanly after you press it from a tool).
 - With no `stage` param, the page uses the default from section 2. A bad value falls back to the default.
 - Reload keeps it (it is in the URL). Opening a tool and pressing Back returns to `/tournaments/:slug?stage=...` with the same stage open, since that is the history entry the tool was pushed on. No localStorage and no state-only memory.
-- Links the app generates back to this page (breadcrumbs from tools) pass nothing; the Back button is the supported route. (Decision: do not add `?stage` to those links.)
+- The header is shared by every page of the tournament (#1396, 2026-12-24) and shows the stage being looked at, so links back to this page keep that stage. This replaces the earlier rule that they pass nothing.
 - If the stage is not the default, the default is not marked. If it is the default and no param exists, leave the URL clean.
 
 ## 9. Stage tabs accessibility (Radix Tabs / shadcn conventions)

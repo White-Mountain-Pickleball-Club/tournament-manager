@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { useAuth } from "../../auth/AuthProvider";
 import type { Database } from "../../types/supabase";
 import {
@@ -238,7 +237,6 @@ export default function ChangeRequestsPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack }}>
-      <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} />
 
       <div
         style={{

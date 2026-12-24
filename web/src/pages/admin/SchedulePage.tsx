@@ -9,7 +9,6 @@ import {
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import {
   fmtDuration,
   poolPlayExplanation,
@@ -945,7 +944,6 @@ export default function SchedulePage() {
 
   return (
     <div>
-      <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="schedule" />
       <h1 style={{ margin: "12px 0 4px", fontSize: 22, fontFamily: headingFontStack, textTransform: "uppercase", letterSpacing: "0.04em" }}>Schedule</h1>
       {!canManage && <p style={{ margin: "0 0 8px", fontSize: 14, color: inkSoft }}>Owners and admins can change this.</p>}
       <p style={{ color: inkMuted, margin: 0, fontSize: 13 }}>

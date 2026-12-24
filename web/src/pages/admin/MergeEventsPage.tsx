@@ -3,7 +3,6 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { displayHeading, fieldLabel } from "./contactsUi";
 import {
@@ -257,7 +256,6 @@ export default function MergeEventsPage() {
   if (result) {
     return (
       <div style={{ fontFamily: bodyFontStack, color: ink }}>
-        <TournamentHeaderRow backTo={base} backLabel={tournament.name} />
         <h1 style={displayHeading}>Events merged</h1>
         <div style={{ ...statusPanelStyle("success"), marginBottom: 16 }} role="status">
           <strong>{result.target_name}</strong> now holds everyone from both events:{" "}
@@ -277,7 +275,6 @@ export default function MergeEventsPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <TournamentHeaderRow backTo={base} backLabel={tournament.name} />
       <h1 style={displayHeading}>Merge events</h1>
       <p style={{ color: inkSoft, fontSize: 15, margin: "0 0 18px", maxWidth: 620, lineHeight: 1.55 }}>
         Move every team from one event into another. Teams stay paired, what

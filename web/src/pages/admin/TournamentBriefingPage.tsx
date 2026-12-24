@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useAuth } from "../../auth/AuthProvider";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import { EMAIL_RE, displayHeading, fieldLabel, readFnError } from "./contactsUi";
 import {
@@ -214,7 +213,6 @@ export default function TournamentBriefingPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <TournamentHeaderRow backTo={base} backLabel={tournament.name} currentToolId="briefing" />
       <h1 style={displayHeading}>Player briefing</h1>
       <p style={{ color: inkSoft, fontSize: 15, margin: "0 0 18px", maxWidth: 620, lineHeight: 1.55 }}>
         Email every registered player their own start times and what to do

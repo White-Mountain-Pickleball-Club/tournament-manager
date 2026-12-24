@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { formatUsd } from "../../lib/pricing";
 import type { Database } from "../../types/supabase";
 
@@ -60,7 +59,6 @@ export default function TournamentDonationsPage() {
 
   return (
     <div style={pageStyle}>
-      <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="donations" />
 
       <h1 style={{ margin: "0 0 20px", fontSize: 20, fontWeight: 700 }}>
         Donations

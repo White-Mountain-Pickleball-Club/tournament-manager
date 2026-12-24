@@ -5,6 +5,28 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-24 — One header on every page of a tournament (#1396)
+
+- Ron, on test: "I would expect the navigation to remain consistent -- when I clicked on Waitlist the top nav changed".
+  Cause: only the home had the title strip and row; 20 pages had a back link + All tools, and setup had nothing.
+- `TournamentLayout` now mounts the header once around every `tournaments/:tournamentSlug/*` route. It shows the stage
+  being looked at (kept per tab), marks the open page, and carries all tools; a status action pressed on an inner page
+  runs on the home. `TournamentHeaderRow` is gone; pages inside an event use `EventBackLink`.
+- Setup: section list folds into one button on phones. "Save & continue" now reads the just-saved address from a ref,
+  because the first save moves from `new/` into the layout and remounts the page.
+- `mock-admin-same-header.spec.ts` clicks page to page (every row button and All tools link, 5 stages, 2 widths) and
+  compares the header. Earlier checks only looked at each page on its own, which is how this got through.
+- Design critic round 1 FAIL (`58e1f9c240e69422`), all fixed with tests: a status button pressed on another page could
+  fire later on Back (now held in memory, dropped on leaving); stage lost after a player's page; bar numbers stale after
+  a change (`writeSignal.ts` tells the header from the database client's fetch, so no page has to); page titles bigger
+  than the tournament's name. Setup also no longer shows a blank form when the tournament fails to load.
+- Round 2 FAIL (`18fdc17ba2506b61`), fixed with tests: a status button pressed again while the home is down was still
+  held and could run on "Try again" (now refused with what to do); setup's load failure showed raw server words and no
+  retry (now a plain sentence and "Try again"). Escape closes the setup section list.
+- Round 3 PASS (`4b763a008533385b`). Its non-blocking notes are in the verdict file.
+- Known: leaving setup with unsaved changes doesn't warn (as before). Not run on a real iPhone.
+- The pending PROD approval (release PR #1368) is pinned to the version before this; raise it again after the merge.
+
 ## 2026-12-23 — Tournament admin, one row of buttons per stage: mockup approved, build queued
 
 - Ron approved the layout ("Build it!"): `mockups/tournament-admin-stages.html` (one page, reflows 320 to 1920+;

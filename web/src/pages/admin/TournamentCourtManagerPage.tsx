@@ -12,7 +12,6 @@ import { assignSuggestions } from "../../lib/courtSuggestions";
 import MatchTimer from "../../components/MatchTimer";
 import { plannedMinutesFor } from "../../lib/matchTiming";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { usePlatformAdmin } from "../../hooks/usePlatformAdmin";
 import { autoTransitionEventStatus } from "../../lib/eventStatus";
 import {
@@ -659,7 +658,6 @@ export default function TournamentCourtManagerPage() {
         }}
       >
         <div>
-          <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="courts" />
           <h1 style={{ margin: "12px 0 4px", fontSize: 22, fontFamily: headingFontStack, color: ink }}>Court manager</h1>
           <p style={{ color: inkSoft, margin: 0, fontSize: 13, fontFamily: bodyFontStack }}>
             {activeEvents.length}{" "}

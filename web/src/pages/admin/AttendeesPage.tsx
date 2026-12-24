@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import PendingPartnerInvitesPanel from "./PendingPartnerInvitesPanel";
 import {
   RegistrationEditorModal,
@@ -475,7 +474,6 @@ export default function AttendeesPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} currentToolId="attendees" />
 
       <div
         style={{

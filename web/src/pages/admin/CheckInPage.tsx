@@ -3,7 +3,6 @@ import { useParams, useSearchParams } from "react-router-dom";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { CheckInPrintModal } from "../../components/CheckInPrintModal";
 import {
   buildCheckInRoster,
@@ -223,12 +222,10 @@ export default function CheckInPage() {
   if (loading || !tournament)
     return <div style={{ color: inkMuted }}>Loading…</div>;
 
-  const base = `/admin/${org.slug}/tournaments/${tournament.slug}`;
   const total = roster.length;
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <TournamentHeaderRow backTo={base} backLabel={tournament.name} currentToolId="checkin" />
 
       <div
         style={{

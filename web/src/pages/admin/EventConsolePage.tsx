@@ -21,7 +21,6 @@ import {
   type Standing,
 } from "../../lib/bracketTeams";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { ConfirmModal } from "../../components/ConfirmModal";
 import {
   planPoolDistribution,
@@ -822,7 +821,6 @@ export default function EventConsolePage() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
       <div>
-        <TournamentHeaderRow backTo={`/admin/${org.slug}/tournaments/${tournament.slug}`} backLabel={tournament.name} />
         <div
           style={{
             display: "flex",

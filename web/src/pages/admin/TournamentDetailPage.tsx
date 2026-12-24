@@ -4,27 +4,23 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { ConfirmModal } from "../../components/ConfirmModal";
-import { StageHome, NeedsYou, NeedsRow } from "../../components/StageHome";
+import { NeedsYou, NeedsRow } from "../../components/StageHome";
 import { tdVars } from "../../components/tdTheme";
-import { ArrowLeft } from "lucide-react";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import {
-  allTools,
   defaultStage,
   eventStageRank,
-  parseStage,
   stageNote,
   type Stage,
-  type Tool,
-  type ToolContext,
 } from "../../lib/tournamentStage";
 import { eligibilityChips } from "../../lib/eligibility";
 import { estimateEvent } from "../../lib/estimator";
@@ -67,6 +63,7 @@ import { PlayerLink } from "../../components/PlayerLink";
 import { ActionError } from "../../components/ActionError";
 import { useResults } from "../../hooks/useResults";
 import { refusal } from "../../lib/refused";
+import { countPlayers, useTournamentNav, type ToolAction } from "../../lib/tournamentNav";
 
 // Court count + venue details now live on the selected venue
 // (locations), joined in on the tournament fetch below.
@@ -117,13 +114,13 @@ export default function TournamentDetailPage() {
   const [tiers, setTiers] = useState<PricingTier[]>([]);
   const [events, setEvents] = useState<EventSummary[]>([]);
   const [eventCourts, setEventCourts] = useState<EventCourt[]>([]);
-  const [totalPlayers, setTotalPlayers] = useState<number | null>(null);
   const [waitlisted, setWaitlisted] = useState<number>(0);
   const [openChangeRequestCount, setOpenChangeRequestCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [needsError, setNeedsError] = useState(false);
-  // The chosen stage lives in the URL (?stage=) so reload and Back keep it.
-  const [searchParams, setSearchParams] = useSearchParams();
+  // The header above (TournamentLayout) owns the stage; this page hands it the
+  // numbers it loads and does the status changes its buttons ask for.
+  const { pickedStage, publishFacts, setHome } = useTournamentNav();
   useReturnPlace(!loading);
   // Why the page couldn't load or refresh. Never replaces a page that is showing.
   const [error, setError] = useState<string | null>(null);
@@ -177,11 +174,13 @@ export default function TournamentDetailPage() {
       .maybeSingle();
     if (tErr) {
       setError(tErr.message);
+      publishFacts("failed");
       setLoading(false);
       return;
     }
     if (!tData) {
       setError("Tournament not found.");
+      publishFacts("missing");
       setLoading(false);
       return;
     }
@@ -273,16 +272,19 @@ export default function TournamentDetailPage() {
 
     if (evRes.error) {
       setError(evRes.error.message);
+      publishFacts("failed");
       setLoading(false);
       return;
     }
     if (regsRes.error) {
       setError(regsRes.error.message);
+      publishFacts("failed");
       setLoading(false);
       return;
     }
     if (courtsRes.error) {
       setError(courtsRes.error.message);
+      publishFacts("failed");
       setLoading(false);
       return;
     }
@@ -314,16 +316,8 @@ export default function TournamentDetailPage() {
     }
     setT(liveTournament);
 
-    // Player count: distinct player_id across all event_registrations
-    // for this tournament.
-    setTotalPlayers(new Set(regs.map((r) => r.player_id)).size);
-    setWaitlisted(
-      new Set(
-        regs
-          .filter((r) => r.status === "waitlisted" || r.status === "waitlisted_pending_payment")
-          .map((r) => r.player_id),
-      ).size,
-    );
+    const people = countPlayers(regs);
+    setWaitlisted(people.waitlisted);
 
     const regsByEvent = new Map<string, typeof regs>();
     for (const r of regs) {
@@ -347,8 +341,19 @@ export default function TournamentDetailPage() {
       return { event, teamCount, courtNumbers };
     });
     setEvents(summaries);
+    publishFacts({
+      id: liveTournament.id,
+      slug: liveTournament.slug,
+      name: liveTournament.name,
+      status: liveTournament.status,
+      hasVenue: !!liveTournament.location_id,
+      acceptsDonations: !!liveTournament.accepts_donations,
+      eventStatuses: evs.map((e) => e.status),
+      ...people,
+      changeRequests: openCrRes.error ? null : (openCrRes.count ?? 0),
+    });
     setLoading(false);
-  }, [org, tournamentSlug]);
+  }, [org, tournamentSlug, publishFacts]);
 
   useEffect(() => {
     void reload();
@@ -644,6 +649,37 @@ export default function TournamentDetailPage() {
     await reload();
   };
 
+  // Status changes asked for in the header's buttons.
+  const onToolAction = (a: ToolAction) => {
+    switch (a) {
+      case "publish":
+      case "reopen-registration":
+        return void setTournamentStatus("published");
+      case "close":
+      case "reopen":
+        return void setTournamentStatus("closed");
+      case "complete":
+        return void setTournamentStatus("completed");
+      case "reactivate":
+        return void setTournamentStatus("draft");
+      case "cancel":
+        setCancelReason("");
+        setCancelError(null);
+        setShowCancelModal(true);
+        return;
+    }
+  };
+  const runAction = useRef(onToolAction);
+  useEffect(() => {
+    runAction.current = onToolAction;
+  });
+  const ready = !!t && !loading;
+  const statusBusy = busyAction === "tstatus";
+  useEffect(() => {
+    if (!ready) return;
+    setHome({ onAction: (a) => runAction.current(a), busy: statusBusy });
+    return () => setHome(null);
+  }, [ready, statusBusy, setHome]);
   if (!org) return null;
   if (loading)
     return <div style={{ color: inkMuted, fontSize: 14, fontFamily: bodyFontStack }}>Loading…</div>;
@@ -668,22 +704,11 @@ export default function TournamentDetailPage() {
 
   const isAdmin = role === "owner" || role === "admin";
   const base = `/admin/${org.slug}/tournaments/${t.slug}`;
-  const toolCtx: ToolContext = {
-    base,
-    publicPath: `/t/${org.slug}/${t.slug}`,
-    status: t.status,
-    isOwnerOrAdmin: isAdmin,
-    acceptsDonations: !!t.accepts_donations,
-    eventCount: events.length,
-    changeRequests: openChangeRequestCount,
-  };
-  const tools = allTools(toolCtx);
   const nowStage = defaultStage(
     t.status,
     events.map((s) => s.event.status),
   );
-  const urlStage = parseStage(searchParams.get("stage"));
-  const stage: Stage = urlStage ?? nowStage;
+  const stage: Stage = pickedStage ?? nowStage;
   const failedRefunds = cancelResult?.failures.length ?? 0;
   const hasNeeds =
     (isAdmin && pendingWithdrawals.length > 0) ||
@@ -699,29 +724,6 @@ export default function TournamentDetailPage() {
         a.i - b.i,
     )
     .map((x) => x.s);
-
-  // In-page tournament-status buttons (the tool list decides which show).
-  const onToolAction = (a: NonNullable<Tool["action"]>) => {
-    switch (a) {
-      case "publish":
-        return void setTournamentStatus("published");
-      case "close":
-        return void setTournamentStatus("closed");
-      case "reopen-registration":
-        return void setTournamentStatus("published");
-      case "complete":
-        return void setTournamentStatus("completed");
-      case "reopen":
-        return void setTournamentStatus("closed");
-      case "reactivate":
-        return void setTournamentStatus("draft");
-      case "cancel":
-        setCancelReason("");
-        setCancelError(null);
-        setShowCancelModal(true);
-        return;
-    }
-  };
 
   const venueName = t.locations?.name || t.location_name || null;
   const liveCourts = new Set(
@@ -792,41 +794,12 @@ export default function TournamentDetailPage() {
   return (
     <div className="td-page" style={{ fontFamily: bodyFontStack, color: ink, ...tdVars }}>
       {notices}
-      <div className="td-sub">
-        <Link to={`/admin/${org.slug}/tournaments`} className="td-ib" aria-label="Back to tournaments">
-          <ArrowLeft size={22} aria-hidden="true" />
-        </Link>
-        <div>
-          <h1>{t.name}</h1>
-          <p>
-            {org.name} · {TOURNAMENT_STATUS_LABEL[t.status]}
-          </p>
-        </div>
-      </div>
-
-      <StageHome
-        stage={stage}
-        nowStage={nowStage}
-        onStage={(next) =>
-          setSearchParams(
-            (prev) => {
-              const n = new URLSearchParams(prev);
-              if (next === nowStage && !parseStage(prev.get("stage"))) n.delete("stage");
-              else n.set("stage", next);
-              return n;
-            },
-            { replace: true },
-          )
-        }
-        tools={tools}
-        ctx={toolCtx}
-        facts={{ hasVenue: !!t.location_id, eventCount: events.length, playerCount: totalPlayers, waitlisted }}
-        busy={busyAction === "tstatus"}
-        onAction={onToolAction}
-      />
-
       {error && <ActionError message={error} onRetry={refresh} retrying={refreshing} />}
-      {failures.tournament && <ActionError message={failures.tournament} />}
+      {failures.tournament && (
+        <div style={{ marginBottom: 18 }}>
+          <ActionError message={failures.tournament} />
+        </div>
+      )}
 
       <NeedsYou empty={!hasNeeds} error={needsError}>
         {isAdmin && pendingWithdrawals.length > 0 && (
@@ -1570,14 +1543,6 @@ function inferTournamentStatus(
 
   return null;
 }
-
-const TOURNAMENT_STATUS_LABEL: Record<TournamentStatus, string> = {
-  draft: "Draft",
-  published: "Published",
-  closed: "Registration closed",
-  completed: "Completed",
-  cancelled: "Cancelled",
-};
 
 function EventStatusBadge({ status }: { status: EventStatus }) {
   const palette: Record<EventStatus, { bg: string; fg: string; label: string }> = {

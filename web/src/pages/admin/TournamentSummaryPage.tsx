@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { TournamentHeaderRow } from "../../components/TournamentHeaderRow";
 import { SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
 import type { Database } from "../../types/supabase";
 import type { EventRegistration, Match, Player } from "../../lib/bracketTeams";
@@ -290,7 +289,6 @@ export default function TournamentSummaryPage() {
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
       <div className="no-print">
-        <TournamentHeaderRow backTo={base} backLabel={tournament.name} currentToolId="summary" />
         <h1 style={displayHeading}>Summary report</h1>
         <p style={{ color: inkSoft, fontSize: 15, margin: "0 0 18px", maxWidth: 620, lineHeight: 1.55 }}>
           The end-of-tournament wrap-up for your client: every bracket and its

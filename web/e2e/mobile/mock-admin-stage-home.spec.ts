@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { reveal } from "./admin-stage-helpers";
 
 // #1347 phone check (D-0047): the tournament admin home shows one stage at a
 // time. Populated state: a published tournament with one live event and one
@@ -58,21 +59,23 @@ async function noOverflow(page: Page, label: string) {
   expect(o, `${label}: no horizontal overflow`).toBeLessThanOrEqual(1);
 }
 
-test("stage home: live event opens Run, one filled button, targets >=44px (phone)", async ({ page }) => {
+test("stage home: live event opens Run, one dark button, targets >=44px (phone)", async ({ page }) => {
   await setup(page);
   await page.goto(URL_);
-  const tabs = page.getByRole("tab");
-  await expect(tabs).toHaveCount(5);
-  await expect(page.getByRole("tab", { name: /Run/ })).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("tab", { name: /Run.*Now/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Court manager" }).first()).toBeVisible();
+  const bar = page.locator("#stage-home");
+  await expect(bar.getByRole("button", { name: /Stage: Run/ })).toBeVisible();
+  await bar.getByRole("button", { name: /Stage:/ }).click();
+  await expect(page.locator("#stage-picker").getByRole("button", { name: /Run/ })).toContainText("Now");
+  await page.keyboard.press("Escape");
+  await expect(bar.getByRole("link", { name: "Court manager" })).toBeVisible();
+  await expect(page.locator("#stage-home .td-b.f")).toHaveCount(1);
   await expect(page.getByRole("region", { name: "Needs you" })).toBeVisible();
   await noOverflow(page, "stage home");
   // live event is listed first
   const names = await page.locator("h3").allTextContents();
   expect(names[0]).toContain("Open Doubles 4.0");
   const short = await page.evaluate(() =>
-    Array.from(document.querySelectorAll<HTMLElement>("main button, main a, [role=tab], button, a"))
+    Array.from(document.querySelectorAll<HTMLElement>("main button, main a, button, a"))
       .filter((e) => {
         const r = e.getBoundingClientRect();
         const inScope = !e.closest("header, nav, footer") && !e.closest("[data-feedback]");
@@ -81,36 +84,39 @@ test("stage home: live event opens Run, one filled button, targets >=44px (phone
       .map((e) => ({ t: (e.textContent || e.getAttribute("aria-label") || e.tagName).trim().slice(0, 30), h: Math.round(e.getBoundingClientRect().height) }))
       .filter((x) => x.h < 43.5),
   );
-  console.log("short targets:", JSON.stringify(short));
-  await page.screenshot({ path: "/tmp/scripts1347/phone-run.png", fullPage: true });
+  expect(short, "no control under 44px high").toEqual([]);
 });
 
 test("stage choice persists in the URL; All tools and More menu work (phone)", async ({ page }) => {
   await setup(page);
   await page.goto(URL_);
-  await page.getByRole("tab", { name: /Build/ }).click();
+  const bar = page.locator("#stage-home");
+  await bar.getByRole("button", { name: /Stage:/ }).click();
+  await page.locator("#stage-picker").getByRole("button", { name: /Build/ }).click();
   await expect(page).toHaveURL(/stage=build/);
   await page.reload();
-  await expect(page.getByRole("tab", { name: /Build/ })).toHaveAttribute("aria-selected", "true");
-  await page.getByRole("button", { name: /All tools/ }).click();
+  await expect(bar.getByRole("button", { name: /Stage: Build/ })).toBeVisible();
+  await bar.getByRole("button", { name: /All tools/ }).click();
   const all = page.getByRole("region", { name: "All tools" });
   for (const l of ["Schedule", "Check-in", "Player briefing", "Summary report", "Offline field", "Court manager", "Coupons", "Donations", "Close registration", "Cancel tournament"])
-    await expect(all.getByText(l, { exact: true }).first()).toBeVisible();
+    await reveal(all, l);
   await noOverflow(page, "all tools open");
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /More/ }).first().click();
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
-  for (const l of ["Edit", "Copy", "Delete"]) await expect(menu.getByRole("menuitem", { name: l })).toBeVisible();
+  for (const l of ["Open event", "Edit", "Copy", "Delete"]) await expect(menu.getByRole("menuitem", { name: l })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);
+  await bar.getByRole("button", { name: /Stage:/ }).click();
+  await page.locator("#stage-picker").getByRole("button", { name: /Set up/ }).click();
   await page.getByRole("button", { name: /Courts \(/ }).first().click();
   await noOverflow(page, "courts open");
-  await page.screenshot({ path: "/tmp/scripts1347/phone-build.png", fullPage: true });
 });
 
 test("default stage per status", async ({ page }) => {
   await setup(page, "draft");
   await page.goto(URL_);
   // draft + an active event in the mock still opens Run (live play wins)
-  await expect(page.getByRole("tab", { name: /Run/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("button", { name: /Stage: Run/ })).toBeVisible();
 });

@@ -22,10 +22,12 @@ export function ActionMenu({
   label = "More",
   items,
   triggerStyle,
+  triggerClassName,
 }: {
   label?: string;
   items: ActionMenuItem[];
-  triggerStyle: CSSProperties;
+  triggerStyle?: CSSProperties;
+  triggerClassName?: string;
 }) {
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -77,6 +79,7 @@ export function ActionMenu({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         style={triggerStyle}
+        className={triggerClassName}
       >
         {label} ▾
       </button>

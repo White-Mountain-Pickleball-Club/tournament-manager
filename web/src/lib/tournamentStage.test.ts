@@ -51,7 +51,14 @@ test("past the last day, every line says so when events are unfinished", () => {
   const f = { status: "closed" as const, nowStage: "wrapup" as const, isOwnerOrAdmin: true, hasVenue: true, registrationOpen: false, liveCourts: 0 };
   for (const s of ["setup", "run", "wrapup"] as const) {
     expect(stageNote(s, { ...f, eventStatuses: ["ready", "verified"] })).toMatchObject({ heading: "The last day has passed", text: "1 event was never finished." });
-    expect(stageNote(s, { ...f, eventStatuses: [] })?.text).toBe("It had no events.");
+    expect(stageNote(s, { ...f, eventStatuses: [] })?.text).toBe("This tournament had no events.");
   }
   expect(stageNote("wrapup", { ...f, eventStatuses: ["ready", "complete"] })?.heading).toBe("Finish up");
+});
+
+test("marked complete with an event unfinished: all three lines say so", () => {
+  const f = { status: "completed" as const, nowStage: "wrapup" as const, isOwnerOrAdmin: true, hasVenue: true, registrationOpen: false, liveCourts: 0 };
+  for (const s of ["setup", "run", "wrapup"] as const)
+    expect(stageNote(s, { ...f, eventStatuses: ["draft", "verified"] })).toMatchObject({ heading: "Marked complete", text: "1 event was never finished." });
+  expect(stageNote("setup", { ...f, eventStatuses: ["verified"] })?.heading).toBe("Every event is finished");
 });

@@ -14,6 +14,8 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Design critic round 1 FAIL (`ecaac87c61a38029`), fixed with a test: the row and the page each worked out the stage, so
   crossing a closing time with the page open could split them. `TournamentLayout` now works it out once for both, on
   load and when the tab is looked at again. Status lines also say when the last day has passed.
+- Round 2 FAIL (`31ab806797b86659`), fixed with a test: "Every event is finished" also showed for a tournament marked
+  complete with an event unfinished. It now goes by the events alone; that case reads "Marked complete".
 - 🔜 Release main to production on his word above, then check bertanderne.com.
 
 ## 2026-12-26 — Tournament button row: all white, line over the open page (#1412)

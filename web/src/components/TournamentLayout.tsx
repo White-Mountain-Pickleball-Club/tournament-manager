@@ -83,9 +83,6 @@ export default function TournamentLayout() {
   const [problem, setProblem] = useState<"missing" | "failed" | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [home, setHome] = useState<HomeHandle | null>(null);
-  // The stage picked in this tournament. Opening the home fresh starts at the
-  // tournament's real stage; an inner page keeps the pick through a reload,
-  // Back, or a visit to a player's page.
   // The dates count, so the time is read again on each load and each time this
   // tab is looked at; never mid-look, so nothing moves under the organizer.
   const [now, setNow] = useState(() => new Date());
@@ -97,6 +94,9 @@ export default function TournamentLayout() {
     return () => document.removeEventListener("visibilitychange", onLook);
   }, []);
   const nowStage = facts ? defaultStage(facts.basis, facts.eventStatuses, now) : null;
+  // The stage picked in this tournament. Opening the home fresh starts at the
+  // tournament's real stage; an inner page keeps the pick through a reload,
+  // Back, or a visit to a player's page.
   const [picked, setPicked] = useState<StagePick | null>(() => {
     const saved = readStage(base);
     if (!urlStage) return isHome ? null : saved;

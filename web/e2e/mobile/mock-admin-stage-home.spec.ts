@@ -59,7 +59,7 @@ async function noOverflow(page: Page, label: string) {
   expect(o, `${label}: no horizontal overflow`).toBeLessThanOrEqual(1);
 }
 
-test("stage home: live event opens Run, one dark button, targets >=44px (phone)", async ({ page }) => {
+test("stage home: live event opens Run, main tool first, targets >=44px (phone)", async ({ page }) => {
   await setup(page);
   await page.goto(URL_);
   const bar = page.locator("#stage-home");
@@ -68,7 +68,7 @@ test("stage home: live event opens Run, one dark button, targets >=44px (phone)"
   await expect(page.locator("#stage-picker").getByRole("button", { name: /Run/ })).toContainText("Now");
   await page.keyboard.press("Escape");
   await expect(bar.getByRole("link", { name: "Court manager" })).toBeVisible();
-  await expect(page.locator("#stage-home .td-b.f")).toHaveCount(1);
+  await expect(page.locator("#stage-home .td-row > :first-child")).toContainText("Court manager");
   await expect(page.getByRole("region", { name: "Needs you" })).toBeVisible();
   await noOverflow(page, "stage home");
   // live event is listed first

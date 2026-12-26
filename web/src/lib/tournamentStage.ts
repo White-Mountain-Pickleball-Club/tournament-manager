@@ -175,7 +175,7 @@ export function allTools(c: ToolContext): Tool[] {
 }
 
 // ── The row of buttons under the title ───────────────────────────────────
-// Stage picker, then the main (dark) button and up to two more, then All
+// The main tool first and up to two more, then All
 // tools. This returns the middle three.
 
 export type RowIcon =

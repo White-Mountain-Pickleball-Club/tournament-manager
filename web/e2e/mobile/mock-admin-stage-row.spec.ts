@@ -164,7 +164,7 @@ test("stage picker only changes the view: Now stays on the real stage", async ({
   await expect(page.getByRole("heading", { level: 1 }).locator("xpath=following-sibling::p")).toContainText("Published");
 });
 
-test("rows by stage: one dark main button, last is All tools; sign-ups has no court or start buttons", async ({ page }) => {
+test("rows by stage: main tool first, then All tools and the stage picker last; sign-ups has no court or start buttons", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await setupMock(page);
   const want: Record<string, string[]> = {
@@ -176,12 +176,12 @@ test("rows by stage: one dark main button, last is All tools; sign-ups has no co
   };
   for (const [stage, labels] of Object.entries(want)) {
     await page.goto(`${URL_}?stage=${stage}`);
-    await expect(page.locator("#stage-home .td-b.f")).toBeVisible();
+    await expect(page.locator("#stage-home .td-row > :first-child")).toBeVisible();
     const row = page.locator("#stage-home .td-row > *");
     const texts = (await row.allTextContents()).map((t) => t.replace(/^\d+/, "").trim());
-    expect(texts.slice(1, 4), `${stage}: ${JSON.stringify(texts)}`).toEqual(labels);
-    expect(texts[texts.length - 1]).toBe("All tools");
-    await expect(page.locator("#stage-home .td-b.f")).toHaveCount(1);
+    expect(texts.slice(0, 3), `${stage}: ${JSON.stringify(texts)}`).toEqual(labels);
+    expect(texts[3]).toBe("All tools");
+    await expect(row.last()).toHaveClass(/\bst\b/);
     if (stage === "signups") {
       await expect(page.getByRole("button", { name: /^Courts \(/ })).toHaveCount(0);
       await expect(page.getByText("Set up & start")).toHaveCount(0);
@@ -198,13 +198,13 @@ test("draft: Add venue, then Review & publish; one tap never publishes", async (
   await setupMock(page, { status: "draft", tournament: { location_id: null, locations: null }, events: [] });
   await page.route("**/rest/v1/tournaments*", (r) => { if (r.request().method() === "PATCH") published = true; return r.fallback(); });
   await page.goto(`${URL_}?stage=build`);
-  await expect(page.locator("#stage-home .td-b.f")).toContainText("Add venue");
+  await expect(page.locator("#stage-home .td-row > :first-child")).toContainText("Add venue");
   await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
   await expect(page.getByText("+ New event")).toBeVisible();
   await page.unroute("**/rest/v1/**");
   await setupMock(page, { status: "draft", events: [ev("e-1", "Mixed Doubles 3.5", "draft")] });
   await page.goto(`${URL_}?stage=build`);
-  const main = page.locator("#stage-home .td-b.f");
+  const main = page.locator("#stage-home .td-row > :first-child");
   await expect(main).toContainText("Review & publish");
   await main.click();
   await expect(page).toHaveURL(/wizard\/review/);
@@ -252,3 +252,48 @@ test("review screenshots: five stages and both menus at 390 and 1440", async ({ 
   }
   void reveal;
 });
+
+test("on a computer the stage list opens under its own button", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await setupMock(page);
+  await page.goto(`${URL_}?stage=signups`);
+  const btn = page.locator("#stage-home .st");
+  await btn.click();
+  const [b, list] = [await btn.boundingBox(), await page.locator("#stage-picker").boundingBox()];
+  expect(Math.abs(b!.x - list!.x)).toBeLessThanOrEqual(3);
+});
+
+for (const w of [390, 1280]) {
+  test(`every row button is white; only the open page has the line at ${w}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: 900 });
+    await setupMock(page);
+    // Someone on the waitlist: that button used to turn yellow.
+    await page.route("**/rest/v1/event_registrations*", (r) =>
+      r.request().method() === "GET" && !r.request().url().includes("withdrawal_requested_at")
+        ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([{ id: "r-1", player_id: "p-1", event_id: "e-1", status: "waitlisted", events: { tournament_id: "t-1" } }]) })
+        : r.fallback(),
+    );
+    const looks = () =>
+      page.locator("#stage-home .td-row > *").evaluateAll((els) =>
+        els.map((e) => {
+          const s = getComputedStyle(e);
+          return { look: `${s.backgroundColor} ${s.color} ${s.borderTopColor}`, line: s.boxShadow !== "none" };
+        }),
+      );
+    for (const stage of STAGES) {
+      await page.goto(`${URL_}?stage=${stage}`);
+      await expect(page.locator("#stage-home")).toBeVisible();
+      const home = await looks();
+      expect(new Set(home.map((b) => b.look)).size, stage).toBe(1);
+      expect(home[0].look).toMatch(/^rgb\(255, 255, 255\)/);
+      expect(home.some((b) => b.line)).toBe(false);
+    }
+    await page.goto(`${URL_}?stage=signups`);
+    await page.locator("#stage-home").getByRole("link", { name: /Waitlist/ }).click();
+    await expect(page.locator('#stage-home [aria-current="page"]')).toContainText("Waitlist");
+    await expect(page.locator('#stage-home [aria-current="page"]')).toContainText("1");
+    const open = await looks();
+    expect(new Set(open.map((b) => b.look)).size).toBe(1);
+    expect(open.map((b) => b.line)).toEqual([false, true, false, false, false]);
+  });
+}

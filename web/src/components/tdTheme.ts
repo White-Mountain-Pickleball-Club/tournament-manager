@@ -12,8 +12,6 @@ import {
   inkSoft,
   monoFontStack,
   rule,
-  warnBg,
-  warnFg,
 } from "../lib/publicTheme";
 
 // The design tokens the tournament admin home's stylesheet (.td-* in
@@ -28,8 +26,6 @@ export const tdVars = {
   "--td-muted": inkMuted,
   "--td-blue": courtBlue,
   "--td-red": dangerFg,
-  "--td-warn": warnBg,
-  "--td-warnfg": warnFg,
   "--td-body": bodyFontStack,
   "--td-heading": headingFontStack,
   "--td-display": displayFontStack,

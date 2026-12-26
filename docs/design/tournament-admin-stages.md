@@ -27,6 +27,8 @@ Decisions:
 
 ## 3. The five stages
 
+**Superseded in the row (Ron, 2026-12-26, #1412):** no button in the row is filled. The main tool comes first, every button is white, and a line along the top marks the open page. The stage picker sits last, after All tools. "Filled" below now means "first in the row".
+
 Rule for all five: **one filled button.** Everything else under it is an outlined/secondary button or a plain link. Tools are shown as a short list (max 5) in the order a person would do them. Anything not listed lives in All tools (section 5).
 
 ### Build (draft; cancelled)

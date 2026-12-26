@@ -5,6 +5,15 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-26 — Tournament button row: all white, line over the open page (#1412)
+
+- Ron: "what is the reason for the different coloring of the menu items? Confusing", then "make them all white with that"
+  (the line over Coupons). Black meant "main tool" but read as "you are here"; yellow, tan and gray each meant something
+  else again. Now nothing is filled: the main tool is first, and only the open page has the line.
+- The stage picker moved after All tools, a trial Ron asked for: he is deciding whether All tools makes it unnecessary.
+  If it goes, the event buttons that change by stage on the tournament's page need another way in.
+- Built in session at his request; #1411 (the picker move, filed for Mr. Robot) was closed in favor of this.
+
 ## 2026-12-24 — One header on every page of a tournament (#1396)
 
 - Ron, on test: "I would expect the navigation to remain consistent -- when I clicked on Waitlist the top nav changed".

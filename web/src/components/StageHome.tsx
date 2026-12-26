@@ -17,8 +17,9 @@ import {
 import { dangerFg, headingFontStack, ink, warnBg, warnFg } from "../lib/publicTheme";
 
 // The button row of a tournament, the same on every one of its pages (#1392,
-// #1396; built from mockups/tournament-admin-stages.html; TournamentLayout mounts it): stage picker, one dark main button,
-// up to two more, then All tools. The stage picker only changes the view; the
+// #1396; built from mockups/tournament-admin-stages.html; TournamentLayout mounts it): the stage's main tool,
+// up to two more, All tools, then the stage picker. Every button looks the same:
+// a line along the top marks the open page, and nothing else is marked (#1412). The stage picker only changes the view; the
 // tournament's own stage ("Now") never moves from browsing.
 
 type Open = "stage" | "tools" | null;
@@ -47,6 +48,8 @@ export function StageHome({
   onAction: (a: NonNullable<Tool["action"]>) => void;
 }) {
   const [open, setOpen] = useState<Open>(null);
+  // On a computer the stage list hangs under its own button.
+  const [pickerX, setPickerX] = useState(0);
   const wrapRef = useRef<HTMLElement | null>(null);
   const stageBtn = useRef<HTMLButtonElement | null>(null);
   const toolsBtn = useRef<HTMLButtonElement | null>(null);
@@ -67,10 +70,10 @@ export function StageHome({
   const StageIcon = STAGE_ICON[stage];
   const stageLabel = STAGES.find((s) => s.key === stage)?.label ?? "";
 
-  const renderItem = (it: RowItem, main: boolean) => {
+  const renderItem = (it: RowItem) => {
     const tool = tools.find((t) => t.id === it.toolId);
     const Icon = ROW_ICON[it.icon];
-    const cls = `td-b${main ? " f" : ""}${it.warn ? " n" : ""}`;
+    const cls = "td-b";
     const inner = (
       <>
         {it.number != null ? (
@@ -114,20 +117,7 @@ export function StageHome({
   return (
     <section id="stage-home" aria-label="Tournament stage" className="td-bar" ref={wrapRef}>
       <div className="td-row" style={{ ["--td-n" as string]: items.length + 2 }}>
-        <button
-          ref={stageBtn}
-          type="button"
-          className="td-b st"
-          aria-expanded={open === "stage"}
-          aria-controls="stage-picker"
-          aria-label={`Stage: ${stageLabel}. Look at another stage`}
-          onClick={() => setOpen(open === "stage" ? null : "stage")}
-        >
-          <StageIcon aria-hidden="true" />
-          <span>{stageLabel}</span>
-          <ChevronDown className="td-ch" aria-hidden="true" />
-        </button>
-        {items.map((it, i) => renderItem(it, i === 0))}
+        {items.map((it) => renderItem(it))}
         <button
           ref={toolsBtn}
           type="button"
@@ -139,8 +129,24 @@ export function StageHome({
           <AllToolsIcon aria-hidden="true" />
           <span>All tools</span>
         </button>
+        <button
+          ref={stageBtn}
+          type="button"
+          className="td-b st"
+          aria-expanded={open === "stage"}
+          aria-controls="stage-picker"
+          aria-label={`Stage: ${stageLabel}. Look at another stage`}
+          onClick={(e) => {
+            setPickerX(e.currentTarget.offsetLeft);
+            setOpen(open === "stage" ? null : "stage");
+          }}
+        >
+          <StageIcon aria-hidden="true" />
+          <span>{stageLabel}</span>
+          <ChevronDown className="td-ch" aria-hidden="true" />
+        </button>
         {open === "stage" && (
-          <div id="stage-picker" role="region" aria-label="Stages" className="td-pn s" onKeyDown={movePanelFocus}>
+          <div id="stage-picker" role="region" aria-label="Stages" className="td-pn s" style={{ ["--td-x" as string]: `${pickerX}px` }} onKeyDown={movePanelFocus}>
             <p>Look at another stage. This doesn&rsquo;t change the tournament.</p>
             {STAGES.map((s) => {
               const Icon = STAGE_ICON[s.key];

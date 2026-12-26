@@ -213,9 +213,6 @@ export default function TournamentBriefingPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <p style={{ margin: "0 0 6px", fontSize: 13 }}>
-        <Link to={base} style={{ color: inkSoft }}>← {tournament.name}</Link>
-      </p>
       <h1 style={displayHeading}>Player briefing</h1>
       <p style={{ color: inkSoft, fontSize: 15, margin: "0 0 18px", maxWidth: 620, lineHeight: 1.55 }}>
         Email every registered player their own start times and what to do

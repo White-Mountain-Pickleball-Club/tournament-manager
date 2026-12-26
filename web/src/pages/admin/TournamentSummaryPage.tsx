@@ -289,9 +289,6 @@ export default function TournamentSummaryPage() {
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
       <div className="no-print">
-        <p style={{ margin: "0 0 6px", fontSize: 13 }}>
-          <Link to={base} style={{ color: inkSoft }}>← {tournament.name}</Link>
-        </p>
         <h1 style={displayHeading}>Summary report</h1>
         <p style={{ color: inkSoft, fontSize: 15, margin: "0 0 18px", maxWidth: 620, lineHeight: 1.55 }}>
           The end-of-tournament wrap-up for your client: every bracket and its

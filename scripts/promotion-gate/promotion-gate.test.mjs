@@ -63,6 +63,31 @@ test('money path and money code fire (b)', () => {
   assert.equal(classify([ui('web/src/lib/thing.ts', 'const invoiceTotal = 3')]).b.length, 0);
 });
 
+test('money words in labels, icon maps, stage ids, mockups and JSX text do not fire (b) (#1398)', () => {
+  for (const [path, line] of [
+    ['mockups/tournament-admin-stages.html', '<i data-icon="coupon"></i> coupon'],
+    ['web/src/components/stageIcons.ts', '  coupon: Ticket,'],
+    ['web/src/lib/adminOrgNav.ts', '  items.push({ to: `${base}/settings/stripe`, label: "Stripe Connect" });'],
+    ['web/src/lib/tournamentStage.ts', '  | "coupons"'],
+    ['web/src/lib/tournamentStage.ts', '  add({ id: "coupons", label: "Coupons", to: `${base}/wizard/coupons` });'],
+    ['web/src/pages/admin/TournamentDetailPage.tsx', '          Pending refund requests ({pendingWithdrawals.length})'],
+    ['web/src/pages/admin/TournamentDetailPage.tsx', '<span>refund{n === 1 ? "" : "s"} failed after the cancel</span>'],
+  ]) assert.equal(classify([ui(path, line)]).b.length, 0, line);
+});
+
+test('real money code still fires (b) after blanking literals (#1398)', () => {
+  for (const line of [
+    'await stripe.refunds.create({ payment_intent: id })',
+    'const r = await refundOrder(id)',
+    'export async function refund(req: Request) {',
+    'serve(async (req) => { const refundResult = await handleRefund(req) })',
+    'await stripe.charges.create({ amount })',
+    'const total = entry_fee_cents + 1',
+    'const label = `x ${stripe.refunds.list()}`',
+  ]) assert.ok(classify([ui('web/src/lib/thing.ts', line)]).b.length > 0, line);
+  assert.ok(classify([ui('supabase/functions/handler/index.ts', 'export async function refund(req) {}')]).b.length > 0);
+});
+
 test('member-facing path fires (c)', () => {
   assert.ok(classify([ui('web/src/pages/public/HomePage.tsx')]).c.length > 0);
   assert.ok(classify([ui('web/public/index.html')]).c.length > 0);

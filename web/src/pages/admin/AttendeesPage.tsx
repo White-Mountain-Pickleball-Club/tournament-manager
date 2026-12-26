@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import PendingPartnerInvitesPanel from "./PendingPartnerInvitesPanel";
@@ -474,12 +474,6 @@ export default function AttendeesPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <Link
-        to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-        style={{ color: courtBlue, textDecoration: "none", fontSize: 13 }}
-      >
-        ← {tournament.name}
-      </Link>
 
       <div
         style={{

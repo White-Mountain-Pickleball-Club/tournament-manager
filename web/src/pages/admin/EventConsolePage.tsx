@@ -821,13 +821,6 @@ export default function EventConsolePage() {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 32 }}>
       <div>
-        <Link
-          to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-          className="no-print"
-          style={{ color: courtBlue, textDecoration: "none", fontSize: 13 }}
-        >
-          ← {tournament.name}
-        </Link>
         <div
           style={{
             display: "flex",

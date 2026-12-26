@@ -256,9 +256,6 @@ export default function MergeEventsPage() {
   if (result) {
     return (
       <div style={{ fontFamily: bodyFontStack, color: ink }}>
-        <p style={{ margin: "0 0 6px", fontSize: 13 }}>
-          <Link to={base} style={{ color: inkSoft }}>← {tournament.name}</Link>
-        </p>
         <h1 style={displayHeading}>Events merged</h1>
         <div style={{ ...statusPanelStyle("success"), marginBottom: 16 }} role="status">
           <strong>{result.target_name}</strong> now holds everyone from both events:{" "}
@@ -278,9 +275,6 @@ export default function MergeEventsPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <p style={{ margin: "0 0 6px", fontSize: 13 }}>
-        <Link to={base} style={{ color: inkSoft }}>← {tournament.name}</Link>
-      </p>
       <h1 style={displayHeading}>Merge events</h1>
       <p style={{ color: inkSoft, fontSize: 15, margin: "0 0 18px", maxWidth: 620, lineHeight: 1.55 }}>
         Move every team from one event into another. Teams stay paired, what

@@ -19,6 +19,7 @@
  */
 import { test, expect, admin, loginAs, SEED } from "./fixtures";
 import type { Page } from "@playwright/test";
+import { reveal } from "./mobile/admin-stage-helpers";
 
 const R = SEED.reopen;
 let _db: ReturnType<typeof admin> | null = null;
@@ -47,6 +48,12 @@ async function gotoBasics(page: Page, slug: string) {
   await expect(page.getByLabel("Registration closes")).toBeVisible();
 }
 
+// The status actions live in the header's "All tools" panel (#1392/#1396).
+async function openAllTools(page: Page, tool: string) {
+  await page.locator("#stage-home").getByRole("button", { name: "All tools" }).click();
+  await reveal(page.getByRole("region", { name: "All tools" }), tool);
+}
+
 test.describe("reopen registration on Basics edit (#860)", () => {
   test.beforeEach(async ({ page }) => {
     await loginAs(page, R.adminEmail);
@@ -62,8 +69,8 @@ test.describe("reopen registration on Basics edit (#860)", () => {
 
     // AC 1 — save confirmation names the reopen.
     await expect(page.getByRole("status")).toContainText(/Registration reopened/i);
-    // AC 1 — the rail's own status pill flips to "published" too.
-    await expect(page.getByText("published", { exact: true })).toBeVisible();
+    // AC 1 — the tournament header's status line flips to "Published" too.
+    await expect(page.locator(".td-line")).toContainText("Published");
 
     const after = await tournamentBySlug(R.pastDeadline.tournamentSlug);
     expect(after.status).toBe("published");
@@ -83,7 +90,7 @@ test.describe("reopen registration on Basics edit (#860)", () => {
     // state control (Close registration), i.e. reopening didn't leave the
     // status actions in a broken state.
     await page.goto(`/admin/${SEED.orgSlug}/tournaments/${R.pastDeadline.tournamentSlug}`);
-    await expect(page.getByRole("button", { name: "Close registration" })).toBeVisible();
+    await openAllTools(page, "Close registration");
   });
 
   test("an unrelated Basics edit does not reopen a tournament closed early with a future deadline (AC 2, 4)", async ({ page }) => {
@@ -108,7 +115,7 @@ test.describe("reopen registration on Basics edit (#860)", () => {
     // AC 4 — header still offers "Reopen registration" (still closed, not
     // silently flipped open by the edit).
     await page.goto(`/admin/${SEED.orgSlug}/tournaments/${R.futureDeadline.tournamentSlug}`);
-    await expect(page.getByRole("button", { name: "Reopen registration" })).toBeVisible();
+    await openAllTools(page, "Reopen registration");
 
     // Public page still reads closed, not accidentally reopened.
     await page.goto(`/t/${SEED.orgSlug}/${R.futureDeadline.tournamentSlug}`);

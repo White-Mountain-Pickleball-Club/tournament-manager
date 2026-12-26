@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { supabase } from "../../../supabase";
 import { useCurrentOrg } from "../../../hooks/useCurrentOrg";
 import {
@@ -87,12 +87,6 @@ export default function OfflineFieldPage() {
 
   return (
     <div style={{ maxWidth: 640 }}>
-      <Link
-        to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-        style={{ fontSize: 13, color: "#2563eb", textDecoration: "none" }}
-      >
-        ← {tournament.name}
-      </Link>
       <h1 style={{ margin: "8px 0 4px", fontSize: 22 }}>
         Offline field import / export
       </h1>

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { EventBackLink } from "../../components/EventBackLink";
 import { SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
 import type { Database } from "../../types/supabase";
 import {
@@ -18,6 +19,7 @@ import {
   warnBg,
   warnFg,
   bodyFontStack,
+  headingFontStack,
 } from "../../lib/publicTheme";
 
 type Event = Database["public"]["Tables"]["events"]["Row"];
@@ -224,14 +226,11 @@ export default function PoolSheetsPage() {
     <div className="poolsheets-page">
       <style>{printCss}</style>
 
+      <div className="no-print">
+        <EventBackLink to={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`} name={event.name} />
+        <h1 style={{ margin: "4px 0 12px", fontSize: 22, fontFamily: headingFontStack, color: ink }}>Pool sheets</h1>
+      </div>
       <div className="no-print" style={toolbarStyle}>
-        <Link
-          to={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${event.id}`}
-          style={{ color: courtBlue, textDecoration: "none", fontSize: 13 }}
-        >
-          ← {event.name}
-        </Link>
-        <div style={{ flex: 1 }} />
         {event.play_each_team_times > 1 && (
           <span style={{ fontSize: 13, color: inkSoft }}>
             Play each opponent {event.play_each_team_times}×

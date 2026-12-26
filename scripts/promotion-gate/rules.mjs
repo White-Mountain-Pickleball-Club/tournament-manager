@@ -23,6 +23,52 @@ export const MONEY_PATHS = [
 // (b) money-MOVING terms in added lines of code (not docs, SQL or tests).
 export const MONEY_CONTENT = /\b(stripe|refund\w*|coupon\w*|payment_intent|payout\w*|chargeback\w*|unit_amount|price_id|application_fee\w*|entry_fee_cents|event_fee_cents)\b|\.charges?\.create\b/i;
 
+// (b) Blank what cannot move money before MONEY_CONTENT looks: comments, string/template-literal
+// text (an icon name, a nav label, a stage id), an unquoted object key (`coupon: Ticket,`) and JSX
+// text between tags ("<span>refund failed</span>"). A `${...}` inside a template literal is code and
+// is kept. Identifiers and calls (`stripe.refunds.create(`, `refundOrder(`) are untouched, so they fire.
+export function blankLiterals(src) {
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  const blank = (t) => t.replace(/[^\n]/g, ' ');
+  while (i < n) {
+    const ch = src[i];
+    const two = src.slice(i, i + 2);
+    if (two === '//') { const e = src.indexOf('\n', i); const j = e < 0 ? n : e; out += blank(src.slice(i, j)); i = j; continue; }
+    if (two === '/*') { const e = src.indexOf('*/', i + 2); const j = e < 0 ? n : e + 2; out += blank(src.slice(i, j)); i = j; continue; }
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      while (j < n && src[j] !== ch && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1;
+      out += ch + blank(src.slice(i + 1, j)) + (src[j] === ch ? ch : '');
+      i = src[j] === ch ? j + 1 : j; continue;
+    }
+    if (ch === '`') {
+      out += ch; i++;
+      while (i < n && src[i] !== '`') {
+        if (src[i] === '\\') { out += '  '; i += 2; continue; }
+        if (src[i] === '$' && src[i + 1] === '{') {
+          let depth = 0; let j = i + 1;
+          for (; j < n; j++) { if (src[j] === '{') depth++; else if (src[j] === '}' && --depth === 0) break; }
+          out += src.slice(i, j + 1); i = j + 1; continue;
+        }
+        out += src[i] === '\n' ? '\n' : ' '; i++;
+      }
+      if (i < n) { out += '`'; i++; }
+      continue;
+    }
+    out += ch; i++;
+  }
+  return out
+    // unquoted object key / icon-map entry: `coupon: Ticket,`  (a ternary's `? a : b` has a `?` before it)
+    .replace(/^(\s*[{,]?\s*)[A-Za-z_$][\w$]*(\s*:(?!:))/gm, (_m, a, b) => a + ' '.repeat(_m.length - a.length - b.length) + b)
+    // JSX text: after a tag's `>` or an expression's `}` up to the next `<` or `{`
+    .replace(/((?:<[A-Za-z][^<>]*|<\/[A-Za-z][^<>]*|\/|\})>)([^<>{}\n]*)/g, (_m, a, t) => a + blank(t))
+    .replace(/(\})([^<>{}=;()\n]*[A-Za-z][^<>{}=;()\n]*)(?=<|\{|$)/gm, (_m, a, t) => a + blank(t))
+    // a line of plain multi-word prose inside JSX, optionally ending in `({expr})` or `{expr}`
+    .replace(/^([ \t]*)([A-Za-z][A-Za-z'’!?,.-]*(?: [A-Za-z'’!?,.-]+)+)(?= \(?\{|[ \t]*$)/gm, (_m, a, t) => a + blank(t));
+}
+
 // (c) paths that are code which itself renders to, or sends to, a player or the public. This is a
 // public registration site: the whole SPA ships to it, so every web/src file (organizer screens
 // included, since organizers are customers) is member-facing unless it is a test. So are the edge

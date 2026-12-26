@@ -130,6 +130,16 @@ async function main() {
     "organizations upsert",
   ) as { id: string };
 
+  // 1b. A venue with courts. The Schedule page (and its phone specs) show a
+  //     "set a court count" notice instead of the table when the tournament
+  //     has no venue with court_count >= 1.
+  const venueId = await selectOrInsert(
+    "locations",
+    { organization_id: org.id, name: "E2E Venue" },
+    { organization_id: org.id, name: "E2E Venue", court_count: 4 },
+    "locations",
+  );
+
   // 2. Published tournament (unique (organization_id, slug) → upsert is fine)
   const t = ok(
     await db
@@ -142,6 +152,7 @@ async function main() {
           status: "published",
           starts_at: "2099-01-01",
           ends_at: "2099-01-02",
+          location_id: venueId,
         },
         { onConflict: "organization_id,slug" },
       )

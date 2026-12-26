@@ -1,5 +1,6 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useOrgNav } from "../lib/orgNavContext";
 import { supabase } from "../supabase";
 import { useAuth } from "../auth/AuthProvider";
 // V5 brush wordmark — outlined SVG, no font dependency. Cream BERT &
@@ -46,6 +47,22 @@ export default function SiteHeader() {
   // So on mobile we collapse the nav into a hamburger + dropdown. matchMedia
   // (not a CSS media query) because the styles are inline, per project convention.
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  // Inside an org's admin the phone menu leads with that org's pages (#1393).
+  const orgNav = useOrgNav();
+  const [switchOpen, setSwitchOpen] = useState(false);
+  // Escape closes the menu and returns focus to its button.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
   const [isMobile, setIsMobile] = useState(
     () =>
       typeof window !== "undefined" &&
@@ -292,6 +309,7 @@ export default function SiteHeader() {
 
         {isMobile ? (
           <button
+            ref={menuButtonRef}
             type="button"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
             aria-expanded={menuOpen}
@@ -358,7 +376,82 @@ export default function SiteHeader() {
       </div>
 
       {isMobile && menuOpen && (
-        <div style={mobileMenuStyle}>
+        <div style={mobileMenuStyle} id="site-menu" role="navigation" aria-label="Site menu">
+          {orgNav && (
+            <>
+              <div style={mobileSectionStyle}>{orgNav.orgName}</div>
+              {orgNav.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  onClick={() => setMenuOpen(false)}
+                  style={({ isActive }) => ({
+                    ...mobileItemStyle("ghost"),
+                    ...(isActive
+                      ? {
+                          // Current page: not yellow (yellow is the one CTA).
+                          background: "rgba(255,255,255,0.12)",
+                          fontWeight: 700,
+                          borderLeft: `4px solid ${CREAM}`,
+                        }
+                      : null),
+                  })}
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+              {orgNav.switchOrgs && (
+                <>
+                  <button
+                    type="button"
+                    aria-expanded={switchOpen}
+                    onClick={() => setSwitchOpen((o) => !o)}
+                    style={mobileItemStyle("ghost")}
+                  >
+                    Switch org {switchOpen ? "▴" : "▾"}
+                  </button>
+                  {switchOpen && (
+                    <>
+                      {[...orgNav.switchOrgs.mine, ...orgNav.switchOrgs.override].map(
+                        (o) => (
+                          <Link
+                            key={o.slug}
+                            to={`/admin/${o.slug}`}
+                            onClick={() => {
+                              setMenuOpen(false);
+                              setSwitchOpen(false);
+                            }}
+                            style={{
+                              ...mobileItemStyle("ghost"),
+                              marginLeft: 12,
+                              width: "auto",
+                              fontWeight: o.slug === orgNav.orgSlug ? 600 : 400,
+                            }}
+                          >
+                            {o.slug === orgNav.orgSlug ? "✓ " : ""}
+                            {o.name}
+                          </Link>
+                        ),
+                      )}
+                      <Link
+                        to="/admin/new-org"
+                        onClick={() => setMenuOpen(false)}
+                        style={{
+                          ...mobileItemStyle("ghost"),
+                          marginLeft: 12,
+                          width: "auto",
+                        }}
+                      >
+                        + Create organization
+                      </Link>
+                    </>
+                  )}
+                </>
+              )}
+              <div style={mobileSectionStyle}>Your account</div>
+            </>
+          )}
           {user && firstName && (
             <div style={mobileGreetingStyle}>Hi, {firstName}</div>
           )}
@@ -476,6 +569,18 @@ const mobileMenuStyle: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: 6,
+  // Long menus (org pages + account) scroll inside themselves on short phones.
+  maxHeight: "calc(100dvh - 62px)",
+  overflowY: "auto",
+};
+
+const mobileSectionStyle: CSSProperties = {
+  color: COURT_YELLOW,
+  fontSize: 11,
+  letterSpacing: "0.14em",
+  textTransform: "uppercase",
+  padding: "8px 12px 2px",
+  overflowWrap: "anywhere",
 };
 
 const mobileGreetingStyle: CSSProperties = {

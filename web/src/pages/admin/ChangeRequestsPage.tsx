@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { useAuth } from "../../auth/AuthProvider";
@@ -19,7 +19,6 @@ import {
   dangerFg,
   warnBg,
   warnFg,
-  breadcrumbLinkStyle,
   pageH1Style,
   ctaPrimaryStyle,
   ctaSecondaryStyle,
@@ -238,12 +237,6 @@ export default function ChangeRequestsPage() {
 
   return (
     <div style={{ fontFamily: bodyFontStack }}>
-      <Link
-        to={`/admin/${org.slug}/tournaments/${tournament.slug}`}
-        style={breadcrumbLinkStyle}
-      >
-        ← {tournament.name}
-      </Link>
 
       <div
         style={{

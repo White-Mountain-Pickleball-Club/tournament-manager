@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
@@ -138,16 +138,10 @@ export default function TournamentWaitlistPage() {
   if (loading || !tournament)
     return <div style={{ color: inkMuted }}>Loading…</div>;
 
-  const base = `/admin/${org.slug}/tournaments/${tournament.slug}`;
   const q = filter.trim().toLowerCase();
 
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
-      <p style={{ margin: "0 0 6px", fontSize: 13 }}>
-        <Link to={base} style={{ color: inkSoft }}>
-          ← {tournament.name}
-        </Link>
-      </p>
       <h1 style={displayHeading}>Waitlist</h1>
       <p
         style={{

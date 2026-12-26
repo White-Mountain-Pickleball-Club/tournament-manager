@@ -211,7 +211,11 @@ Deno.serve(async (req: Request) => {
         .single();
       if (insertErr || !newReg) {
         errors.push(`event ${eventId}: ${insertErr?.message ?? "insert_failed"}`);
-        skipped.push({ eventId, reason: "insert_failed" });
+        // The one-bracket-per-day trigger (#1369) refuses with this hint.
+        skipped.push({
+          eventId,
+          reason: insertErr?.hint === "one_bracket_per_day" ? "one_bracket_per_day" : "insert_failed",
+        });
         continue;
       }
 

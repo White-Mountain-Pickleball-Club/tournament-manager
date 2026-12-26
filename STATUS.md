@@ -14,6 +14,9 @@ on 2026-08-27 to keep this lean; nothing was lost.
   pinned it to the card), above the Need help? button, and lifts over an iPhone keyboard.
 - Swept every pop-up: `ConfirmModal` had the same card trap (now at page level); it, the refund and cancel-tournament
   dialogs and My Tournaments' cancel dialog could not scroll when taller than the screen (now do).
+- Design critic round 1 FAIL (`771f0acf6a727490`), fixed with tests: the discard question sat under Need help? on a small
+  phone and the keyboard could not reach it (one shared `useDialogKeys` for it and the sheet), the focused field hid when
+  the keyboard opened, a faint Edit edge. Also: a failed partner search no longer says "No players matching".
 - Way through meanwhile: turn the phone sideways (844px and wider) and Save there, or use a computer.
 - 🔜 A real iPhone with the keyboard open: emulation has no keyboard. Then release.
 

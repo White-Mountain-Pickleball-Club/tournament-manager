@@ -1,10 +1,12 @@
 import {
-  useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { useDialogKeys } from "../hooks/useDialogKeys";
+import { bodyFontStack } from "../lib/publicTheme";
 
 // Shared confirmation modal — every "are you sure?" prompt in the app
 // goes through this. Native window.confirm/alert/prompt are explicitly
@@ -38,15 +40,10 @@ export function ConfirmModal({
   const [working, setWorking] = useState<"confirm" | "alternate" | null>(null);
   const busy = working !== null;
 
-  // Esc cancels — common-enough keyboard expectation that builders
-  // shouldn't have to wire it up at every call site.
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy) onCancel();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [busy, onCancel]);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogKeys(dialogRef, true, () => {
+    if (!busy) onCancel();
+  });
 
   const act = async (which: "confirm" | "alternate", fn: () => void | Promise<void>) => {
     setWorking(which);
@@ -68,6 +65,8 @@ export function ConfirmModal({
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
@@ -135,13 +134,16 @@ const overlayStyle: CSSProperties = {
   alignItems: "center",
   justifyContent: "center",
   padding: 16,
-  zIndex: 1000,
+  zIndex: 1500, // over the Need help? button (1400)
+  fontFamily: bodyFontStack,
 };
 
 const modalStyle: CSSProperties = {
   background: "var(--surface)",
   borderRadius: 8,
   padding: 24,
+  outline: "none",
+  boxSizing: "border-box",
   maxWidth: 480,
   width: "100%",
   // Taller than the screen (large text, a short phone): scroll, so its buttons stay reachable.

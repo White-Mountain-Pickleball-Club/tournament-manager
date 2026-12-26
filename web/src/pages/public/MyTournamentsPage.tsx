@@ -882,7 +882,7 @@ const overlayStyle: CSSProperties = {
   alignItems: "center",
   justifyContent: "center",
   padding: 16,
-  zIndex: 1000,
+  zIndex: 1500, // over the Need help? button (1400)
 };
 
 const modalStyle: CSSProperties = {
@@ -931,6 +931,7 @@ const modalFooterStyle: CSSProperties = {
 
 function primaryBtnStyle(busy: boolean): CSSProperties {
   return {
+    minHeight: 44,
     padding: "8px 16px",
     background: busy ? "var(--text-subtle)" : "var(--primary)",
     color: "var(--primary-contrast)",
@@ -945,6 +946,7 @@ function primaryBtnStyle(busy: boolean): CSSProperties {
 
 function secondaryBtnStyle(busy: boolean): CSSProperties {
   return {
+    minHeight: 44,
     padding: "8px 16px",
     background: "var(--surface)",
     color: "var(--text-muted)",

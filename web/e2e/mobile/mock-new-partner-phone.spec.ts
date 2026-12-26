@@ -49,7 +49,7 @@ async function setup(page: Page) {
 }
 
 const trigger = (page: Page) => page.getByRole("button", { name: /choose a doubles partner|^Finish adding/i });
-const sheet = (page: Page) => page.getByRole("dialog", { name: "Choose a doubles partner" });
+const sheet = (page: Page) => page.getByRole("dialog", { name: /partner$/ });
 const save = (page: Page) => page.getByRole("button", { name: "Save", exact: true });
 
 async function openCard(page: Page) {
@@ -191,4 +191,79 @@ test("the leave-this-sign-up question is centered on the screen, not in the card
   await page.getByRole("button", { name: "Not now" }).click();
   const box = (await page.locator('[aria-labelledby="confirm-modal-title"]').boundingBox())!;
   expect(Math.abs(box.y + box.height / 2 - 422)).toBeLessThan(3);
+  // The keyboard works in it, and nothing floats over its buttons.
+  for (const name of ["Keep", "Discard"]) {
+    await page.keyboard.press("Tab");
+    const at = page.locator('[aria-labelledby="confirm-modal-title"] button:focus');
+    await expect(at, name).toHaveCount(1);
+  }
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#confirm-modal-title")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Edit Sam Lee" })).toBeVisible();
+  // Esc on the card asks, and the question stays up.
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#confirm-modal-title")).toBeVisible();
+});
+
+test("the discard question's buttons are clear of Need help? on a small phone with large text", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openCard(page);
+  await openForm(page);
+  await sheet(page).getByLabel("Email").fill("sam@example.com");
+  await sheet(page).getByRole("button", { name: "Add partner" }).click();
+  await page.getByRole("button", { name: "Not now" }).click();
+  const box = page.locator('[aria-labelledby="confirm-modal-title"]');
+  await box.evaluate((el) => {
+    const all = [el, ...el.querySelectorAll<HTMLElement>("*")] as HTMLElement[];
+    const sizes = all.map((n) => parseFloat(getComputedStyle(n).fontSize));
+    all.forEach((n, i) => (n.style.fontSize = `${sizes[i] * 2}px`));
+  });
+  for (const b of await box.getByRole("button").all()) {
+    await b.scrollIntoViewIfNeeded();
+    expect(await b.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })).toBe(true);
+  }
+});
+
+test("the field being typed in stays in view when the keyboard opens", async ({ page }) => {
+  await openCard(page);
+  await openForm(page);
+  await page.setViewportSize({ width: 390, height: 664 });
+  const phone = sheet(page).getByLabel("Phone (optional)");
+  await phone.focus();
+  await page.evaluate(() => {
+    // An iPhone keyboard shrinks what is visible, not the page.
+    Object.defineProperty(window.visualViewport!, "height", { value: 330, configurable: true });
+    window.visualViewport!.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(async () => {
+    const b = (await phone.boundingBox())!;
+    return b.y >= 0 && b.y + b.height <= 330;
+  }).toBe(true);
+});
+
+test("an edit closed without Update does not replace the partner when the phone is turned", async ({ page }) => {
+  await openCard(page);
+  await openForm(page);
+  await sheet(page).getByLabel("Email").fill("sam@example.com");
+  await sheet(page).getByRole("button", { name: "Add partner" }).click();
+  await page.getByRole("button", { name: "Edit Sam Lee" }).click();
+  await sheet(page).getByLabel("Email").fill("");
+  await sheet(page).getByRole("button", { name: "Close" }).click();
+  await page.setViewportSize({ width: 852, height: 393 });
+  await expect(page.getByPlaceholder("Email *")).toHaveValue("sam@example.com");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("button", { name: "Edit Sam Lee" })).toBeVisible();
+});
+
+test("a failed search says so instead of 'no players'", async ({ page }) => {
+  await openCard(page);
+  await page.route(/rest\/v1\/players\?.*ilike/, (r) => r.fulfill({ status: 400, contentType: "application/json", body: '{"message":"down"}' }));
+  await trigger(page).click();
+  await sheet(page).getByLabel(/Search by name/).fill("Sam Lee");
+  await sheet(page).getByRole("button", { name: "Search", exact: true }).click();
+  await expect(sheet(page).getByText("The search didn't go through. Try again.")).toBeVisible();
+  await expect(sheet(page).getByText(/No players/)).toHaveCount(0);
 });

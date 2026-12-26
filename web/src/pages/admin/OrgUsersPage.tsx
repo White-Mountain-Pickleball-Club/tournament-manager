@@ -1,3 +1,4 @@
+import { EMAIL_RE } from "../../lib/email";
 import { useEffect, useMemo, useState } from "react";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { useAuth } from "../../auth/AuthProvider";
@@ -574,7 +575,6 @@ type Pick = {
   noteTone: "info" | "warn";
 };
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Turns the picker's selection into what the Add button needs, and the one
 // sentence that tells the admin what pressing it will do.

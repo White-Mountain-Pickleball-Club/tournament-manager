@@ -882,7 +882,7 @@ const overlayStyle: CSSProperties = {
   alignItems: "center",
   justifyContent: "center",
   padding: 16,
-  zIndex: 1000,
+  zIndex: 1500, // over the Need help? button (1400)
 };
 
 const modalStyle: CSSProperties = {
@@ -891,6 +891,9 @@ const modalStyle: CSSProperties = {
   padding: 24,
   maxWidth: 480,
   width: "100%",
+  // Taller than the screen (large text, a short phone): scroll, so its buttons stay reachable.
+  maxHeight: "calc(100dvh - 32px)",
+  overflowY: "auto",
   boxShadow: "0 10px 40px rgba(0,0,0,0.2)",
 };
 
@@ -928,6 +931,7 @@ const modalFooterStyle: CSSProperties = {
 
 function primaryBtnStyle(busy: boolean): CSSProperties {
   return {
+    minHeight: 44,
     padding: "8px 16px",
     background: busy ? "var(--text-subtle)" : "var(--primary)",
     color: "var(--primary-contrast)",
@@ -942,6 +946,7 @@ function primaryBtnStyle(busy: boolean): CSSProperties {
 
 function secondaryBtnStyle(busy: boolean): CSSProperties {
   return {
+    minHeight: 44,
     padding: "8px 16px",
     background: "var(--surface)",
     color: "var(--text-muted)",

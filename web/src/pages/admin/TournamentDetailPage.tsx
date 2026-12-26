@@ -1657,7 +1657,7 @@ function ApproveWithdrawalModal({
         alignItems: "center",
         justifyContent: "center",
         padding: 16,
-        zIndex: 1000,
+        zIndex: 1500, // over the Need help? button (1400)
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onCancel();
@@ -1673,6 +1673,8 @@ function ApproveWithdrawalModal({
           padding: 24,
           maxWidth: 440,
           width: "100%",
+          maxHeight: "calc(100dvh - 32px)",
+          overflowY: "auto",
           boxShadow: "0 10px 40px rgba(0,0,0,0.2)",
         }}
       >
@@ -1763,6 +1765,7 @@ function ApproveWithdrawalModal({
             onClick={onCancel}
             disabled={busy}
             style={{
+              minHeight: 44,
               padding: "8px 16px",
               background: "var(--surface)",
               color: "var(--text-muted)",
@@ -1780,6 +1783,7 @@ function ApproveWithdrawalModal({
             onClick={onConfirm}
             disabled={busy}
             style={{
+              minHeight: 44,
               padding: "8px 16px",
               background: busy ? inkMuted : ink,
               color: bg,
@@ -1837,7 +1841,7 @@ function CancelTournamentModal({
         alignItems: "center",
         justifyContent: "center",
         padding: 16,
-        zIndex: 1000,
+        zIndex: 1500, // over the Need help? button (1400)
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onCancel();
@@ -1853,6 +1857,8 @@ function CancelTournamentModal({
           padding: 24,
           maxWidth: 480,
           width: "100%",
+          maxHeight: "calc(100dvh - 32px)",
+          overflowY: "auto",
           boxShadow: "0 10px 40px rgba(0, 0, 0, 0.2)",
         }}
       >
@@ -1917,6 +1923,7 @@ function CancelTournamentModal({
             onClick={onCancel}
             disabled={busy}
             style={{
+              minHeight: 44,
               padding: "8px 16px",
               background: "var(--surface)",
               color: "var(--text-muted)",
@@ -1934,6 +1941,7 @@ function CancelTournamentModal({
             onClick={onConfirm}
             disabled={busy || !reason.trim()}
             style={{
+              minHeight: 44,
               padding: "8px 16px",
               background: busy || !reason.trim() ? "var(--text-subtle)" : "var(--danger)",
               color: "var(--primary-contrast)",

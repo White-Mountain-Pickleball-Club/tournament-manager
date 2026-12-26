@@ -190,7 +190,9 @@ test("the leave-this-sign-up question is centered on the screen, not in the card
   await sheet(page).getByRole("button", { name: "Add partner" }).click();
   await page.getByRole("button", { name: "Not now" }).click();
   const box = (await page.locator('[aria-labelledby="confirm-modal-title"]').boundingBox())!;
-  expect(Math.abs(box.y + box.height / 2 - 422)).toBeLessThan(3);
+  // Centre of the visible screen, whatever size the phone's viewport is (not a fixed 422).
+  const viewportH = page.viewportSize()!.height;
+  expect(Math.abs(box.y + box.height / 2 - viewportH / 2)).toBeLessThan(3);
   // The keyboard works in it, and nothing floats over its buttons.
   for (const name of ["Keep", "Discard"]) {
     await page.keyboard.press("Tab");

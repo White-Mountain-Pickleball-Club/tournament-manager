@@ -12,6 +12,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
   else again. Now nothing is filled: the main tool is first, and only the open page has the line.
 - The stage picker moved after All tools, a trial Ron asked for: he is deciding whether All tools makes it unnecessary.
   If it goes, the event buttons that change by stage on the tournament's page need another way in.
+- Design critic PASS first round (`18a09e0ebca1c0ca`); its non-blocking notes are in the verdict file.
 - Built in session at his request; #1411 (the picker move, filed for Mr. Robot) was closed in favor of this.
 
 ## 2026-12-24 — One header on every page of a tournament (#1396)

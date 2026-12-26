@@ -11,6 +11,9 @@ on 2026-08-27 to keep this lean; nothing was lost.
   production". It already opened on the tournament's stage; two gaps closed: a hand-picked stage stuck after the
   tournament moved on (now saved with the stage it was picked at, dropped when that changes), and dates were ignored
   (registration closing time, start day, last day now count). Rules and tests: `lib/tournamentStage.ts` / `.test.ts`.
+- Design critic round 1 FAIL (`ecaac87c61a38029`), fixed with a test: the row and the page each worked out the stage, so
+  crossing a closing time with the page open could split them. `TournamentLayout` now works it out once for both, on
+  load and when the tab is looked at again. Status lines also say when the last day has passed.
 - 🔜 Release main to production on his word above, then check bertanderne.com.
 
 ## 2026-12-26 — Tournament button row: all white, line over the open page (#1412)

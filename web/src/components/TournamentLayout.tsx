@@ -19,7 +19,8 @@ import {
   type RegCountRow,
   type ToolAction,
   type TournamentFacts,
-  type StagePick } from "../lib/tournamentNav";
+  type StagePick,
+} from "../lib/tournamentNav";
 import { bodyFontStack, courtBlue, ink } from "../lib/publicTheme";
 
 // The one header of a tournament (#1396): title strip, then the row of buttons.
@@ -54,7 +55,6 @@ async function loadFacts(orgId: string, slug: string): Promise<Loaded> {
   ]);
   // Without the events the real stage is unknown, so the row would be a guess.
   if (ev.error) return "failed";
-  const eventStatuses = ev.data.map((e) => e.status);
   return {
     id: t.id,
     slug: t.slug,
@@ -62,8 +62,8 @@ async function loadFacts(orgId: string, slug: string): Promise<Loaded> {
     status: t.status,
     hasVenue: !!t.location_id,
     acceptsDonations: !!t.accepts_donations,
-    eventStatuses,
-    nowStage: defaultStage(t, eventStatuses),
+    eventStatuses: ev.data.map((e) => e.status),
+    basis: t,
     ...(regs.error ? { playerCount: null, waitlisted: null } : countPlayers(regs.data as unknown as RegCountRow[])),
     changeRequests: requests.error ? null : (requests.count ?? 0),
   };
@@ -86,7 +86,17 @@ export default function TournamentLayout() {
   // The stage picked in this tournament. Opening the home fresh starts at the
   // tournament's real stage; an inner page keeps the pick through a reload,
   // Back, or a visit to a player's page.
-  const nowStage = facts?.nowStage ?? null;
+  // The dates count, so the time is read again on each load and each time this
+  // tab is looked at; never mid-look, so nothing moves under the organizer.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const onLook = () => {
+      if (document.visibilityState === "visible") setNow(new Date());
+    };
+    document.addEventListener("visibilitychange", onLook);
+    return () => document.removeEventListener("visibilitychange", onLook);
+  }, []);
+  const nowStage = facts ? defaultStage(facts.basis, facts.eventStatuses, now) : null;
   const [picked, setPicked] = useState<StagePick | null>(() => {
     const saved = readStage(base);
     if (!urlStage) return isHome ? null : saved;
@@ -119,6 +129,7 @@ export default function TournamentLayout() {
       if (loadedId.current && loadedId.current !== f.id) setPicked(null); // another tournament
       loadedId.current = f.id;
       setFacts(f);
+      setNow(new Date());
       setProblem(null);
     },
     [],
@@ -175,8 +186,8 @@ export default function TournamentLayout() {
     [accept],
   );
   const nav = useMemo(
-    () => ({ pickedStage: stagePicked, publishFacts, setHome }),
-    [stagePicked, publishFacts],
+    () => ({ nowStage, pickedStage: stagePicked, publishFacts, setHome }),
+    [nowStage, stagePicked, publishFacts],
   );
 
   const isAdmin = role === "owner" || role === "admin";
@@ -229,7 +240,7 @@ export default function TournamentLayout() {
 
   let tools: Tool[] = [];
   let row: ReactNode;
-  if (facts && org) {
+  if (facts && nowStage && org) {
     const ctx: ToolContext = {
       base: `/admin/${org.slug}/tournaments/${facts.slug}`,
       publicPath: `/t/${org.slug}/${facts.slug}`,
@@ -242,12 +253,12 @@ export default function TournamentLayout() {
     tools = allTools(ctx);
     row = (
       <StageHome
-        stage={stagePicked ?? facts.nowStage}
-        nowStage={facts.nowStage}
+        stage={stagePicked ?? nowStage}
+        nowStage={nowStage}
         onStage={(next) => {
           // Choosing the stage tagged "Now" goes back to following the tournament.
-          const pick = next === facts.nowStage ? null : next;
-          setPicked(pick && { stage: pick, at: facts.nowStage });
+          const pick = next === nowStage ? null : next;
+          setPicked(pick && { stage: pick, at: nowStage });
           if (!isHome) navigate(`${base}${withStage("", pick)}`);
           else navigate({ pathname, search: withStage(search, pick) }, { replace: true });
         }}

@@ -40,9 +40,18 @@ describe("the tournament's own stage", () => {
 });
 
 test("the note never says every event is finished when one is not", () => {
-  const f = { status: "closed" as const, nowStage: "wrapup" as const, isOwnerOrAdmin: true, hasVenue: true, liveCourts: 0 };
+  const f = { status: "closed" as const, nowStage: "wrapup" as const, isOwnerOrAdmin: true, hasVenue: true, registrationOpen: false, liveCourts: 0 };
   for (const s of ["setup", "run"] as const) {
     expect(stageNote(s, { ...f, eventStatuses: ["ready", "complete"] })?.heading).not.toBe("Every event is finished");
     expect(stageNote(s, { ...f, eventStatuses: ["verified", "complete"] })?.heading).toBe("Every event is finished");
   }
+});
+
+test("past the last day, every line says so when events are unfinished", () => {
+  const f = { status: "closed" as const, nowStage: "wrapup" as const, isOwnerOrAdmin: true, hasVenue: true, registrationOpen: false, liveCourts: 0 };
+  for (const s of ["setup", "run", "wrapup"] as const) {
+    expect(stageNote(s, { ...f, eventStatuses: ["ready", "verified"] })).toMatchObject({ heading: "The last day has passed", text: "1 event was never finished." });
+    expect(stageNote(s, { ...f, eventStatuses: [] })?.text).toBe("It had no events.");
+  }
+  expect(stageNote("wrapup", { ...f, eventStatuses: ["ready", "complete"] })?.heading).toBe("Finish up");
 });

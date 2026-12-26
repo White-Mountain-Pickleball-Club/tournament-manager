@@ -36,6 +36,10 @@ export type StageBasis = {
 // Dates are stored as midnight of the organizer's day, so compare whole days.
 const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
+/** Taking sign-ups: published, and its closing time (if any) has not come. */
+export const registrationOpen = (t: StageBasis, now: Date = new Date()) =>
+  t.status === "published" && !(t.registration_closes_at && new Date(t.registration_closes_at) <= now);
+
 // Evaluated top to bottom, first match wins (brief section 2).
 export function defaultStage(
   t: StageBasis,
@@ -57,8 +61,7 @@ export function defaultStage(
   const today = dayOf(now);
   const lastDay = t.ends_at ?? t.starts_at;
   if (lastDay && dayOf(new Date(lastDay)) < today) return "wrapup";
-  if (status === "closed") return "setup";
-  if (t.registration_closes_at && new Date(t.registration_closes_at) <= now) return "setup";
+  if (!registrationOpen(t, now)) return "setup";
   if (t.starts_at && dayOf(new Date(t.starts_at)) <= today) return "setup";
   return "signups";
 }
@@ -314,6 +317,7 @@ export type NoteFacts = {
   nowStage: Stage;
   isOwnerOrAdmin: boolean;
   hasVenue: boolean;
+  registrationOpen: boolean;
   eventStatuses: EventStatus[];
   /** Distinct courts held by live events. */
   liveCourts: number;
@@ -322,6 +326,8 @@ export type NoteFacts = {
 export type StageNote = { heading: string; text?: string; venueLink?: boolean };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+const PAST = "The last day has passed";
 
 // Build shows a checklist instead (see TournamentDetailPage); Sign-ups shows
 // nothing. Returns null when the stage has no line.
@@ -337,6 +343,9 @@ export function stageNote(stage: Stage, f: NoteFacts): StageNote | null {
   const toCheck = f.eventStatuses.filter((s) => s === "complete").length;
   // Wrap up also comes from the last day passing, when events may be unfinished.
   const allFinished = f.status === "completed" || (n > 0 && f.eventStatuses.every((s) => FINISHED.includes(s)));
+  // Only asked for once the last day has passed.
+  const left = f.eventStatuses.filter((s) => !FINISHED.includes(s)).length;
+  const unfinished = n === 0 ? "It had no events." : `${plural(left, "event was", "events were")} never finished.`;
   switch (stage) {
     case "build":
     case "signups":
@@ -350,9 +359,12 @@ export function stageNote(stage: Stage, f: NoteFacts): StageNote | null {
       } else if (allFinished) {
         heading = "Every event is finished";
         text = "Nothing is left to set up.";
+      } else if (f.nowStage === "wrapup") {
+        heading = PAST;
+        text = unfinished;
       } else if (f.status === "draft") text = "This tournament isn't published yet.";
       else if (n === 0) text = "There are no events yet.";
-      else if (f.status === "published") text = "Registration is still open. Start with the times.";
+      else if (f.registrationOpen) text = "Registration is still open. Start with the times.";
       else text = "Start with the times.";
       return { heading, text, venueLink: !f.hasVenue };
     }
@@ -363,11 +375,13 @@ export function stageNote(stage: Stage, f: NoteFacts): StageNote | null {
           text: `${plural(live, "event is", "events are")} live${f.liveCourts > 0 ? `, on ${plural(f.liveCourts, "court", "courts")}` : ""}.`,
         };
       if (allFinished) return { heading: "Every event is finished", text: "Check the results in Wrap up." };
+      if (f.nowStage === "wrapup") return { heading: PAST, text: unfinished };
       return { heading: "Nothing is playing yet", text: "Live events show here once you start one." };
     case "wrapup":
       if (f.status === "draft") return { heading: "Not finished yet", text: "There is nothing to report until the tournament has been played." };
       if (toCheck > 0) return { heading: "Finish up", text: `${plural(toCheck, "event still needs", "events still need")} its results checked.`.replace("events still need its", "events still need their") };
       if (n > 0 && f.eventStatuses.every((s) => s === "verified")) return { heading: "Everything is checked" };
+      if (f.nowStage === "wrapup" && !allFinished) return { heading: PAST, text: unfinished };
       return { heading: "Not finished yet", text: "Events move to Results to check as they finish." };
   }
 }

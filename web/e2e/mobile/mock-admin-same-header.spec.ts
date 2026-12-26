@@ -376,3 +376,28 @@ test("the stage follows the tournament when it moves on, and a pick holds until 
   await expect(stage).toContainText("Set up");
   await expect(page).not.toHaveURL(/stage=/);
 });
+
+test("the row and the page agree when registration closes while the page is open", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-20T15:00:00Z") });
+  await setupMock(page, {
+    events: [ev("e-1", "Mixed Doubles 3.5", "draft")],
+    tournament: { registration_closes_at: "2026-12-20T15:10:00Z" },
+  });
+  const stage = page.locator("#stage-home .td-b.st");
+  const pick = async (name: RegExp) => {
+    await stage.click();
+    await page.locator("#stage-picker").getByRole("button", { name }).click();
+  };
+  await page.goto(base);
+  await expect(stage).toContainText("Sign-ups");
+  await page.clock.setSystemTime(new Date("2026-12-20T15:20:00Z"));
+  await pick(/Build/);
+  await pick(/Sign-ups/);
+  await expect(stage).toContainText("Sign-ups");
+  await expect(page.getByText("Get ready to play")).toHaveCount(0);
+  // Looking at the tab again reads the time again, for both.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(stage).toContainText("Set up");
+  await expect(page.getByText("Get ready to play")).toBeVisible();
+  await expect(page.getByText(/Registration is still open/)).toHaveCount(0);
+});

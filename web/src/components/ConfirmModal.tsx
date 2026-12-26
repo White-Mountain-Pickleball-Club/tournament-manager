@@ -4,6 +4,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 
 // Shared confirmation modal — every "are you sure?" prompt in the app
 // goes through this. Native window.confirm/alert/prompt are explicitly
@@ -56,7 +57,9 @@ export function ConfirmModal({
     }
   };
 
-  return (
+  // Drawn at page level: inside the raised sign-up card (transformed) the scrim
+  // and dialog would be pinned to the card, which can be off screen (#1417).
+  return createPortal(
     <div
       style={overlayStyle}
       onClick={(e) => {
@@ -119,7 +122,8 @@ export function ConfirmModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -140,6 +144,9 @@ const modalStyle: CSSProperties = {
   padding: 24,
   maxWidth: 480,
   width: "100%",
+  // Taller than the screen (large text, a short phone): scroll, so its buttons stay reachable.
+  maxHeight: "calc(100dvh - 32px)",
+  overflowY: "auto",
   boxShadow: "0 10px 40px rgba(0, 0, 0, 0.2)",
 };
 

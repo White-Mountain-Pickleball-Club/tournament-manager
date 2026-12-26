@@ -1673,6 +1673,8 @@ function ApproveWithdrawalModal({
           padding: 24,
           maxWidth: 440,
           width: "100%",
+          maxHeight: "calc(100dvh - 32px)",
+          overflowY: "auto",
           boxShadow: "0 10px 40px rgba(0,0,0,0.2)",
         }}
       >
@@ -1853,6 +1855,8 @@ function CancelTournamentModal({
           padding: 24,
           maxWidth: 480,
           width: "100%",
+          maxHeight: "calc(100dvh - 32px)",
+          overflowY: "auto",
           boxShadow: "0 10px 40px rgba(0, 0, 0, 0.2)",
         }}
       >

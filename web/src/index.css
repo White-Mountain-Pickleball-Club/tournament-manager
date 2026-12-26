@@ -153,6 +153,9 @@ canvas {
 .partner-sheet-enter {
   animation: partner-sheet-slidein 0.28s ease-out;
 }
+@media (prefers-reduced-motion: reduce) {
+  .partner-sheet-enter { animation: none; }
+}
 
 /* Checkout payment-processing overlay spinner. The overlay itself is a
    position:fixed scrim built with inline styles in CheckoutPage.tsx; only

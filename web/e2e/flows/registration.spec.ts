@@ -38,9 +38,12 @@ test.describe("registration (#253)", () => {
     await tapClear(page.locator("#tournament-panel-register").getByRole("button", { name: /^register$/i }));
     await openPartnerPicker(page);
     await page.getByRole("button", { name: /add new player/i }).click();
-    await page.getByPlaceholder("First name *").fill(fixture.newPartner!.first);
-    await page.getByPlaceholder("Last name *").fill(fixture.newPartner!.last);
-    await page.getByPlaceholder("Email *").fill(fixture.newPartner!.email);
+    await page.getByLabel("First name", { exact: true }).or(page.getByPlaceholder("First name *")).fill(fixture.newPartner!.first);
+    await page.getByLabel("Last name", { exact: true }).or(page.getByPlaceholder("Last name *")).fill(fixture.newPartner!.last);
+    await page.getByLabel("Email", { exact: true }).or(page.getByPlaceholder("Email *")).fill(fixture.newPartner!.email);
+    // Phones confirm in the sheet (#1417); wide screens fill the form in place.
+    const add = page.getByRole("button", { name: "Add partner" });
+    if (await add.isVisible()) await add.click();
     await tapClear(page.getByRole("button", { name: /^save$/i }));
 
     await expect(page.getByRole("link", { name: /go to checkout/i })).toBeVisible();

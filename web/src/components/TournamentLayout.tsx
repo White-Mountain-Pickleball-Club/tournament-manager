@@ -19,6 +19,7 @@ import {
   type RegCountRow,
   type ToolAction,
   type TournamentFacts,
+  type StagePick,
 } from "../lib/tournamentNav";
 import { bodyFontStack, courtBlue, ink } from "../lib/publicTheme";
 
@@ -32,7 +33,7 @@ type Loaded = TournamentFacts | "missing" | "failed";
 async function loadFacts(orgId: string, slug: string): Promise<Loaded> {
   const { data: t, error } = await supabase
     .from("tournaments")
-    .select("id, slug, name, status, accepts_donations, location_id")
+    .select("id, slug, name, status, accepts_donations, location_id, starts_at, ends_at, registration_closes_at")
     .eq("organization_id", orgId)
     .eq("slug", slug)
     .is("deleted_at", null)
@@ -62,6 +63,7 @@ async function loadFacts(orgId: string, slug: string): Promise<Loaded> {
     hasVenue: !!t.location_id,
     acceptsDonations: !!t.accepts_donations,
     eventStatuses: ev.data.map((e) => e.status),
+    basis: t,
     ...(regs.error ? { playerCount: null, waitlisted: null } : countPlayers(regs.data as unknown as RegCountRow[])),
     changeRequests: requests.error ? null : (requests.count ?? 0),
   };
@@ -81,21 +83,43 @@ export default function TournamentLayout() {
   const [problem, setProblem] = useState<"missing" | "failed" | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [home, setHome] = useState<HomeHandle | null>(null);
+  // The dates count, so the time is read again on each load and each time this
+  // tab is looked at; never mid-look, so nothing moves under the organizer.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const onLook = () => {
+      if (document.visibilityState === "visible") setNow(new Date());
+    };
+    document.addEventListener("visibilitychange", onLook);
+    return () => document.removeEventListener("visibilitychange", onLook);
+  }, []);
+  const nowStage = facts ? defaultStage(facts.basis, facts.eventStatuses, now) : null;
   // The stage picked in this tournament. Opening the home fresh starts at the
   // tournament's real stage; an inner page keeps the pick through a reload,
   // Back, or a visit to a player's page.
-  const [picked, setPicked] = useState<Stage | null>(
-    () => urlStage ?? (isHome ? null : parseStage(readStage(base))),
-  );
-  const stagePicked = urlStage ?? picked;
+  const [picked, setPicked] = useState<StagePick | null>(() => {
+    const saved = readStage(base);
+    if (!urlStage) return isHome ? null : saved;
+    return saved?.stage === urlStage ? saved : { stage: urlStage, at: null };
+  });
+  if (urlStage && urlStage !== picked?.stage) setPicked({ stage: urlStage, at: nowStage });
+  else if (picked && !picked.at && nowStage) setPicked({ ...picked, at: nowStage });
+  // The tournament has moved to another stage since the pick: follow it.
+  const outdated = !!(picked?.at && nowStage && picked.at !== nowStage);
+  const stagePicked = outdated ? null : (urlStage ?? picked?.stage ?? null);
 
-  if (urlStage && urlStage !== picked) setPicked(urlStage);
-  useEffect(() => saveStage(base, stagePicked), [base, stagePicked]);
+  useEffect(() => saveStage(base, picked), [base, picked]);
+  useEffect(() => {
+    if (!outdated) return;
+    if (urlStage) navigate({ pathname, search: withStage(search, null) }, { replace: true });
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is clear, so the pick can go
+    else setPicked(null);
+  }, [outdated, urlStage, pathname, search, navigate]);
   // A plain link back to the home keeps the stage; put it in the address too.
   useEffect(() => {
-    if (!isHome || urlStage || !picked) return;
-    navigate({ pathname, search: withStage(search, picked) }, { replace: true });
-  }, [isHome, urlStage, picked, pathname, search, navigate]);
+    if (!isHome || urlStage || !stagePicked) return;
+    navigate({ pathname, search: withStage(search, stagePicked) }, { replace: true });
+  }, [isHome, urlStage, stagePicked, pathname, search, navigate]);
 
   // Newest answer wins: the home's own data, or a later load.
   const turn = useRef(0);
@@ -105,6 +129,7 @@ export default function TournamentLayout() {
       if (loadedId.current && loadedId.current !== f.id) setPicked(null); // another tournament
       loadedId.current = f.id;
       setFacts(f);
+      setNow(new Date());
       setProblem(null);
     },
     [],
@@ -161,8 +186,8 @@ export default function TournamentLayout() {
     [accept],
   );
   const nav = useMemo(
-    () => ({ pickedStage: stagePicked, publishFacts, setHome }),
-    [stagePicked, publishFacts],
+    () => ({ nowStage, pickedStage: stagePicked, publishFacts, setHome }),
+    [nowStage, stagePicked, publishFacts],
   );
 
   const isAdmin = role === "owner" || role === "admin";
@@ -215,7 +240,7 @@ export default function TournamentLayout() {
 
   let tools: Tool[] = [];
   let row: ReactNode;
-  if (facts && org) {
+  if (facts && nowStage && org) {
     const ctx: ToolContext = {
       base: `/admin/${org.slug}/tournaments/${facts.slug}`,
       publicPath: `/t/${org.slug}/${facts.slug}`,
@@ -226,16 +251,16 @@ export default function TournamentLayout() {
       changeRequests: facts.changeRequests,
     };
     tools = allTools(ctx);
-    const nowStage = defaultStage(facts.status, facts.eventStatuses);
     row = (
       <StageHome
         stage={stagePicked ?? nowStage}
         nowStage={nowStage}
         onStage={(next) => {
-          const same = next === nowStage && !stagePicked;
-          if (!same) setPicked(next);
-          if (!isHome) navigate(`${base}${same ? "" : withStage("", next)}`);
-          else if (!same) navigate({ pathname, search: withStage(search, next) }, { replace: true });
+          // Choosing the stage tagged "Now" goes back to following the tournament.
+          const pick = next === nowStage ? null : next;
+          setPicked(pick && { stage: pick, at: nowStage });
+          if (!isHome) navigate(`${base}${withStage("", pick)}`);
+          else navigate({ pathname, search: withStage(search, pick) }, { replace: true });
         }}
         tools={tools}
         ctx={ctx}
@@ -328,6 +353,7 @@ const couldNotLoad = (label: string) =>
 function withStage(search: string, stage: Stage | null): string {
   const p = new URLSearchParams(search);
   if (stage) p.set("stage", stage);
+  else p.delete("stage");
   const s = p.toString();
   return s ? `?${s}` : "";
 }

@@ -1,4 +1,4 @@
-import { ev, reveal, setupMock } from "./admin-stage-helpers";
+import { ev, reveal, setupMock, TOURN } from "./admin-stage-helpers";
 import { test, expect, type Page } from "@playwright/test";
 
 // #1396: the tournament's header (title strip + row of buttons) is the same on
@@ -333,4 +333,71 @@ test("setup that can't load its tournament says so and offers nothing to save", 
   down = false;
   await page.getByRole("button", { name: /Try again/ }).click();
   await expect(page.locator('input[type="text"]').first()).toHaveValue("Winter Open");
+});
+
+test("the stage follows the tournament when it moves on, and a pick holds until then", async ({ page }) => {
+  // Nothing live, so closing registration moves it from Sign-ups to Set up.
+  let status = "published";
+  await setupMock(page, { events: [ev("e-1", "Mixed Doubles 3.5", "draft")] });
+  await page.route("**/rest/v1/tournaments*", async (r) => {
+    const m = r.request().method();
+    if (m === "PATCH") {
+      status = JSON.parse(r.request().postData() ?? "{}").status ?? status;
+      return r.fulfill({ status: 200, contentType: "application/json", body: '[{"id":"t-1"}]' });
+    }
+    const single = (r.request().headers()["accept"] ?? "").includes("vnd.pgrst.object");
+    const row = { ...TOURN, status };
+    return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(single ? row : [row]) });
+  });
+  const stage = page.locator("#stage-home .td-b.st");
+  const pick = async (name: RegExp) => {
+    await stage.click();
+    await page.locator("#stage-picker").getByRole("button", { name }).click();
+  };
+  await page.goto(base);
+  await expect(stage).toContainText("Sign-ups");
+  // A pick holds from page to page and through a reload.
+  await pick(/Build/);
+  await expect(page).toHaveURL(/stage=build/);
+  await page.locator("#stage-home").getByRole("link", { name: /Contacts/ }).click();
+  await page.reload();
+  await expect(stage).toContainText("Build");
+  // Registration closes: the bar follows the tournament.
+  await page.locator("#stage-home").getByRole("button", { name: "All tools" }).click();
+  await (await reveal(page.getByRole("region", { name: "All tools" }), "Close registration")).click();
+  await expect(stage).toContainText("Set up");
+  await expect(page).not.toHaveURL(/stage=/);
+  await page.reload();
+  await expect(stage).toContainText("Set up");
+  // Choosing the stage tagged Now goes back to following.
+  await pick(/Wrap up/);
+  await expect(page).toHaveURL(/stage=wrapup/);
+  await pick(/Set up/);
+  await expect(stage).toContainText("Set up");
+  await expect(page).not.toHaveURL(/stage=/);
+});
+
+test("the row and the page agree when registration closes while the page is open", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-20T15:00:00Z") });
+  await setupMock(page, {
+    events: [ev("e-1", "Mixed Doubles 3.5", "draft")],
+    tournament: { registration_closes_at: "2026-12-20T15:10:00Z" },
+  });
+  const stage = page.locator("#stage-home .td-b.st");
+  const pick = async (name: RegExp) => {
+    await stage.click();
+    await page.locator("#stage-picker").getByRole("button", { name }).click();
+  };
+  await page.goto(base);
+  await expect(stage).toContainText("Sign-ups");
+  await page.clock.setSystemTime(new Date("2026-12-20T15:20:00Z"));
+  await pick(/Build/);
+  await pick(/Sign-ups/);
+  await expect(stage).toContainText("Sign-ups");
+  await expect(page.getByText("Get ready to play")).toHaveCount(0);
+  // Looking at the tab again reads the time again, for both.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(stage).toContainText("Set up");
+  await expect(page.getByText("Get ready to play")).toBeVisible();
+  await expect(page.getByText(/Registration is still open/)).toHaveCount(0);
 });

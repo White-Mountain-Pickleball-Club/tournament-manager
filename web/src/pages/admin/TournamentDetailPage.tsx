@@ -18,6 +18,7 @@ import { tdVars } from "../../components/tdTheme";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import {
   defaultStage,
+  registrationOpen,
   eventStageRank,
   stageNote,
   type Stage,
@@ -120,7 +121,7 @@ export default function TournamentDetailPage() {
   const [needsError, setNeedsError] = useState(false);
   // The header above (TournamentLayout) owns the stage; this page hands it the
   // numbers it loads and does the status changes its buttons ask for.
-  const { pickedStage, publishFacts, setHome } = useTournamentNav();
+  const { nowStage: sharedStage, pickedStage, publishFacts, setHome } = useTournamentNav();
   useReturnPlace(!loading);
   // Why the page couldn't load or refresh. Never replaces a page that is showing.
   const [error, setError] = useState<string | null>(null);
@@ -349,6 +350,7 @@ export default function TournamentDetailPage() {
       hasVenue: !!liveTournament.location_id,
       acceptsDonations: !!liveTournament.accepts_donations,
       eventStatuses: evs.map((e) => e.status),
+      basis: liveTournament,
       ...people,
       changeRequests: openCrRes.error ? null : (openCrRes.count ?? 0),
     });
@@ -704,10 +706,8 @@ export default function TournamentDetailPage() {
 
   const isAdmin = role === "owner" || role === "admin";
   const base = `/admin/${org.slug}/tournaments/${t.slug}`;
-  const nowStage = defaultStage(
-    t.status,
-    events.map((s) => s.event.status),
-  );
+  // The row above works this out and hands it over, so the two always agree.
+  const nowStage = sharedStage ?? defaultStage(t, events.map((s) => s.event.status));
   const stage: Stage = pickedStage ?? nowStage;
   const failedRefunds = cancelResult?.failures.length ?? 0;
   const hasNeeds =
@@ -733,6 +733,7 @@ export default function TournamentDetailPage() {
     status: t.status,
     nowStage,
     isOwnerOrAdmin: isAdmin,
+    registrationOpen: registrationOpen(t),
     hasVenue: !!t.location_id,
     eventStatuses: events.map((s) => s.event.status),
     liveCourts,

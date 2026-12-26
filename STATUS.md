@@ -5,6 +5,14 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-26 — The stage picker sets itself (#1414)
+
+- Ron: "keep stage picker for now and automatically set it based on the configuration of the tournament -- push to
+  production". It already opened on the tournament's stage; two gaps closed: a hand-picked stage stuck after the
+  tournament moved on (now saved with the stage it was picked at, dropped when that changes), and dates were ignored
+  (registration closing time, start day, last day now count). Rules and tests: `lib/tournamentStage.ts` / `.test.ts`.
+- 🔜 Release main to production on his word above, then check bertanderne.com.
+
 ## 2026-12-26 — Tournament button row: all white, line over the open page (#1412)
 
 - Ron: "what is the reason for the different coloring of the menu items? Confusing", then "make them all white with that"

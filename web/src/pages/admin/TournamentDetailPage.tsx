@@ -349,6 +349,7 @@ export default function TournamentDetailPage() {
       hasVenue: !!liveTournament.location_id,
       acceptsDonations: !!liveTournament.accepts_donations,
       eventStatuses: evs.map((e) => e.status),
+      nowStage: defaultStage(liveTournament, evs.map((e) => e.status)),
       ...people,
       changeRequests: openCrRes.error ? null : (openCrRes.count ?? 0),
     });
@@ -705,7 +706,7 @@ export default function TournamentDetailPage() {
   const isAdmin = role === "owner" || role === "admin";
   const base = `/admin/${org.slug}/tournaments/${t.slug}`;
   const nowStage = defaultStage(
-    t.status,
+    t,
     events.map((s) => s.event.status),
   );
   const stage: Stage = pickedStage ?? nowStage;

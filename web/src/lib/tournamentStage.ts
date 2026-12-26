@@ -23,11 +23,26 @@ export function parseStage(v: string | null): Stage | null {
 
 const LIVE: EventStatus[] = ["active", "medal_round", "on_hold"];
 
+const FINISHED: EventStatus[] = ["complete", "verified"];
+
+/** What the tournament's own stage is worked out from. */
+export type StageBasis = {
+  status: TournamentStatus;
+  starts_at: string | null;
+  ends_at: string | null;
+  registration_closes_at: string | null;
+};
+
+// Dates are stored as midnight of the organizer's day, so compare whole days.
+const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
 // Evaluated top to bottom, first match wins (brief section 2).
 export function defaultStage(
-  status: TournamentStatus,
+  t: StageBasis,
   eventStatuses: EventStatus[],
+  now: Date = new Date(),
 ): Stage {
+  const { status } = t;
   if (status === "completed") return "wrapup";
   if (eventStatuses.some((s) => LIVE.includes(s))) return "run";
   // Registration closed and every event already wrapped: the page is about to
@@ -35,12 +50,17 @@ export function defaultStage(
   if (
     status === "closed" &&
     eventStatuses.length > 0 &&
-    eventStatuses.every((s) => s === "complete" || s === "verified")
+    eventStatuses.every((s) => FINISHED.includes(s))
   )
     return "wrapup";
+  if (status !== "published" && status !== "closed") return "build"; // draft, cancelled
+  const today = dayOf(now);
+  const lastDay = t.ends_at ?? t.starts_at;
+  if (lastDay && dayOf(new Date(lastDay)) < today) return "wrapup";
   if (status === "closed") return "setup";
-  if (status === "published") return "signups";
-  return "build"; // draft, cancelled
+  if (t.registration_closes_at && new Date(t.registration_closes_at) <= now) return "setup";
+  if (t.starts_at && dayOf(new Date(t.starts_at)) <= today) return "setup";
+  return "signups";
 }
 
 // Order events for a stage: Run shows live play first; Wrap up shows events
@@ -315,6 +335,8 @@ export function stageNote(stage: Stage, f: NoteFacts): StageNote | null {
   const live = f.eventStatuses.filter((s) => LIVE.includes(s)).length;
   const toSetUp = f.eventStatuses.filter((s) => s === "draft" || s === "ready").length;
   const toCheck = f.eventStatuses.filter((s) => s === "complete").length;
+  // Wrap up also comes from the last day passing, when events may be unfinished.
+  const allFinished = f.status === "completed" || (n > 0 && f.eventStatuses.every((s) => FINISHED.includes(s)));
   switch (stage) {
     case "build":
     case "signups":
@@ -325,7 +347,7 @@ export function stageNote(stage: Stage, f: NoteFacts): StageNote | null {
       if (f.nowStage === "run") {
         heading = "Play has started";
         text = toSetUp > 0 ? `${plural(toSetUp, "event is", "events are")} still to set up.` : "Every event is set up.";
-      } else if (f.nowStage === "wrapup") {
+      } else if (allFinished) {
         heading = "Every event is finished";
         text = "Nothing is left to set up.";
       } else if (f.status === "draft") text = "This tournament isn't published yet.";
@@ -340,7 +362,7 @@ export function stageNote(stage: Stage, f: NoteFacts): StageNote | null {
           heading: "Playing now",
           text: `${plural(live, "event is", "events are")} live${f.liveCourts > 0 ? `, on ${plural(f.liveCourts, "court", "courts")}` : ""}.`,
         };
-      if (f.nowStage === "wrapup") return { heading: "Every event is finished", text: "Check the results in Wrap up." };
+      if (allFinished) return { heading: "Every event is finished", text: "Check the results in Wrap up." };
       return { heading: "Nothing is playing yet", text: "Live events show here once you start one." };
     case "wrapup":
       if (f.status === "draft") return { heading: "Not finished yet", text: "There is nothing to report until the tournament has been played." };

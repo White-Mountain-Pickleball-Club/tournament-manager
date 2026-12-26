@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 import type { Database } from "../types/supabase";
-import type { Stage, Tool, ToolId } from "./tournamentStage";
+import { parseStage, type Stage, type Tool, type ToolId } from "./tournamentStage";
 
 // The one header every page of a tournament shares (#1396). TournamentLayout
 // mounts it once around all tournaments/:tournamentSlug/* pages, so opening a
@@ -26,6 +26,8 @@ export type TournamentFacts = {
   hasVenue: boolean;
   acceptsDonations: boolean;
   eventStatuses: Enums["event_status"][];
+  /** The stage the tournament is really in (defaultStage). */
+  nowStage: Stage;
   /** Null when the count could not be read: the bar then shows no number. */
   playerCount: number | null;
   waitlisted: number | null;
@@ -88,18 +90,22 @@ export function toolForPath(rest: string): ToolId | undefined {
 }
 
 // The picked stage is kept for this tab so a reload, or coming back from a
-// player's page, shows the same buttons.
+// player's page, shows the same buttons. Saved with the stage the tournament
+// was in at the time: once that moves on, the pick no longer applies.
+export type StagePick = { stage: Stage; at: Stage | null };
 const keyFor = (path: string) => `tournament-stage:${path}`;
-export function readStage(base: string): string | null {
+export function readStage(base: string): StagePick | null {
   try {
-    return sessionStorage.getItem(keyFor(base));
+    const [stage, at] = (sessionStorage.getItem(keyFor(base)) ?? "").split("|");
+    const picked = parseStage(stage);
+    return picked && { stage: picked, at: parseStage(at ?? null) };
   } catch {
     return null;
   }
 }
-export function saveStage(base: string, s: Stage | null) {
+export function saveStage(base: string, p: StagePick | null) {
   try {
-    if (s) sessionStorage.setItem(keyFor(base), s);
+    if (p) sessionStorage.setItem(keyFor(base), `${p.stage}|${p.at ?? ""}`);
     else sessionStorage.removeItem(keyFor(base));
   } catch {
     // Storage blocked: the stage still holds until the page is reloaded.

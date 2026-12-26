@@ -25,7 +25,12 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { renderEmailHtml, escapeHtml } from "../_shared/email-layout.ts";
+import {
+  findAuthUserIdByEmail,
+  createConfirmedAuthUser,
+  linkPlayerToAuthUser,
+  sendLoginLinkEmail,
+} from "../_shared/accountLink.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -33,8 +38,6 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-
-const SITE_URL = "https://bertanderne.com";
 
 type Action = "login_link" | "welcome";
 type Body = {
@@ -126,78 +129,32 @@ async function doLoginLink(
   // No linked account → find or create an auth user for this email, then link
   // the player row (deterministic; beats relying on the client email-match claim).
   if (!authUserId) {
-    const existingId = await findAuthUserByEmail(admin, email);
+    const existingId = await findAuthUserIdByEmail(admin, email);
     if (existingId) {
       authUserId = existingId;
     } else {
-      // email_confirm:true so generateLink('magiclink') works immediately and
-      // login is frictionless — the person still must receive + click the link
-      // (ownership proof). Note: this fires the welcome-email trigger, so a new
+      // Note: creating the login fires the welcome-email trigger, so a new
       // attendee also gets the welcome email — acceptable during onboarding.
-      const { data: created, error: cErr } = await admin.auth.admin.createUser({
-        email,
-        email_confirm: true,
-      });
-      if (cErr || !created?.user?.id) {
-        return json({ error: `Could not create an account: ${cErr?.message ?? "unknown"}` }, 502);
+      const created = await createConfirmedAuthUser(admin, email);
+      if ("error" in created) {
+        return json({ error: `Could not create an account: ${created.error}` }, 502);
       }
-      authUserId = created.user.id;
+      authUserId = created.id;
       createdAccount = true;
     }
-    // Link the player row (only if still unlinked and emails match — safe).
-    const { error: linkErr } = await admin
-      .from("players")
-      .update({ auth_user_id: authUserId })
-      .eq("id", player.id)
-      .is("auth_user_id", null);
-    if (linkErr) return json({ error: `Could not link the account: ${linkErr.message}` }, 500);
+    // Link the player row (only if still unlinked — safe).
+    const { error: linkErr } = await linkPlayerToAuthUser(admin, player.id, authUserId);
+    if (linkErr) return json({ error: `Could not link the account: ${linkErr}` }, 500);
   }
 
-  // Mint a magic-link token (no email delivered by Supabase).
-  const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
-    type: "magiclink",
+  const sent = await sendLoginLinkEmail(admin, {
+    resendApiKey,
+    fromAddress,
     email,
-    options: { redirectTo: SITE_URL },
+    firstName: player.first_name,
+    next,
   });
-  const tokenHash = (linkData?.properties as { hashed_token?: string } | undefined)?.hashed_token;
-  if (linkErr || !tokenHash) {
-    return json({ error: linkErr?.message ?? "Could not generate a login link." }, 502);
-  }
-
-  const nextPath = sanitizeNext(next);
-  const loginUrl =
-    `${SITE_URL}/auth/confirm?token_hash=${encodeURIComponent(tokenHash)}` +
-    `&type=magiclink&next=${encodeURIComponent(nextPath)}`;
-
-  const firstName = (player.first_name ?? "").trim();
-  const html = renderEmailHtml({
-    heading: firstName ? `Hi ${escapeHtml(firstName)} —` : "Your login link",
-    bodyHtml: `<p style="margin:0 0 16px;font-size:15px;color:#4a5159;line-height:1.6;">
-      Tap the button below to sign in to your bert &amp; erne account — no password needed.
-      You'll land right where you need to be to register and pay.
-    </p>
-    <p style="margin:0;font-size:14px;color:#6b7280;line-height:1.6;">
-      This link is single-use and expires shortly. If you didn't expect it, you can ignore this email.
-    </p>`,
-    ctaLabel: "Log in",
-    ctaUrl: loginUrl,
-  });
-
-  const resp = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      from: fromAddress,
-      to: email,
-      subject: "Your bert & erne login link",
-      html,
-      text: `Sign in to bert & erne: ${loginUrl}\n\nThis link is single-use and expires shortly.`,
-    }),
-  });
-  if (!resp.ok) {
-    const t = await resp.text();
-    return json({ error: `Email send failed: ${t}` }, 502);
-  }
+  if (!sent.ok) return json({ error: sent.error }, 502);
 
   await audit(admin, actorUserId, player.id, "onboard_login_link", { email, created_account: createdAccount });
   return json({ ok: true, sent: "login_link", createdAccount });
@@ -240,17 +197,6 @@ async function doWelcome(
 }
 
 // ── helpers ──────────────────────────────────────────────────────────
-async function findAuthUserByEmail(admin: Db, email: string): Promise<string | null> {
-  // getUserById-by-email isn't available; scan the first page (admin-created
-  // attendees are rare enough that the exact-email match here is sufficient).
-  const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 200 });
-  const target = email.toLowerCase();
-  const match = (data?.users ?? []).find(
-    (u: { id: string; email?: string | null }) => (u.email ?? "").toLowerCase() === target,
-  );
-  return match?.id ?? null;
-}
-
 async function isPlatformAdmin(admin: Db, authUserId: string): Promise<boolean> {
   const { data } = await admin
     .from("platform_admins")
@@ -305,14 +251,6 @@ async function isOrgAttendee(admin: Db, organizationId: string, playerId: string
     .limit(1)
     .maybeSingle();
   return !!reg;
-}
-
-// Only allow an in-app relative path as the post-login landing (never an
-// external URL) — this becomes ?next= that AuthConfirmPage navigates to.
-function sanitizeNext(next: string | undefined): string {
-  const n = (next ?? "").trim();
-  if (n.startsWith("/") && !n.startsWith("//")) return n;
-  return "/my-tournaments";
 }
 
 async function audit(admin: Db, actorUserId: string, playerId: string, action: string, data: unknown): Promise<void> {

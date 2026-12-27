@@ -17,6 +17,7 @@ Cells: medal games only / semifinals + medal games (top 4).
 
 | Teams | Pools | Pool games each | To 7 | To 9 | To 11 |
 |---|---|---|---|---|---|
+| 4 | 1, play once | 3 | 45 / 55 | 61 / 75 | 93 / 115 |
 | 4 | 1, play twice | 6 | 75 / 85 | 103 / 117 | 159 / 181 |
 | 5 | 1 | 4 | 65 / 75 | 89 / 103 | 137 / 159 |
 | 6 | 1 | 5 | 65 / 75 | 89 / 103 | 137 / 159 |
@@ -33,7 +34,7 @@ Cells: medal games only / semifinals + medal games (top 4).
 | 14 | 5+5+4 | 3*-4 | 85 / 95 | 117 / 131 | 181 / 203 |
 | 14 | 7+7 | 6 | 125 / 135 | 173 / 187 | 269 / 291 |
 | 15 | 5+5+5 | 4 | 95 / 105 | 131 / 145 | 203 / 225 |
-| 16 | 4+4+4+4 | 3* | - / 95** | - / 131** | - / 203** |
+| 16 | 4+4+4+4 | 3* | 85 / 95** | 117 / 131** | 181 / 203** |
 
 \* A team in a pool of 4 that misses the playoffs needs one consolation game to reach 4. With semifinals,
 two courts are free in each playoff round, so up to 4 such games add no time. With medal games only, 12 (4+4+4) and

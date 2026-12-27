@@ -5,6 +5,18 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
+
+Ron asked for pool + playoff scenarios to absorb the LRT waitlists. Table, method and evidence:
+[`docs/runbooks/FORMAT-OPTIONS-4-COURTS.md`](./docs/runbooks/FORMAT-OPTIONS-4-COURTS.md).
+
+- Read on PROD: likely teams Social 7-9, Kids 11-13, Competitive 7-8 (Brinzeys and Marcia Ouellette are on both adult lists; caps are 7 / 10 / 7). Courts booked 2-9 PM.
+- Current adult settings (7 teams, one pool, to 11, semis + medals) plan at ~165-205 min against a 150 min window.
+- 🔜 Once Ron and Laura settle counts: raise caps, set pools and points, offer waitlist spots (emails members: Ron's).
+- 🔜 Finley Brown is paired with Maddie Miller in Kids; Laura now lists Finley with Clark Sigovitch. Needs sorting.
+- Builds on the two 2026-12-20 Loon kids entries (to 7, 10 min a game, one placement round). Those covered 7 to 9 teams.
+- Read-only on PROD. App code was read from a checkout 198 commits behind; the generator, seeding and estimator files are unchanged on main.
+
 ## 2026-12-26 — Phone sign-up: a new doubles partner could not be added (#1417)
 
 - A customer on the live site (Ron's photo): the phone partner sheet had no button for a new partner, and closing it erased

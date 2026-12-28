@@ -245,7 +245,7 @@ export function SummaryEmailModal({
               `${why} — the send stopped. ${
                 place === "found"
                   ? "Nothing already sent will be sent again."
-                  : "Press “Carry on sending”; anyone already reached is skipped."
+                  : `Press “${resume ? "Finish sending" : "Carry on sending"}”; anyone already reached is skipped.`
               }`,
             );
           }

@@ -58,7 +58,7 @@ describe("email draft rules", () => {
     for (const code of ["internal_error", "broadcast_log_failed", "duplicate key value violates a constraint", "Failed to fetch", "Edge Function returned a non-2xx status code"]) {
       expect(sendErrorText(code)).toBe("The send stopped because of a problem on our side.");
     }
-    const refused = sendErrorText("Resend rejected the send — no emails went out. The example.com domain is not verified.");
+    const refused = sendErrorText("Resend rejected the send — no emails went out. resend POST /emails/batch → 403: The example.com domain is not verified.");
     expect(refused).toMatch(/Try again/);
     expect(refused).not.toMatch(/Resend|domain|went out/);
   });
@@ -66,8 +66,11 @@ describe("email draft rules", () => {
   it("only a clean refusal counts as nothing sent", () => {
     expect(nothingWasSent(400, "no_recipients")).toBe(true);
     expect(nothingWasSent(400, "bad", true)).toBe(false);
-    expect(nothingWasSent(502, "Resend rejected the send — no emails went out.", true)).toBe(true);
-    expect(nothingWasSent(502, "Resend rejected the send — no emails went out.")).toBe(true);
+    expect(nothingWasSent(502, "Resend rejected the send — no emails went out. resend POST /emails/batch → 422: bad", true)).toBe(true);
+    expect(nothingWasSent(502, "Resend rejected the send — no emails went out. resend POST /emails/batch → 422: bad")).toBe(true);
+    // The mail service may have taken them before the connection dropped.
+    expect(nothingWasSent(502, "Resend rejected the send — no emails went out. error sending request")).toBe(false);
+    expect(nothingWasSent(502, "Resend rejected the send — no emails went out. resend POST /emails/batch → 500: x")).toBe(false);
     expect(nothingWasSent(500, "internal_error")).toBe(false);
     expect(nothingWasSent(504, "timeout")).toBe(false);
     expect(nothingWasSent(undefined, "Failed to fetch")).toBe(false);

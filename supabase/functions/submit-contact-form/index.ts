@@ -274,14 +274,14 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  // One email with everyone on it, so one id covers them all; only the first row
-  // can carry it (the id is unique), the rest stay at "sent".
-  const resendId = await resendIdOf(resendResp);
+  // One email covers everyone on it, so its delivery events only name a person
+  // when it went to a single address; otherwise the rows stay at "sent".
+  const resendId = toList.length === 1 && !cc ? await resendIdOf(resendResp) : null;
   await logSentEmail(admin, {
     organizationId: t.organization?.id,
     kind: "contact_form",
     subject,
-    recipients: recipients.map((email, i) => ({ email, resendId: i === 0 ? resendId : null })),
+    recipients: toList.map((email) => ({ email, resendId })),
   });
 
   return jsonResp({ ok: true, emailed: recipients.length });

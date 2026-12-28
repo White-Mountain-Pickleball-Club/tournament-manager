@@ -28,7 +28,7 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { logSentEmail, resendIdOf, type LoggedRecipient } from "../_shared/emailLog.ts";
+import { openEmailLog, resendIdOf } from "../_shared/emailLog.ts";
 import { renderEmailHtml, escapeHtml } from "../_shared/email-layout.ts";
 
 const corsHeaders = {
@@ -193,7 +193,12 @@ Deno.serve(async (req: Request) => {
         byPlayer.set(r.playerId, cur);
       }
       const subject = `${t.name} has been cancelled`;
-      const logged: LoggedRecipient[] = [];
+      const log = openEmailLog(admin, {
+        organizationId: t.organization_id,
+        kind: "tournament_cancelled",
+        subject,
+        sentBy: authUserId,
+      });
       for (const [playerId, p] of byPlayer) {
         const dollars = (p.totalCents / 100).toFixed(2);
         const plural = p.events.length > 1 ? "s" : "";
@@ -214,19 +219,12 @@ Deno.serve(async (req: Request) => {
           });
           if (er.ok) {
             emailed++;
-            logged.push({ email: p.email, playerId, resendId: await resendIdOf(er) });
+            await log.add({ email: p.email, playerId, resendId: await resendIdOf(er) });
           }
         } catch {
           /* best-effort — refund already succeeded */
         }
       }
-      await logSentEmail(admin, {
-        organizationId: t.organization_id,
-        kind: "tournament_cancelled",
-        subject,
-        recipients: logged,
-        sentBy: authUserId,
-      });
     }
 
     // ── 9. Summary (207 if any refund failed → retry by re-running) ─

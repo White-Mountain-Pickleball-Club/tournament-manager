@@ -33,43 +33,97 @@ export type LoggedRecipient = {
 // deno-lint-ignore no-explicit-any
 type Db = any;
 
+type LogHeader = {
+  organizationId: string | null | undefined;
+  kind: EmailKind;
+  subject: string;
+  sentBy?: string | null;
+};
+
+// For a send that goes out one person at a time: open the record on the first
+// success, then add each person right after their email. resend-webhook drops
+// events for ids it can't find, so saving them all at the end loses the early
+// "delivered" ones.
+export function openEmailLog(admin: Db, h: LogHeader): { add: (r: LoggedRecipient) => Promise<void> } {
+  let id: string | null = null;
+  let count = 0;
+  return {
+    async add(r) {
+      if (!h.organizationId) return;
+      try {
+        if (!id) id = await insertHeader(admin, h, 1);
+        await insertRecipients(admin, id, [r]);
+        count++;
+        if (count > 1) {
+          const { error } = await admin.from("contact_broadcasts").update({ recipient_count: count }).eq("id", id);
+          if (error) throw new Error(error.message);
+        }
+      } catch (e) {
+        logFailure(h.kind, e);
+        if (id && count === 0) {
+          await dropHeader(admin, id);
+          id = null;
+        }
+      }
+    },
+  };
+}
+
 export async function logSentEmail(
   admin: Db,
-  o: {
-    organizationId: string | null | undefined;
-    kind: EmailKind;
-    subject: string;
-    recipients: LoggedRecipient[];
-    sentBy?: string | null;
-  },
+  o: LogHeader & { recipients: LoggedRecipient[] },
 ): Promise<void> {
   if (!o.organizationId || o.recipients.length === 0) return;
+  let id: string | null = null;
   try {
-    const { data, error } = await admin
-      .from("contact_broadcasts")
-      .insert({
-        organization_id: o.organizationId,
-        kind: o.kind,
-        subject: o.subject,
-        body: "",
-        recipient_count: o.recipients.length,
-        sent_by: o.sentBy ?? null,
-      })
-      .select("id")
-      .single();
-    if (error || !data) throw new Error(error?.message ?? "no row");
-    const { error: recErr } = await admin.from("contact_broadcast_recipients").insert(
-      o.recipients.map((r) => ({
-        broadcast_id: data.id,
-        player_id: r.playerId ?? null,
-        email: r.email,
-        resend_email_id: r.resendId ?? null,
-      })),
-    );
-    if (recErr) throw new Error(recErr.message);
+    id = await insertHeader(admin, o, o.recipients.length);
+    await insertRecipients(admin, id, o.recipients);
   } catch (e) {
-    console.error(`email log failed (${o.kind})`, String((e as { message?: string })?.message ?? e));
+    logFailure(o.kind, e);
+    if (id) await dropHeader(admin, id);
   }
+}
+
+async function insertHeader(admin: Db, h: LogHeader, count: number): Promise<string> {
+  const { data, error } = await admin
+    .from("contact_broadcasts")
+    .insert({
+      organization_id: h.organizationId,
+      kind: h.kind,
+      subject: h.subject,
+      body: "",
+      recipient_count: count,
+      sent_by: h.sentBy ?? null,
+    })
+    .select("id")
+    .single();
+  if (error || !data) throw new Error(error?.message ?? "no row");
+  return data.id;
+}
+
+async function insertRecipients(admin: Db, broadcastId: string, recipients: LoggedRecipient[]): Promise<void> {
+  const { error } = await admin.from("contact_broadcast_recipients").insert(
+    recipients.map((r) => ({
+      broadcast_id: broadcastId,
+      player_id: r.playerId ?? null,
+      email: r.email,
+      resend_email_id: r.resendId ?? null,
+    })),
+  );
+  if (error) throw new Error(error.message);
+}
+
+// A record with nobody on it would show as sent to someone it can't name.
+async function dropHeader(admin: Db, id: string): Promise<void> {
+  try {
+    await admin.from("contact_broadcasts").delete().eq("id", id);
+  } catch {
+    /* already reported */
+  }
+}
+
+function logFailure(kind: EmailKind, e: unknown): void {
+  console.error(`email log failed (${kind})`, String((e as { message?: string })?.message ?? e));
 }
 
 // The id Resend returns for an accepted email; null when it can't be read.

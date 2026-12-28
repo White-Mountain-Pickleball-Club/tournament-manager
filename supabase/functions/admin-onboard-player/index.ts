@@ -45,6 +45,7 @@ type Body = {
   playerId?: string;
   action?: Action;
   organizationId?: string;
+  orgSlug?: string; // the club a platform admin came from; only used to record the email
   next?: string; // app path to land on after login (default /my-tournaments)
 };
 
@@ -76,7 +77,7 @@ Deno.serve(async (req: Request) => {
     const authUserId = userData.user.id;
 
     // ── 2. Input ─────────────────────────────────────────────────────
-    const { playerId, action, organizationId, next } = (await req.json()) as Body;
+    const { playerId, action, organizationId, orgSlug, next } = (await req.json()) as Body;
     if (!playerId) return json({ error: "playerId is required" }, 400);
     if (action !== "login_link" && action !== "welcome") {
       return json({ error: "action must be 'login_link' or 'welcome'" }, 400);
@@ -90,6 +91,22 @@ Deno.serve(async (req: Request) => {
       const staff = await isOrgStaff(admin, organizationId, authUserId);
       const owns = staff && (await isOrgAttendee(admin, organizationId, playerId));
       if (!owns) return json({ error: "forbidden" }, 403);
+    }
+
+    // Whose History the email shows in. An organizer was checked above; a platform
+    // admin can name any club, so it has to be one this person belongs to.
+    let logOrgId = organizationId;
+    if (isPlatform) {
+      if (!logOrgId && orgSlug) {
+        const { data: org } = await admin
+          .from("organizations")
+          .select("id")
+          .eq("slug", orgSlug)
+          .is("deleted_at", null)
+          .maybeSingle();
+        logOrgId = org?.id;
+      }
+      if (logOrgId && !(await isOrgAttendee(admin, logOrgId, playerId))) logOrgId = undefined;
     }
 
     // ── 4. Load the player ───────────────────────────────────────────
@@ -106,9 +123,9 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "welcome") {
-      return await doWelcome(admin, SUPABASE_URL, player, authUserId, organizationId);
+      return await doWelcome(admin, SUPABASE_URL, player, authUserId, logOrgId);
     }
-    return await doLoginLink(admin, resendApiKey, fromAddress, player, email, next, authUserId, organizationId);
+    return await doLoginLink(admin, resendApiKey, fromAddress, player, email, next, authUserId, logOrgId);
   } catch (e) {
     return json({ error: "internal_error", detail: String((e as { message?: string })?.message ?? e) }, 500);
   }
@@ -173,7 +190,7 @@ async function doLoginLink(
 async function doWelcome(
   admin: Db,
   supabaseUrl: string,
-  player: { id: string; auth_user_id: string | null },
+  player: { id: string; email: string | null; auth_user_id: string | null },
   actorUserId: string,
   organizationId: string | undefined,
 ): Promise<Response> {
@@ -202,12 +219,16 @@ async function doWelcome(
   if (!resp.ok || (out && out.sent !== true)) {
     return json({ error: `Welcome email not sent: ${out?.skipped ?? out?.error ?? `http_${resp.status}`}` }, 502);
   }
+  // It goes to the login address. When that isn't the one on file, the club
+  // hasn't been given it, so nothing is recorded.
+  const to = u.user.email ?? "";
+  const known = !!to && to.toLowerCase() === (player.email ?? "").trim().toLowerCase();
   await logSentEmail(admin, {
     organizationId,
     kind: "welcome",
     subject: "Welcome to bert & erne — you're in!",
     sentBy: actorUserId,
-    recipients: u.user.email ? [{ email: u.user.email, playerId: player.id }] : [],
+    recipients: known ? [{ email: to, playerId: player.id, resendId: out.resendId ?? null }] : [],
   });
   await audit(admin, actorUserId, player.id, "onboard_welcome", {});
   return json({ ok: true, sent: "welcome" });

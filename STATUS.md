@@ -11,6 +11,8 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Used by: partner invite / cancellation / withdrawal, registration change, both waitlist offers, tournament cancelled, contact form, sign-in link, resent welcome. Briefing and summary now set their `kind`.
 - Left out on purpose: account emails with no club (first welcome, email-address change) and quote notices to the platform inbox.
 - Needs the `kind` column from the migration PR first. 🔜 The History screen follows in its own PR.
+- Code review fixes: tournament-cancelled records each person right after their email (the webhook drops events for ids it can't find); the person page passes the club, so resent welcomes and sign-in links are recorded; the welcome's Resend id is stored; a contact-form email to several people stays at "sent" instead of blaming the first.
+- A welcome sent to a login address that differs from the one on file isn't recorded, so the club never sees an address it wasn't given.
 
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 

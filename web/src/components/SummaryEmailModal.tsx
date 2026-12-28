@@ -48,6 +48,8 @@ const PLAIN_ERRORS: Record<string, string> = {
   broadcast_not_found: "The earlier send couldn't be found",
 };
 
+const PERMANENT_ERRORS = new Set(Object.values(PLAIN_ERRORS));
+
 // Plain words for the edge function's error codes; the raw code goes to the console.
 // Never ends in punctuation, so callers can join sentences safely.
 async function readFnError(err: unknown): Promise<string> {
@@ -173,7 +175,8 @@ export function SummaryEmailModal({
   const toSend = missed.length > 0 ? missed.length : resume ? resume.pending : total;
   const carryingOn = !!resume || missed.length > 0 || started;
   // Fields lock while loading, sending, after a send has begun, and when the count failed.
-  const locked = busy || !!done || carryingOn || !!previewError || !preview;
+  const nobody = !!preview && total === 0 && !resume && !started;
+  const locked = busy || !!done || carryingOn || !!previewError || !preview || nobody;
   const lockReason = busy
     ? null
     : done
@@ -182,6 +185,8 @@ export function SummaryEmailModal({
       ? "The subject and message unlock once the attendee count loads."
       : !preview
         ? "Loading the attendee count…"
+        : nobody
+          ? "There is nobody to send to, so the subject and message are fixed."
         : resume || missed.length > 0
           ? "The subject and message are fixed to what the first emails said."
           : started
@@ -270,7 +275,7 @@ export function SummaryEmailModal({
             setSendError(
               `${why} — the send stopped. ${
                 place === "found"
-                  ? "Nothing already sent will be sent again."
+                  ? `Press “${resume ? "Finish sending" : "Carry on sending"}” to continue; nothing already sent is sent again.`
                   : `Press “${resume ? "Finish sending" : "Carry on sending"}”; anyone already reached is skipped.`
               }`,
             );
@@ -349,7 +354,11 @@ export function SummaryEmailModal({
         </p>
 
         {previewError && (
-          <LoadRetry text={`${previewError}. Try again in a moment.`} onRetry={() => setPreviewTry((n) => n + 1)} retrying={false} />
+          PERMANENT_ERRORS.has(previewError) ? (
+            <div role="alert" style={{ ...statusPanelStyle("danger"), fontSize: 13, marginBottom: 14 }}>{previewError}.</div>
+          ) : (
+            <LoadRetry text={`${previewError}. Try again in a moment.`} onRetry={() => setPreviewTry((n) => n + 1)} retrying={false} />
+          )
         )}
         {!previewError && (
         <div style={{ ...statusPanelStyle("info"), fontSize: 13, marginBottom: 14 }} role="status">
@@ -374,13 +383,11 @@ export function SummaryEmailModal({
               ? "Everyone registered is missing an email address, so there is nobody to send to. Add their emails on the "
               : "No one has registered yet, so there is nobody to send to. Registrations show on the "}
             {orgSlug && tournamentSlug ? (
-              <Link to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/attendees`} style={inlineActionStyle}>
-                Attendees page
-              </Link>
+              <Link to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/attendees`} style={{ color: "inherit", fontWeight: 600, textDecoration: "underline" }}>Attendees page</Link>
             ) : (
               "Attendees page"
             )}
-            .
+            {"."}
           </p>
         )}
 
@@ -450,7 +457,7 @@ export function SummaryEmailModal({
           </div>
         )}
 
-        <div style={stickyBar}>
+        <div style={missed.length > 0 && !confirming ? { ...stickyBar, position: "static" } : stickyBar}>
         {!done && !previewError && !!preview && total > 0 && !confirming && (
           <label style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 44, fontSize: 13, lineHeight: 1.5, marginBottom: 8 }}>
             <input
@@ -567,7 +574,7 @@ function forgetSaved(tournamentId: string) {
 // Locked, but still readable: it is the record of what went out. Tint + cursor, no fade.
 const lockedStyle: CSSProperties = { cursor: "not-allowed", background: "#f1efe9", color: "#14181f", WebkitTextFillColor: "#14181f" };
 
-const stickyBar: CSSProperties = { position: "sticky", bottom: -24, background: "var(--surface)", paddingBottom: 12, paddingTop: 8 };
+const stickyBar: CSSProperties = { position: "sticky", bottom: -24, background: "var(--surface)", paddingBottom: 12, paddingTop: 8, borderTop: `1px solid ${rule}` };
 
 const overlayStyle: CSSProperties = {
   position: "fixed",

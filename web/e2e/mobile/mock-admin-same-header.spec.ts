@@ -274,7 +274,12 @@ test("the bar's numbers follow a change made on the page", async ({ page }) => {
     const m = r.request().method();
     if (m === "PATCH") {
       open = 1;
-      return r.fulfill({ status: 204, body: "" });
+      // The page asks for the saved row back (.select("*")) and treats an empty
+      // reply as "nothing changed", so answer with it.
+      return r.fulfill({
+        status: 200, contentType: "application/json",
+        body: JSON.stringify([{ id: "c-1", tournament_id: "t-1", status: "approved", request_type: "other", payload: { note: "Swap" }, created_at: "2026-12-14T00:00:00Z" }]),
+      });
     }
     if (m === "HEAD") return r.fulfill({ status: 200, headers: { "content-range": `0-0/${open}`, "access-control-allow-origin": "*", "access-control-expose-headers": "content-range" }, body: "" });
     return r.fulfill({
@@ -291,7 +296,7 @@ test("the bar's numbers follow a change made on the page", async ({ page }) => {
   // Make the change the way an organizer does, on the page itself (no dev-only
   // module import, so this also runs against a built, deployed site).
   await page.getByRole("button", { name: "Respond" }).click();
-  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByRole("button", { name: "Respond" })).toHaveCount(0);
   await btn.click();
   await reveal(all, "Change requests (1)");

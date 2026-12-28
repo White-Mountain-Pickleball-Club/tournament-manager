@@ -16,6 +16,8 @@
 //   if (!parsed.ok) return json({ error: parsed.error }, 400);
 //   const result = await sendOneEmail(apiKey, { from, to, subject, html, attachments: parsed.files });
 
+import { isRefusal } from "./broadcastDelivery.ts";
+
 const RESEND = "https://api.resend.com";
 
 // Resend's default limit is 2 requests/second; ~550 ms between sends keeps a
@@ -97,7 +99,8 @@ export function sanitizeFilename(name: string): string {
 
 // ── Resend ──────────────────────────────────────────────────────────
 
-export type SendResult = { ok: true; id: string | null } | { ok: false; error: string };
+// `uncertain`: no clear answer, so the email may have gone out all the same.
+export type SendResult = { ok: true; id: string | null } | { ok: false; error: string; uncertain: boolean };
 
 // One POST /emails. Never throws — a failure inside a window must not lose
 // the sent/failed count. A 429 gets exactly one retry after a pause.
@@ -113,7 +116,7 @@ export async function sendOneEmail(apiKey: string, email: unknown): Promise<Send
       });
       bodyText = await resp.text();
     } catch (e) {
-      return { ok: false, error: `resend POST /emails network error: ${String((e as { message?: string })?.message ?? e)}` };
+      return { ok: false, error: `resend POST /emails network error: ${String((e as { message?: string })?.message ?? e)}`, uncertain: true };
     }
     if (resp.ok) {
       try {
@@ -127,9 +130,9 @@ export async function sendOneEmail(apiKey: string, email: unknown): Promise<Send
       await sleep(RATE_LIMIT_RETRY_MS);
       continue;
     }
-    return { ok: false, error: `resend POST /emails → ${resp.status}: ${bodyText.slice(0, 500)}` };
+    return { ok: false, error: `resend POST /emails → ${resp.status}: ${bodyText.slice(0, 500)}`, uncertain: !isRefusal(resp.status) };
   }
-  return { ok: false, error: "resend POST /emails → rate limited" };
+  return { ok: false, error: "resend POST /emails → rate limited", uncertain: false };
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────

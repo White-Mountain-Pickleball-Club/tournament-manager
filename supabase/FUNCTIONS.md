@@ -131,7 +131,8 @@ which already exist.
   in one call via Resend `/emails/batch` in chunks of 100. `cursor` / `limit` /
   `broadcastId` are ignored. Response
   `{ broadcastId, recipientCount, sent, failed?, detail? }`; 502 (and the
-  broadcast row removed) when Resend accepted nothing.
+  broadcast row removed) when Resend refused every email. A 502 without
+  "no emails went out" means some may have gone out; the row stays.
 - **With attachments** — `/emails/batch` cannot carry files, so the send
   becomes one `POST /emails` per recipient, paced under Resend's 2 req/s, and
   the function processes a **window** per call; **the client loops on
@@ -146,7 +147,7 @@ which already exist.
 
 ```
 { organizationId, subject, body, consent: true,
-  playerIds?: string[],                  // restrict to this subset
+  playerIds?: string[],                  // restrict to this subset; empty = no_recipients
   bodyIsHtml?: boolean, replyTo?: string,
   attachments?: [{ filename, contentBase64 }],  // PDF only; ≤ 3 files, ≤ 5 MB total decoded
   cursor: 0, limit: 25,                  // attachments only; limit clamped 1..50

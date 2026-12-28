@@ -8,6 +8,7 @@ import {
   fmtWhen,
   spotsText,
   teamsText,
+  waitlistName,
   waitlistTitle,
   whosInTitle,
   LINE_ORDER,
@@ -36,6 +37,7 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
       <SheetMasthead header={header} eyebrow="Registration status">
         <p style={{ margin: "10px 0 0", fontSize: 15, fontWeight: 700 }}>{status.statusLine}</p>
         <p style={{ margin: "2px 0 0", fontSize: 14, color: inkSoft }}>As of {fmtWhen(status.asOf)}</p>
+        <p style={{ margin: "2px 0 0", fontSize: 13, color: inkSoft, overflowWrap: "anywhere" }}>Prepared by {header.orgName}</p>
       </SheetMasthead>
 
       <section style={section}>
@@ -120,8 +122,8 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
 
       {t.players > 0 &&
         status.followUps.map((f) => (
-          <section key={f.key} id={`status-${f.key}`} tabIndex={-1} style={section}>
-            <h2 style={h2}>{f.title} · {f.rows.length}</h2>
+          <section key={f.key} id={`status-${f.key}`} tabIndex={-1} className="status-list" style={section}>
+            <div className="status-list-title"><h2 style={h2}>{f.title} · {f.rows.length}</h2></div>
             {f.rows.length === 0 ? (
               <p style={quiet}>{f.empty}</p>
             ) : (
@@ -142,9 +144,11 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
           <h2 style={h2}>{whosInTitle(status)}</h2>
           {status.overlap && <p style={{ ...quiet, margin: "0 0 8px" }}>{REPEATS}</p>}
           {status.events.map((e) => (
-            <div key={e.id} id={`status-event-${e.id}`} tabIndex={-1} style={{ marginBottom: 20 }}>
-              <h3 style={h3}>{e.name}</h3>
-              <p style={{ ...quiet, margin: "0 0 4px" }}>{eventHeadline(e)}</p>
+            <div key={e.id} id={`status-event-${e.id}`} tabIndex={-1} className="status-list" style={{ marginBottom: 20 }}>
+              <div className="status-list-title">
+                <h3 style={h3}>{e.name}</h3>
+                <p style={{ ...quiet, margin: "0 0 4px" }}>{eventHeadline(e)}</p>
+              </div>
               {e.teams.length === 0 ? (
                 <p style={quiet}>Nobody has signed up yet.</p>
               ) : (
@@ -169,8 +173,8 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
           <h2 style={h2}>{waitlistTitle(status)}</h2>
           {!status.cancelled && <p style={{ ...quiet, margin: "0 0 8px" }}>{LINE_ORDER}</p>}
           {lines.map((e) => (
-            <div key={e.id} style={{ marginBottom: 16 }}>
-              <h3 style={h3}>{e.name}</h3>
+            <div key={e.id} className="status-list" style={{ marginBottom: 16 }}>
+              <div className="status-list-title"><h3 style={h3}>{waitlistName(e)}</h3></div>
               <ol style={list}>
                 {e.line.map((name, i) => (
                   <li key={`${i}-${name}`} className="status-row" style={{ ...line, padding: "7px 0", overflowWrap: "anywhere" }}>
@@ -182,8 +186,6 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
           ))}
         </section>
       )}
-
-      <p style={{ ...quiet, fontSize: 12.5, margin: 0 }}>Prepared by {header.orgName} · Bert &amp; Erne</p>
 
       {/* Print: everything that isn't the sheet or around it leaves the layout
           (hiding it would still print as blank pages), and what is around it
@@ -222,6 +224,11 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
           .status-line { flex-direction: row; gap: 12px; }
           .status-sheet a { text-decoration: none !important; }
           .status-row { break-inside: avoid; }
+          /* Laid out as a table so a list's title repeats on every page it runs to. */
+          .status-list { display: table; width: 100%; }
+          .status-list-title { display: table-header-group; break-inside: avoid; }
+          .status-sheet li:nth-last-child(2), .status-sheet tr:nth-last-child(2) { break-after: avoid; }
+          .status-sheet > :last-child, .status-sheet > section:last-of-type > :last-child { margin-bottom: 0 !important; }
           .status-sheet h2, .status-sheet h3, .status-sheet h2 + p, .status-sheet h3 + p { break-after: avoid; }
           @page {
             size: letter;

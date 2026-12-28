@@ -301,6 +301,9 @@ export function whosInTitle(s: StatusSheet): string {
   return `Who's in · ${s.events.every((e) => e.singles) ? players : `${players} in ${plural(s.totals.teams, "team")}`}`;
 }
 
+/** An event's line, titled so it can't be mistaken for its list of teams. */
+export const waitlistName = (e: EventLine) => `${e.name}: waitlist`;
+
 /** A waiting pair is two players but one place in line. */
 export function waitlistTitle(s: StatusSheet): string {
   const places = s.events.reduce((n, e) => n + e.line.length, 0);

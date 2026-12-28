@@ -11,7 +11,7 @@ import type { PricingTier } from "../../lib/pricingTiers";
 import { SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
 import { buildStatusSheet, type SheetEvent, type SheetInvite, type StatusSheet } from "../../lib/registrationStatusSheet";
 import { fetchAll, reportHeader, TOURNAMENT_WITH_VENUE, type TournamentRow } from "../../lib/reportData";
-import { plainReason } from "../../lib/refused";
+import { loadReason, NOT_FOUND } from "../../lib/refused";
 import { REG_COLUMNS, type WaitlistReg } from "../../lib/waitlist";
 import { displayHeading } from "./contactsUi";
 import {
@@ -41,7 +41,7 @@ async function load(orgId: string, slug: string): Promise<{ tournament: Tourname
     .is("deleted_at", null)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  if (!data) throw new Error("Tournament not found.");
+  if (!data) throw new Error(NOT_FOUND);
   const tournament = data as unknown as TournamentRow;
 
   const [events, tiers] = await Promise.all([
@@ -123,7 +123,11 @@ export default function RegistrationStatusPage() {
     let cancelled = false;
     load(orgId, tournamentSlug).then(
       (r) => !cancelled && setResult({ key, ...r }),
-      (e: unknown) => !cancelled && setResult({ key, page: place, error: e instanceof Error ? e.message : "Unknown error" }),
+      (e: unknown) => {
+        if (cancelled) return;
+        console.error("registration status load", e);
+        setResult({ key, page: place, error: e instanceof Error ? e.message : "" });
+      },
     );
     // Fetched ahead: a phone only opens its share sheet right after a tap.
     void import("../../lib/registrationStatusPdf").catch(() => undefined);
@@ -180,7 +184,7 @@ export default function RegistrationStatusPage() {
 
       {failed ? (
         <LoadRetry
-          text={`Couldn't load the registrations: ${plainReason(failed.error)}`}
+          text={`Couldn't load the registrations. ${loadReason(failed.error)}`}
           onRetry={() => setAttempt((n) => n + 1)}
           retrying={!now}
         />

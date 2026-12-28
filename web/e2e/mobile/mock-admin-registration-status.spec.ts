@@ -106,7 +106,7 @@ test("downloads the PDF, named for the tournament", async ({ page }) => {
 test("a failed load shows no numbers and can be tried again", async ({ page }) => {
   let down = true;
   await open(page, { fail: () => down });
-  await expect(page.getByRole("alert")).toContainText("Couldn't load the registrations");
+  await expect(page.getByRole("alert")).toContainText("Couldn't load the registrations. Something went wrong on our side.");
   await expect(page.locator(".status-sheet")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Print" })).toHaveCount(0);
   await page.getByRole("button", { name: "Try again" }).click();
@@ -135,4 +135,15 @@ test("is in All tools", async ({ page }) => {
   await page.locator("#stage-home").getByRole("button", { name: "All tools" }).click();
   await (await reveal(page.getByRole("region", { name: "All tools" }), "Registration status")).click();
   await expect(page).toHaveURL(new RegExp(`${url}$`));
+});
+
+test("a list that runs over prints its title again", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "page.pdf is Chromium only");
+  await open(page, { regs: pairs("e-2", 100, 60, { status: "waitlisted", waitlist_position: 1 }) });
+  await expect(page.locator(".status-sheet")).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  const title = page.locator("#status-waitlist .status-list-title");
+  await expect(title).toHaveText(/: waitlist$/);
+  await expect(title).toHaveCSS("display", "table-header-group");
+  await expect(page.locator("#status-waitlist li").nth(-2)).toHaveCSS("break-after", "avoid");
 });

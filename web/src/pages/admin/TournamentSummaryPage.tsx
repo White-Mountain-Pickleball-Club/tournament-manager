@@ -20,7 +20,7 @@ import { LoadRetry } from "../../components/LoadRetry";
 import { PdfLettersNotice } from "../../components/PdfLettersNotice";
 import { PublicPageLink } from "../../components/PublicPageLink";
 import { renderSummaryPdf, summaryPdfFilename } from "../../lib/summaryPdf";
-import { plainReason } from "../../lib/refused";
+import { loadReason, NOT_FOUND } from "../../lib/refused";
 import { downloadFile } from "../../lib/downloadFile";
 import { fetchHomeClubPlayerIds } from "../../lib/clubAffiliations";
 import { displayHeading, fieldLabel } from "./contactsUi";
@@ -80,7 +80,7 @@ export default function TournamentSummaryPage() {
         return;
       }
       if (!t) {
-        setError("Tournament not found.");
+        setError(NOT_FOUND);
         setLoading(false);
         return;
       }
@@ -173,6 +173,10 @@ export default function TournamentSummaryPage() {
     };
   }, [org, tournamentSlug, attempt]);
 
+  useEffect(() => {
+    if (error) console.error("summary load", error);
+  }, [error]);
+
   const summary = useMemo<TournamentSummary | null>(
     () =>
       tournament
@@ -228,7 +232,7 @@ export default function TournamentSummaryPage() {
       <div style={{ fontFamily: bodyFontStack, color: ink }}>
         <h1 style={displayHeading}>Summary report</h1>
         <LoadRetry
-          text={`Couldn't load the results: ${plainReason(error)}`}
+          text={`Couldn't load the results. ${loadReason(error)}`}
           onRetry={() => setAttempt((n) => n + 1)}
           retrying={loading}
         />
@@ -254,8 +258,9 @@ export default function TournamentSummaryPage() {
         <h1 style={displayHeading}>Summary report</h1>
         <p style={{ color: inkSoft, fontSize: 15, margin: "0 0 18px", maxWidth: 620, lineHeight: 1.55 }}>
           The end-of-tournament wrap-up for your client: every bracket and its
-          winners, the headline numbers, and the fun facts. Add a note if you
-          like, then download the PDF or email it to every attendee.
+          winners, the headline numbers, and the fun facts. Add a note below if
+          you like, then email it to every attendee, download the PDF, print
+          it or copy it as text.
         </p>
 
         {(unscored > 0 || undecided.length > 0) && (
@@ -277,36 +282,6 @@ export default function TournamentSummaryPage() {
             and this page updates on reload.
           </div>
         )}
-
-        {summary.lateScores > 0 && (
-          <div style={{ ...statusPanelStyle("info"), marginBottom: 16, fontSize: 13 }} role="status">
-            {summary.lateScores === 1 ? "One score was" : `${summary.lateScores} scores were`} recorded on{" "}
-            {summary.lateDays.map(fmtDay).join(", ")}, outside the tournament dates
-            {summary.playWindow && (
-              <> ({fmtDay(summary.playWindow.startDay)}
-                {summary.playWindow.endDay !== summary.playWindow.startDay && <> – {fmtDay(summary.playWindow.endDay)}</>})</>
-            )}
-            . {summary.lateScores === 1 ? "It counts" : "They count"} toward matches, points and podiums but not
-            toward days or hours of play. If play really ran on{" "}
-            {summary.lateDays.length === 1 ? "that day" : "those days"}, fix the dates under{" "}
-            <Link to={`${base}/wizard`} style={{ color: "inherit" }}>Edit</Link> and this page updates on reload.
-          </div>
-        )}
-
-        <div style={{ ...panelWrap, marginBottom: 16 }}>
-          <label style={fieldLabel} htmlFor="summary-note">A note to the client (optional)</label>
-          <textarea
-            id="summary-note"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            rows={3}
-            placeholder="Thanks for hosting us — what a weekend. A few numbers and every podium are below…"
-            style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}
-          />
-          <p style={{ fontSize: 12, color: inkSoft, margin: "6px 0 0", lineHeight: 1.5 }}>
-            Prints at the top of the report. It lives only on this page — it isn't saved.
-          </p>
-        </div>
 
         {failure && (
           <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">{failure}</div>
@@ -344,6 +319,36 @@ export default function TournamentSummaryPage() {
         <PdfLettersNotice content={[header, summary, note]}>
           Print shows them all, and its Save as PDF makes a file you can email.
         </PdfLettersNotice>
+
+        {summary.lateScores > 0 && (
+          <div style={{ ...statusPanelStyle("info"), marginBottom: 16, fontSize: 13 }} role="status">
+            {summary.lateScores === 1 ? "One score was" : `${summary.lateScores} scores were`} recorded on{" "}
+            {summary.lateDays.map(fmtDay).join(", ")}, outside the tournament dates
+            {summary.playWindow && (
+              <> ({fmtDay(summary.playWindow.startDay)}
+                {summary.playWindow.endDay !== summary.playWindow.startDay && <> – {fmtDay(summary.playWindow.endDay)}</>})</>
+            )}
+            . {summary.lateScores === 1 ? "It counts" : "They count"} toward matches, points and podiums but not
+            toward days or hours of play. If play really ran on{" "}
+            {summary.lateDays.length === 1 ? "that day" : "those days"}, fix the dates under{" "}
+            <Link to={`${base}/wizard`} style={{ color: "inherit" }}>Edit</Link> and this page updates on reload.
+          </div>
+        )}
+
+        <div style={{ ...panelWrap, marginBottom: 16 }}>
+          <label style={fieldLabel} htmlFor="summary-note">A note to the client (optional)</label>
+          <textarea
+            id="summary-note"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={3}
+            placeholder="Thanks for hosting us — what a weekend. A few numbers and every podium are below…"
+            style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5 }}
+          />
+          <p style={{ fontSize: 12, color: inkSoft, margin: "6px 0 0", lineHeight: 1.5 }}>
+            Prints at the top of the report. It lives only on this page — it isn't saved.
+          </p>
+        </div>
       </div>
 
       <TournamentSummaryReport header={header} summary={summary} note={note} />

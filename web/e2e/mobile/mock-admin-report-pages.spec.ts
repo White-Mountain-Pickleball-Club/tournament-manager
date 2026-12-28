@@ -74,3 +74,35 @@ test("summary email: a failed count can be tried again", async ({ page }) => {
   await dialog.getByRole("button", { name: "Try again" }).click();
   await expect(dialog.getByRole("button", { name: "Send to 60 attendees" })).toBeVisible();
 });
+
+test("summary: every button is in the first screenful while results are unfinished", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mock(page);
+  await page.route("**/rest/v1/matches*", (r) =>
+    r.fulfill(json([{ id: "m1", event_id: "e-1", status: "scheduled", side_a_score: null, side_b_score: null }])),
+  );
+  await page.goto(`${base}/summary`);
+  await expect(page.getByText("This report isn't final yet.")).toBeVisible();
+  for (const name of ["Email to attendees", "Download PDF", "Print", "Copy as text", "Copy recap link"]) {
+    const box = (await page.getByRole("button", { name }).boundingBox())!;
+    expect(box.y + box.height, name).toBeLessThanOrEqual(844);
+  }
+});
+
+test("summary email: a send that stops says so in plain words", async ({ page }) => {
+  await mock(page);
+  await page.route("**/functions/v1/send-tournament-summary*", (r) => {
+    const body = r.request().postDataJSON();
+    if (body.mode === "preview") return r.fulfill(json({ total: 60, missingEmail: 0, sample: [], fromAddress: "a@example.com" }));
+    if (body.cursor > 0) return r.fulfill({ status: 500, contentType: "application/json", body: "{}" });
+    return r.fulfill(json({ sent: 25, failed: 0, total: 60, nextCursor: 25, broadcastId: "b1" }));
+  });
+  await page.goto(`${base}/summary`);
+  await page.getByRole("button", { name: "Email to attendees" }).click();
+  const dialog = page.getByRole("dialog").first();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Send to 60 attendees" }).click();
+  await page.getByRole("dialog").last().getByRole("button", { name: /send/i }).last().click();
+  await expect(page.getByText("The send stopped. At least 25 of 60 emails went out.")).toBeVisible();
+  await expect(page.getByText("non-2xx")).toHaveCount(0);
+});

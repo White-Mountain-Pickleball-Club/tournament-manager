@@ -124,7 +124,7 @@ export function SummaryEmailModal({
       }
       setTestMsg(`Test sent to ${(data as { sentTo?: string })?.sentTo ?? "you"} — check your inbox for the PDF.`);
     } catch {
-      setSendError("Couldn't make the PDF.");
+      setSendError("Couldn't make the PDF. Try again.");
     } finally {
       setTesting(false);
     }
@@ -155,8 +155,10 @@ export function SummaryEmailModal({
           },
         });
         if (error) {
+          console.error("summary send", await readFnError(error));
+          // "At least": the group going out when it stopped may have gone too.
           setSendError(
-            `${await readFnError(error)} — ${sent} of ${total} ${sent === 1 ? "email was" : "emails were"} sent before the error.`,
+            `The send stopped. At least ${sent} of ${total} ${total === 1 ? "email" : "emails"} went out. Sending again starts over from the first person.`,
           );
           return;
         }
@@ -175,7 +177,7 @@ export function SummaryEmailModal({
       );
       setConsent(false);
     } catch {
-      setSendError("Couldn't make the PDF.");
+      setSendError("Couldn't make the PDF. Try again.");
     } finally {
       setSending(false);
     }

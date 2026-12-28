@@ -21,6 +21,7 @@ import {
   fmtWhen,
   spotsText,
   teamsText,
+  waitlistName,
   waitlistTitle,
   whosInTitle,
   LINE_ORDER,
@@ -94,11 +95,9 @@ export async function renderStatusPdf(header: ReportHeader, status: StatusSheet)
   for (const e of lines) {
     drawRows(
       s,
-      e.name,
+      waitlistName(e),
       e.line.map((name, i) => ({ name: `${i + 1}. ${name}`, detail: "" })),
       "",
-      undefined,
-      "waitlist, continued",
     );
   }
 
@@ -178,7 +177,6 @@ function drawRows(
   rows: { name: string; detail: string }[],
   empty: string,
   sub?: string,
-  more = "continued",
 ): void {
   const { regular, bold } = s.fonts;
   const nameW = CONTENT_W * 0.52;
@@ -208,7 +206,7 @@ function drawRows(
     const need = r.h + (i > 0 && i === laid.length - 2 ? laid[i + 1].h : 0);
     if (i > 0 && need > s.remaining) {
       s.newPage();
-      s.flow(wrap(`${title} (${more})`, bold, 12.5, CONTENT_W), MARGIN, 12.5, 16, bold, s.c.ink);
+      s.flow(wrap(`${title} (continued)`, bold, 12.5, CONTENT_W), MARGIN, 12.5, 16, bold, s.c.ink);
       s.space(3);
       s.hr(s.y, 1, s.c.ink);
       s.space(1);

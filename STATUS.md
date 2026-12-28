@@ -10,6 +10,10 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - History lists every recorded email with its type, who it went to and how it landed; filter by type (kept in the address), 50 at a time. A failed load no longer reads as an empty history.
 - Partner invites sent before the logging shipped read "Sent · delivery not tracked".
 - Mock spec: `mock-admin-email-history.spec.ts`.
+## 2026-12-27 — Recorded emails get a type; past partner invites added (#1429)
+
+- Migration `20261227210000_email_log_kind.sql`: `contact_broadcasts.kind` (default `broadcast`), briefings labelled, partner invites with a real last-sent time added as sent (28 rows on PROD when counted today). Additive.
+- 🔜 The functions that record each send (#1430), then the History screen (#1427).
 
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 

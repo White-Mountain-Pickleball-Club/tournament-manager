@@ -9,6 +9,10 @@ on 2026-08-27 to keep this lean; nothing was lost.
 
 - Migration `20261227210000_email_log_kind.sql`: `contact_broadcasts.kind` (default `broadcast`), briefings labelled, partner invites with a real last-sent time added as sent (28 rows on PROD when counted today). Additive.
 - 🔜 The functions that record each send (#1430), then the History screen (#1427).
+## 2026-12-27 — Change requests can be marked done (#1426)
+
+- One tap marks a request done (stored as the existing `approved`), with Undo where the card was and Reopen under All. "Send"/"Reply to player" now read "Save"/"Note": nothing was ever emailed or shown to the player.
+- Mock spec: `mock-admin-change-requests.spec.ts` (320, 390, 1280, undo, reopen, note, a save that changed nothing).
 
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 

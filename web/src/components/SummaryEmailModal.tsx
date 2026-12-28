@@ -275,8 +275,8 @@ export function SummaryEmailModal({
             setSendError(
               `${why} — the send stopped. ${
                 place === "found"
-                  ? `Press “${resume ? "Finish sending" : "Carry on sending"}” to continue; nothing already sent is sent again.`
-                  : `Press “${resume ? "Finish sending" : "Carry on sending"}”; anyone already reached is skipped.`
+                  ? `Press “Finish sending” to continue; nothing already sent is sent again.`
+                  : `Press “Finish sending”; anyone already reached is skipped.`
               }`,
             );
           }
@@ -305,7 +305,7 @@ export function SummaryEmailModal({
       const why = e instanceof Error ? e.message : "the PDF couldn't be built";
       setSendError(
         began
-          ? `The send stopped: ${why}. Press “${resume ? "Finish sending" : "Carry on sending"}”; anyone already reached is skipped.`
+          ? `The send stopped: ${why}. Press “Finish sending”; anyone already reached is skipped.`
           : resume
             ? `The PDF couldn't be built (${why}), so nothing new was sent. Press “Finish sending” to try again.`
             : `The send didn't start: ${why}. Nothing went to attendees; try again.`,
@@ -431,7 +431,7 @@ export function SummaryEmailModal({
               {missed.length} email{missed.length === 1 ? " was" : "s were"} not delivered
             </strong>
             {" "}({resume ? resume.sent : 0} of {total} went out). Missed:
-            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18, maxHeight: 96, overflowY: "auto" }}>
               {missed.map((m) => (
                 <li key={m} style={{ overflowWrap: "anywhere" }}>{m}</li>
               ))}
@@ -457,7 +457,7 @@ export function SummaryEmailModal({
           </div>
         )}
 
-        <div style={missed.length > 0 && !confirming ? { ...stickyBar, position: "static" } : stickyBar}>
+        <div style={stickyBar}>
         {!done && !previewError && !!preview && total > 0 && !confirming && (
           <label style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 44, fontSize: 13, lineHeight: 1.5, marginBottom: 8 }}>
             <input
@@ -533,7 +533,7 @@ export function SummaryEmailModal({
                       : missed.length > 0
                       ? `Send to just the ${toSend} missed`
                       : started && !resume
-                        ? "Carry on sending"
+                        ? "Finish sending"
                         : resume
                         ? `Finish sending — ${toSend} left`
                         : `Send to ${toSend} attendee${toSend === 1 ? "" : "s"}`}

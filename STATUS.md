@@ -5,6 +5,12 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-28 — Named roles on two database policies
+
+- Migration `20261228230000_players_organizations_policies.sql`: the players select policy names its role; organizations are created only by the `create-organization` function. No screen changes.
+- Checked role by role on a scratch database, before and after.
+- 🔜 The rest of this work follows in its own changes.
+
 ## 2026-12-28 — Registration status sheet: phone and email for every player (#1469)
 
 - Ron: the sheet is for organizers, to coordinate where everyone stands. Every player on every list now has their phone and email, on the page, the printout and the PDF; "No phone or email" when neither is on file. This replaces #1459's no-contact rule. No amounts still.

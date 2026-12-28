@@ -42,6 +42,7 @@
 //                           — the whole list in one call; cursor/limit/broadcastId ignored.
 // Returns (attachments):    { broadcastId, recipientCount, sent, failed, nextCursor, detail? }
 //                           — sent/failed are for THIS window; nextCursor null on the last.
+// Both add uncertain: true when some of the failed ones may have gone out.
 // Errors: { error: code, detail? } — 400 attachment_invalid / attachment_too_large /
 //         too_many_attachments / broadcast_id_required, 404 broadcast_not_found,
 //         502 "… no emails went out …" when Resend refused every email (the broadcast
@@ -336,6 +337,7 @@ Deno.serve(async (req: Request) => {
         sent,
         failed,
         nextCursor,
+        ...(uncertain ? { uncertain } : {}),
         ...(firstError ? { detail: firstError } : {}),
       });
     }
@@ -411,6 +413,7 @@ Deno.serve(async (req: Request) => {
       recipientCount: recipients.length,
       sent,
       ...(firstError ? { failed: recipients.length - sent, detail: firstError } : {}),
+      ...(uncertain ? { uncertain } : {}),
     });
   } catch (e) {
     return json(

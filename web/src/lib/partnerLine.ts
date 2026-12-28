@@ -29,7 +29,7 @@ export function partnerLine(
     // Paying online sends the held invite (sendDeferredInvites). A payment an
     // organizer records doesn't, so "paid" alone never means it went out.
     return reg.status === "paid"
-      ? `Invited ${invitee} · invite not emailed yet`
+      ? `Invite to ${invitee} not emailed yet`
       : `Invite to ${invitee} goes out when ${firstName ? `${firstName} pays` : "they pay"}`;
   }
   return reg.partner_status === "seeking" ? "Looking for a partner" : "No partner yet";

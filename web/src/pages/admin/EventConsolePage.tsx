@@ -2505,7 +2505,7 @@ function BracketTeamsTab({
             queue={queue}
             event={event}
             regs={data.regs}
-            pendingInvites={data.pendingInvites}
+            pendingInvites={error ? null : data.pendingInvites}
             full={full}
             tournamentName={tournamentName}
             orgId={orgId}

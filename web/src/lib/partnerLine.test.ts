@@ -20,7 +20,7 @@ describe("partnerLine", () => {
   });
   it("paid but never emailed says so (payment recorded by an organizer)", () => {
     expect(partnerLine(reg("paid", "pending"), "Dana", invites)).toBe(
-      "Invited Rob Bateman · invite not emailed yet",
+      "Invite to Rob Bateman not emailed yet",
     );
   });
   it("says an unpaid player's invite is still held", () => {
@@ -41,7 +41,7 @@ describe("partnerLine", () => {
     expect(partnerLine(reg("paid", "declined"), "Dana", none)).toBe("No partner yet");
   });
   it("an invite beats a seeking status", () => {
-    expect(partnerLine(reg("paid", "seeking"), "Dana", invites)).toContain("Invited Rob Bateman");
+    expect(partnerLine(reg("paid", "seeking"), "Dana", sent)).toContain("Invited Rob Bateman");
   });
   it("never says looking when invites aren't known", () => {
     for (const known of [undefined, null]) {

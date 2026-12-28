@@ -35,7 +35,7 @@ export type WaitlistReg = {
 export const ACTIVE: RegStatus[] = ["paid", "pending_payment"];
 export const WAITING: RegStatus[] = ["waitlisted", "waitlisted_pending_payment"];
 
-const REG_COLUMNS =
+export const REG_COLUMNS =
   "id, event_id, player_id, status, partner_status, partner_registration_id, event_fee_cents, waitlist_position, registered_at, players!event_registrations_player_id_fkey(id, first_name, last_name, email, phone)";
 
 // The two halves of the queue, each in the order people are taken from it.

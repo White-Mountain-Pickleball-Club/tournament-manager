@@ -4,8 +4,9 @@ import {
   bodyFontStack,
   headingFontStack,
   ink,
+  inkMuted,
   inkSoft,
-  rule,
+  inputStyle,
   successBg,
   successFg,
 } from "../lib/publicTheme";
@@ -15,9 +16,8 @@ import {
 // (the public tournament page, the recap page, …) never grows its own
 // copy of this (D-0049). "Open" launches a new tab so the admin keeps
 // their workspace; "Copy" puts the full URL on the clipboard, with a
-// brief "Copied!" flash and a window.prompt fallback if the Clipboard
-// API throws (non-secure context / iframe — not a primary UX, just the
-// one case where it can fail).
+// brief "Copied!" flash. If the browser refuses (non-secure context,
+// iframe), the address shows in a field to copy by hand.
 export function PublicPageLink({
   path,
   label = "Public page ↗",
@@ -31,6 +31,7 @@ export function PublicPageLink({
   tall?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
+  const [refused, setRefused] = useState(false);
   const fullUrl =
     typeof window !== "undefined" ? `${window.location.origin}${path}` : path;
 
@@ -38,9 +39,10 @@ export function PublicPageLink({
     try {
       await navigator.clipboard.writeText(fullUrl);
       setCopied(true);
+      setRefused(false);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      window.prompt("Copy this URL:", fullUrl);
+      setRefused(true);
     }
   };
 
@@ -78,7 +80,7 @@ export function PublicPageLink({
           padding: "8px 12px",
           background: copied ? successBg : bg,
           color: copied ? successFg : inkSoft,
-          border: `1px solid ${copied ? successFg : rule}`,
+          border: `1px solid ${copied ? successFg : inkMuted}`,
           borderRadius: 6,
           fontSize: 13,
           fontWeight: 500,
@@ -90,6 +92,17 @@ export function PublicPageLink({
       >
         {copied ? "Copied!" : copyLabel}
       </button>
+      {refused && (
+        <label role="status" style={{ flexBasis: "100%", fontSize: 13, color: inkSoft }}>
+          Your browser didn't allow copying. Copy this address:
+          <input
+            readOnly
+            value={fullUrl}
+            onFocus={(e) => e.currentTarget.select()}
+            style={{ ...inputStyle, boxSizing: "border-box", minHeight: 44, marginTop: 4, borderColor: inkMuted }}
+          />
+        </label>
+      )}
     </div>
   );
 }

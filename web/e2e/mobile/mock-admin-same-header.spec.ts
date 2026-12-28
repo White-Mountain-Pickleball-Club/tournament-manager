@@ -9,7 +9,7 @@ const base = "/admin/demo/tournaments/winter-open";
 const STAGES = ["build", "signups", "setup", "run", "wrapup"] as const;
 const PAGES = [
   "", "/edit", "/wizard/basics", "/wizard/contacts", "/wizard/coupons", "/wizard/review", "/courts", "/attendees", "/import-pb",
-  "/contacts", "/coupons", "/donations", "/change-requests", "/schedule", "/checkin", "/briefing", "/summary", "/waitlist",
+  "/contacts", "/coupons", "/donations", "/change-requests", "/schedule", "/checkin", "/briefing", "/summary", "/waitlist", "/registration-status",
   "/offline-field", "/events/merge", "/events/edit", "/events/new", "/events/e-1", "/events/e-1/edit", "/events/e-1/courts",
   "/events/e-1/scorecards", "/events/e-1/pool-sheets", "/events/e-1/pair-teams",
 ];
@@ -88,8 +88,8 @@ for (const w of [320, 360, 390, 430, 768, 1280]) {
       await page.goto(`${base}${p}${p ? "" : "?stage=signups"}`);
       expect(await header(page), p).toEqual(want);
       await noSideScroll(page);
-      // The summary shows the client's printed report, which has a title of its own.
-      await expect(page.locator("h1"), p).toHaveCount(p === "/summary" ? 2 : 1);
+      // These two show a printed sheet, which has a title of its own.
+      await expect(page.locator("h1"), p).toHaveCount(["/summary", "/registration-status"].includes(p) ? 2 : 1);
     }
   });
 }

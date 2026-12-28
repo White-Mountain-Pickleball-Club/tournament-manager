@@ -1,6 +1,5 @@
 import type { CSSProperties } from "react";
 import {
-  ink,
   inkSoft,
   inkMuted,
   bg,
@@ -9,17 +8,27 @@ import {
   rule,
   ruleSoft,
   courtRed,
-  courtGreen,
   warnBg,
   warnFg,
   dangerBg,
   dangerFg,
-  bodyFontStack,
-  displayFontStack,
   headingFontStack,
 } from "../lib/publicTheme";
+import { SheetMasthead } from "./SheetMasthead";
 import {
-  fmtDateRange,
+  sheet,
+  eyebrow,
+  h2,
+  tileGrid,
+  tile,
+  tileValue,
+  tileLabel,
+  eventCard,
+  eventName,
+  th,
+  td,
+} from "../lib/sheetStyles";
+import {
   fmtDay,
   fmtMinutes,
   HOME_CLUB_MARK,
@@ -79,17 +88,7 @@ export function TournamentSummaryReport({
   return (
     <article style={sheet} className="summary-sheet">
       {/* ── Masthead ─────────────────────────────────────────────── */}
-      <header style={{ borderBottom: `3px solid ${ink}`, paddingBottom: 14, marginBottom: 20 }}>
-        <div style={eyebrow}>Tournament summary</div>
-        <h1 className="keep-size" style={title}>{header.tournamentName}</h1>
-        <div style={{ fontSize: 14, color: inkSoft, lineHeight: 1.5 }}>
-          {fmtDateRange(header.startsAt, header.endsAt)}
-          {header.venueName && <> · {header.venueName}</>}
-          {header.venueAddress && (
-            <div style={{ fontSize: 13, color: inkMuted }}>{header.venueAddress}</div>
-          )}
-        </div>
-      </header>
+      <SheetMasthead header={header} eyebrow="Tournament summary" />
 
       {note.trim() && (
         <section style={{ ...noteBox, marginBottom: 22 }} className="print-row">
@@ -322,42 +321,6 @@ function fmtTime(d: Date): string {
 
 // ── Styles ──────────────────────────────────────────────────────────
 
-const sheet: CSSProperties = {
-  background: "#fff",
-  color: ink,
-  fontFamily: bodyFontStack,
-  border: `1px solid ${rule}`,
-  borderRadius: 12,
-  padding: "clamp(18px, 4vw, 36px)",
-  maxWidth: 820,
-};
-
-const eyebrow: CSSProperties = {
-  fontFamily: headingFontStack,
-  fontSize: 12,
-  letterSpacing: "0.14em",
-  textTransform: "uppercase",
-  color: courtGreen,
-  marginBottom: 4,
-};
-
-const title: CSSProperties = {
-  fontFamily: displayFontStack,
-  fontSize: "clamp(24px, 4.5vw, 34px)",
-  lineHeight: 1.1,
-  margin: "0 0 6px",
-  overflowWrap: "anywhere",
-};
-
-const h2: CSSProperties = {
-  fontFamily: headingFontStack,
-  fontSize: 17,
-  textTransform: "uppercase",
-  letterSpacing: "0.06em",
-  margin: "0 0 10px",
-  color: ink,
-};
-
 const noteBox: CSSProperties = {
   background: cream,
   border: `1px solid ${ruleSoft}`,
@@ -365,44 +328,7 @@ const noteBox: CSSProperties = {
   padding: "12px 14px",
 };
 
-const tileGrid: CSSProperties = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
-  gap: 10,
-};
-
-const tile: CSSProperties = {
-  border: `1px solid ${rule}`,
-  borderRadius: 8,
-  padding: "12px 12px 10px",
-  background: "#fff",
-  minWidth: 0,
-};
-
-const tileValue: CSSProperties = {
-  fontFamily: displayFontStack,
-  fontSize: 26,
-  lineHeight: 1.1,
-  color: ink,
-  overflowWrap: "anywhere",
-};
-
-const tileLabel: CSSProperties = {
-  fontFamily: headingFontStack,
-  fontSize: 11,
-  letterSpacing: "0.08em",
-  textTransform: "uppercase",
-  color: inkSoft,
-  marginTop: 6,
-};
-
 const tileSub: CSSProperties = { fontSize: 12, color: inkMuted, marginTop: 2 };
-
-const eventCard: CSSProperties = {
-  border: `1px solid ${rule}`,
-  borderRadius: 8,
-  padding: "12px 14px",
-};
 
 const eventHead: CSSProperties = {
   display: "flex",
@@ -410,13 +336,6 @@ const eventHead: CSSProperties = {
   alignItems: "baseline",
   gap: 12,
   flexWrap: "wrap",
-};
-
-const eventName: CSSProperties = {
-  fontFamily: headingFontStack,
-  fontSize: 17,
-  letterSpacing: "0.02em",
-  overflowWrap: "anywhere",
 };
 
 const eventMeta: CSSProperties = { fontSize: 12.5, color: inkMuted, whiteSpace: "nowrap" };
@@ -454,15 +373,3 @@ const highlightValue: CSSProperties = {
 
 const highlightDetail: CSSProperties = { fontSize: 12.5, color: inkSoft, marginTop: 3, lineHeight: 1.45 };
 
-const th: CSSProperties = {
-  textAlign: "left",
-  fontFamily: headingFontStack,
-  fontSize: 11,
-  letterSpacing: "0.08em",
-  textTransform: "uppercase",
-  color: inkSoft,
-  padding: "4px 8px 6px",
-  fontWeight: 500,
-};
-
-const td: CSSProperties = { padding: "7px 8px", verticalAlign: "top" };

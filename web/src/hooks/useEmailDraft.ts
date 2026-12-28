@@ -56,9 +56,10 @@ export function useEmailDraft({
   const [sending, setSending] = useState(false);
   const [progress, setProgress] = useState<SendProgress | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [sentMsg, setSentMsg] = useState<{ text: string; failed: boolean } | null>(null);
-  // This email, saved or not, may already have reached someone.
-  const [doubtAt, setDoubtAt] = useState<string | null>(null);
+  const [sentMsg, setSentMsg] = useState<string | null>(null);
+  // The email in the form, saved or not, may already have reached someone.
+  // `text` says what failed, when that is known. Goes when the form is replaced.
+  const [doubt, setDoubt] = useState<{ at: string; text: string | null } | null>(null);
   const [leftover, setLeftover] = useState<{ draft: EmailDraft; count: number; state: "listed" | "removing" | "failed" } | null>(null);
   // Goes up when a send changes which drafts exist, so an open list reads again.
   const [listVersion, setListVersion] = useState(0);
@@ -97,7 +98,7 @@ export function useEmailDraft({
     setSavedAt(null);
     setSaveFailed(false);
     setSendError(null);
-    setDoubtAt(null);
+    setDoubt(null);
     setFormKey((k) => k + 1);
   };
   const startNew = () => {
@@ -176,7 +177,7 @@ export function useEmailDraft({
         }
         accept(r.draft, c);
       } else {
-        accept(await createDraft(orgId, c, doubtAt), c);
+        accept(await createDraft(orgId, c, doubt?.at), c);
       }
       return "saved";
     } catch {
@@ -196,7 +197,9 @@ export function useEmailDraft({
       /* said below */
     }
     setLeftover(gone ? null : { draft: d, count, state: first ? "listed" : "failed" });
+    if (gone && !first) setSentMsg("Draft removed.");
     setListVersion((n) => n + 1);
+    return gone;
   };
 
   const send = async (playerIds: string[]) => {
@@ -209,6 +212,7 @@ export function useEmailDraft({
     let claimed: EmailDraft | null = null;
     let sent = 0;
     let failed = 0;
+    let removed = true;
     let total = playerIds.length;
 
     // Said after a send that stopped. `clean`: known that nothing went out.
@@ -221,7 +225,7 @@ export function useEmailDraft({
           /* it stays marked, which only makes the page warn */
         }
       }
-      if (!clean) setDoubtAt(new Date().toISOString());
+      if (!clean) setDoubt({ at: new Date().toISOString(), text: null });
       setSendError(
         clean
           ? `${message} Nothing was sent.`
@@ -289,19 +293,19 @@ export function useEmailDraft({
 
       if (failed > 0) {
         // Keep the email and its draft, marked: some people still don't have it.
-        setDoubtAt(new Date().toISOString());
-        setSentMsg({
-          failed: true,
+        setDoubt({
+          at: new Date().toISOString(),
           text: `${failed} of ${total} emails failed. The other ${sent} went out.`,
         });
         return;
       }
       if (claimed) {
         const d = claimed;
-        await removeLeftover(d, sent, true);
+        removed = await removeLeftover(d, sent, true);
       }
       const people = `${sent} contact${sent === 1 ? "" : "s"}`;
-      setSentMsg({ failed: false, text: `Your message is being sent to ${people}. Track it on the History tab.` });
+      // Otherwise the notice about the draft still listed says it was sent.
+      if (removed) setSentMsg(`Your message is being sent to ${people}. Track it on the History tab.`);
       show(emptyContent(defaultReplyTo), null);
       if (mounted.current) setAddress.current(null);
     } catch (e) {
@@ -339,7 +343,8 @@ export function useEmailDraft({
     save, saving, saveFailed, savedAt,
     setListed,
     missed, clearMissed: () => setMissed(null),
-    maybeSentAt: draft?.sendStartedAt ?? doubtAt,
+    maybeSentAt: draft?.sendStartedAt ?? doubt?.at ?? null,
+    failedText: doubt?.text ?? null,
     send, sending, progress, sendError, sentMsg,
     leftover, removeLeftover, listVersion,
   };

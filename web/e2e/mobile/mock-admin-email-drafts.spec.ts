@@ -436,6 +436,7 @@ for (const saved of [true, false]) {
     await expect(message(page)).toHaveValue(words);
     await page.screenshot({ path: `test-results/email-drafts-some-failed-${saved}.png` });
     if (!saved) await btn(page, "Save draft").click();
+    await expect(warning).toBeVisible();
     await expect.poll(() => m.drafts.length).toBe(1);
     await expect.poll(() => m.drafts[0].send_started_at).toBeTruthy();
     await btn(page, /^Send to/).click();
@@ -443,5 +444,46 @@ for (const saved of [true, false]) {
     await btn(page, "Cancel").click();
     await btn(page, "Open History").click();
     await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true");
+  });
+}
+
+test("a failed send's notice goes when the form moves on, and shows on other tabs", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  let release = () => {};
+  m.onSend = () => new Promise<void>((r) => (release = r));
+  m.sendReply = { status: 200, body: { broadcastId: "b", recipientCount: 3, sent: 1, failed: 2 } };
+  await confirmSend(page);
+  await expect.poll(() => m.sends.length).toBe(1);
+  await tab(page, "History").click();
+  release();
+  const notice = page.getByText(/2 of 3 emails failed/).filter({ visible: true });
+  await expect(notice).toBeInViewport();
+  await btn(page, "Open the email").click();
+  await expect(tab(page, "Compose")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText(/Your email is still here/)).toBeVisible();
+  await btn(page, "New email").click();
+  await expect(subject(page)).toHaveValue("");
+  await expect(notice).toHaveCount(0);
+  await tab(page, "Drafts").click();
+  await expect(notice).toHaveCount(0);
+});
+
+for (const failed of [0, 1]) {
+  test(`a second send says how it went while an earlier draft is still listed (${failed} failed)`, async ({ page }) => {
+    const m = await open(page, [draft("d1")], "?draft=d1");
+    m.failNext = { method: "DELETE" };
+    await confirmSend(page);
+    const leftover = page.getByText(/Sent to 2 contacts, but the draft is still listed/);
+    await expect(leftover).toBeInViewport();
+    await expect(page.getByText(/being sent to/)).toHaveCount(0);
+    m.sendReply = { status: 200, body: { broadcastId: "b2", recipientCount: 2, sent: 2 - failed, failed } };
+    await subject(page).fill("Second");
+    await message(page).fill("Hello");
+    await confirmSend(page);
+    await expect(page.getByText(failed ? /1 of 2 emails failed/ : /being sent to 2 contacts/)).toBeInViewport();
+    await expect(leftover).toBeVisible();
+    await btn(page, "Remove draft").click();
+    await expect(page.getByText("Draft removed.")).toBeVisible();
+    await expect(leftover).toHaveCount(0);
   });
 }

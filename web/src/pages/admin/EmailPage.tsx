@@ -106,12 +106,13 @@ function EmailWorkspace({
 
   // The result of a send is at the top; the button that sent it is at the bottom.
   const result = useRef<HTMLDivElement>(null);
-  const sentMsg = email.sentMsg;
+  const { sentMsg, missed, leftover, failedText } = email;
+  const stoppedText = failedText ?? email.sendError;
+  const leftoverId = leftover?.draft.id;
   useEffect(() => {
-    if (sentMsg) result.current?.scrollIntoView({ block: "center" });
-  }, [sentMsg]);
+    if (sentMsg || leftoverId || failedText) result.current?.scrollIntoView({ block: "center" });
+  }, [sentMsg, leftoverId, failedText]);
 
-  const { missed, leftover } = email;
   const stateLine = email.sending
     ? "Sending…"
     : email.changed
@@ -135,17 +136,16 @@ function EmailWorkspace({
 
       <div ref={result} style={{ scrollMarginBlock: 80 }}>
         <div role="status">
-          {sentMsg && !leftover && (
-            <div style={{ ...statusPanelStyle(sentMsg.failed ? "warn" : "success"), marginBottom: 16 }}>
-              {sentMsg.failed ? (
-                <>
-                  <strong>{sentMsg.text}</strong> Your email is still here. {historyFirst}
-                </>
-              ) : (
-                sentMsg.text
-              )}
+          {/* A send can finish or stop while another tab is open. */}
+          {tab !== "compose" && !email.sending && stoppedText && (
+            <div style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
+              {stoppedText}
+              <button type="button" onClick={() => go("compose")} style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}>
+                Open the email
+              </button>
             </div>
           )}
+          {sentMsg && <div style={{ ...statusPanelStyle("success"), marginBottom: 16 }}>{sentMsg}</div>}
         </div>
         {leftover && (
           <div role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
@@ -192,9 +192,16 @@ function EmailWorkspace({
                 </button>
               )}
             </div>
-            {email.maybeSentAt && !email.sending && !sentMsg?.failed && (
+            {email.maybeSentAt && !email.sending && (
               <div style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
-                This may already have been sent ({draftTime(email.maybeSentAt)}). {historyFirst}
+{failedText ? (
+                  <>
+                    <strong>{failedText}</strong> Your email is still here.{" "}
+                  </>
+                ) : (
+                  <>This may already have been sent ({draftTime(email.maybeSentAt)}). </>
+                )}
+                {historyFirst}
               </div>
             )}
             <EmailCompose

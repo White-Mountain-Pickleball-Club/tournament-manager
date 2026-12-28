@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "../supabase";
+import { PdfLettersNotice } from "./PdfLettersNotice";
+import { LoadRetry } from "./LoadRetry";
 import { ConfirmModal } from "./ConfirmModal";
 import { readFnError } from "../pages/admin/contactsUi";
 import {
   inkSoft,
-  inkMuted,
   rule,
   ctaPrimaryStyle,
   ctaPrimaryDisabledStyle,
@@ -51,7 +52,9 @@ export function SummaryEmailModal({
   const [consent, setConsent] = useState(false);
 
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [previewing, setPreviewing] = useState(true);
+  const [attempt, setAttempt] = useState(0);
 
   const [testing, setTesting] = useState(false);
   const [testMsg, setTestMsg] = useState<string | null>(null);
@@ -59,7 +62,7 @@ export function SummaryEmailModal({
   const [sending, setSending] = useState(false);
   const [progress, setProgress] = useState<{ sent: number; failed: number; total: number } | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [done, setDone] = useState<string | null>(null);
+  const [done, setDone] = useState<{ tone: "success" | "warn"; text: string } | null>(null);
 
   // Built lazily on first send/test and cached — the report doesn't change
   // while the modal is open.
@@ -83,16 +86,14 @@ export function SummaryEmailModal({
         body: { tournamentId, mode: "preview" },
       });
       if (cancelled) return;
-      if (error) {
-        setPreviewError(await readFnError(error));
-        return;
-      }
-      setPreview(data as Preview);
+      setPreviewing(false);
+      setPreviewFailed(!!error);
+      if (!error) setPreview(data as Preview);
     })();
     return () => {
       cancelled = true;
     };
-  }, [tournamentId]);
+  }, [tournamentId, attempt]);
 
   const buildPdf = async () => {
     if (pdfRef.current) return pdfRef.current;
@@ -117,12 +118,13 @@ export function SummaryEmailModal({
         body: { tournamentId, mode: "test", subject: subject.trim(), message, attachment },
       });
       if (error) {
-        setSendError(await readFnError(error));
+        console.error("summary test send", await readFnError(error));
+        setSendError("Couldn't send the test. Try again.");
         return;
       }
       setTestMsg(`Test sent to ${(data as { sentTo?: string })?.sentTo ?? "you"} — check your inbox for the PDF.`);
-    } catch (e) {
-      setSendError(e instanceof Error ? e.message : "Couldn't build the PDF.");
+    } catch {
+      setSendError("Couldn't make the PDF. Try again.");
     } finally {
       setTesting(false);
     }
@@ -153,8 +155,12 @@ export function SummaryEmailModal({
           },
         });
         if (error) {
+          console.error("summary send", await readFnError(error));
+          // "At least": the group going out when it stopped may have gone too.
           setSendError(
-            `${await readFnError(error)} — ${sent} of ${total} ${sent === 1 ? "email was" : "emails were"} sent before the error.`,
+            `The send stopped. ${
+              sent > 0 ? `At least ${sent} of ${total} emails went out.` : "Some emails may have gone out."
+            } Sending again starts over from the first person.`,
           );
           return;
         }
@@ -165,14 +171,15 @@ export function SummaryEmailModal({
         cursor = r.nextCursor;
         setProgress({ sent, failed, total: r.total });
       }
+      const reached = `${sent} attendee${sent === 1 ? "" : "s"}`;
       setDone(
         failed > 0
-          ? `Sent to ${sent} attendee${sent === 1 ? "" : "s"}; ${failed} failed. Track delivery on Email → History.`
-          : `Your summary is on its way to ${sent} attendee${sent === 1 ? "" : "s"}. Track delivery on Email → History.`,
+          ? { tone: "warn", text: `Sent to ${reached}, but ${failed} failed. Email → History lists who got it.` }
+          : { tone: "success", text: `Your summary is on its way to ${reached}. Track delivery on Email → History.` },
       );
       setConsent(false);
-    } catch (e) {
-      setSendError(e instanceof Error ? e.message : "Couldn't build the PDF.");
+    } catch {
+      setSendError("Couldn't make the PDF. Try again.");
     } finally {
       setSending(false);
     }
@@ -194,23 +201,35 @@ export function SummaryEmailModal({
           {pdfSize !== null ? ` (${Math.max(1, Math.round(pdfSize / 1024))} KB)` : ""}.
         </p>
 
-        <div style={{ ...statusPanelStyle(previewError ? "danger" : "info"), fontSize: 13, marginBottom: 14 }} role="status">
-          {previewError ? (
-            previewError
-          ) : preview ? (
+        {previewFailed && (
+          <LoadRetry
+            text="Couldn't count the attendees."
+            onRetry={() => {
+              setPreviewing(true);
+              setAttempt((n) => n + 1);
+            }}
+            retrying={previewing}
+          />
+        )}
+        {!previewFailed && <div style={{ ...statusPanelStyle("info"), fontSize: 13, marginBottom: 14 }} role="status">
+          {preview ? (
             <>
               <strong>{total}</strong> attendee{total === 1 ? "" : "s"} with an email address
               {preview.missingEmail > 0 && (
-                <span style={{ color: inkMuted }}>
+                <span style={{ color: inkSoft }}>
                   {" "}· {preview.missingEmail} {preview.missingEmail === 1 ? "has" : "have"} no email and will be skipped
                 </span>
               )}
-              <span style={{ color: inkMuted }}> · from {preview.fromAddress}</span>
+              <span style={{ color: inkSoft }}> · from {preview.fromAddress}</span>
             </>
           ) : (
             "Counting attendees…"
           )}
-        </div>
+        </div>}
+
+        <PdfLettersNotice content={[header, summary, note]} style={{ fontSize: 13, marginBottom: 14 }}>
+          Attendees will get it that way.
+        </PdfLettersNotice>
 
         <label style={labelStyle} htmlFor="summary-email-subject">Subject</label>
         <input
@@ -236,7 +255,7 @@ export function SummaryEmailModal({
         </p>
 
         {!done && (
-          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13, lineHeight: 1.5, marginBottom: 14 }}>
+          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", minHeight: 44, fontSize: 13, lineHeight: 1.5, marginBottom: 14 }}>
             <input
               type="checkbox"
               checked={consent}
@@ -261,7 +280,7 @@ export function SummaryEmailModal({
           </div>
         )}
         {done && (
-          <div style={{ ...statusPanelStyle("success"), fontSize: 13, marginBottom: 12 }} role="status">{done}</div>
+          <div style={{ ...statusPanelStyle(done.tone), fontSize: 13, marginBottom: 12 }} role="status">{done.text}</div>
         )}
 
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 6 }}>
@@ -284,7 +303,7 @@ export function SummaryEmailModal({
                 disabled={!canSend}
                 style={canSend ? ctaPrimaryStyle : ctaPrimaryDisabledStyle}
               >
-                {sending ? "Sending…" : `Send to ${total} attendee${total === 1 ? "" : "s"}`}
+                {sending ? "Sending…" : !preview ? "Send to attendees" : `Send to ${total} attendee${total === 1 ? "" : "s"}`}
               </button>
             </>
           )}

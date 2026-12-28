@@ -197,6 +197,15 @@ export const ctaSecondaryStyle: CSSProperties = {
   boxShadow: `inset 0 0 0 2px ${ink}`,
 };
 
+/** Thumb-sized: a link or button at least 44px tall, label centred. */
+export const tapTarget: CSSProperties = {
+  minHeight: 44,
+  boxSizing: "border-box",
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+};
+
 /**
  * Ghost button — quiet inline action ("Clear search", "Edit"). Keeps
  * the body font instead of Anton because it's meant to fade into copy.

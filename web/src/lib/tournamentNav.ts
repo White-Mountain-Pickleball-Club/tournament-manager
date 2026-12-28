@@ -79,6 +79,7 @@ export function toolForPath(rest: string): ToolId | undefined {
     "events/merge": "merge-events",
     "import-pb": "import-pb",
     attendees: "attendees",
+    "registration-status": "registration-status",
     waitlist: "waitlist",
     "change-requests": "change-requests",
     donations: "donations",

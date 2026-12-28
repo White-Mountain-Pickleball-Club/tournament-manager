@@ -12,7 +12,7 @@ const req = (id: string, first: string, last: string, status: string, note: stri
 });
 
 type Patch = Record<string, unknown>;
-async function open(page: Page, opts: { patch?: "ok" | "none" } = {}) {
+async function open(page: Page, opts: { patch?: "ok" | "none"; delay?: number } = {}) {
   const rows = [
     req("1", "Marlo", "O'Donnell", "open", "Kate and I would like to switch to Social bracket!"),
     req("2", "Bartholomew", "Wolfeschlegelsteinhausenbergerdorff", "open", "Late arrival"),
@@ -36,6 +36,7 @@ async function open(page: Page, opts: { patch?: "ok" | "none" } = {}) {
     if (table === "tournaments") return pick([t]);
     if (table === "tournament_change_requests") {
       if (route.request().method() === "PATCH") {
+        await new Promise((r) => setTimeout(r, opts.delay ?? 0));
         if (opts.patch === "none") return pick([]);
         const body = route.request().postDataJSON() as Patch;
         patches.push(body);
@@ -73,6 +74,7 @@ for (const width of [320, 390, 1280]) {
     await page.screenshot({ path: `test-results/change-requests-done-${width}.png`, fullPage: true });
     await strip.getByRole("button", { name: "Undo" }).click();
     await expect(done).toHaveCount(2);
+    await expect(done.first()).toBeFocused();
     expect(patches[1]).toMatchObject({ status: "open", resolved_by: null, resolved_at: null });
   });
 }
@@ -96,6 +98,25 @@ test("a note is saved with the request", async ({ page }) => {
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(page.getByText("Marked Marlo O'Donnell's request as done.")).toBeVisible();
   expect(patches[0]).toMatchObject({ status: "approved", organizer_resolution: "Moved them to Social" });
+});
+
+test("closing one request keeps the note being typed on another", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Respond" }).nth(1).click();
+  await page.getByLabel("Note (optional)").fill("Will be 20 min late");
+  await page.getByRole("button", { name: "Mark as done" }).first().click();
+  await expect(page.getByText("Marked Marlo O'Donnell's request as done.")).toBeVisible();
+  await expect(page.getByLabel("Note (optional)")).toHaveValue("Will be 20 min late");
+});
+
+test("two requests can be saved at once, then none are left open", async ({ page }) => {
+  const patches = await open(page, { delay: 800 });
+  await page.getByRole("button", { name: "Mark as done" }).first().click();
+  await expect(page.getByRole("button", { name: "Saving…" })).toBeDisabled();
+  await page.getByRole("button", { name: "Mark as done" }).click();
+  await expect(page.getByText(/^Marked .* request as done\.$/)).toHaveCount(2);
+  expect(patches).toHaveLength(2);
+  await expect(page.getByText("No open requests.")).toBeVisible();
 });
 
 test("a save that changed nothing says so", async ({ page }) => {

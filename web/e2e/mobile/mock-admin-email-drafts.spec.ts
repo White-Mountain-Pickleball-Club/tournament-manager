@@ -251,7 +251,7 @@ test("sent, but the draft could not be removed", async ({ page }) => {
   const m = await open(page, [draft("d1")], "?draft=d1");
   m.failNext = { method: "DELETE" };
   await confirmSend(page);
-  await expect(page.getByText(/Sent to 2 contacts, but the draft is still listed/)).toBeVisible();
+  await expect(page.getByText(/was sent to 2 contacts, but its draft is still listed/)).toBeVisible();
   m.failNext = { method: "DELETE" };
   await btn(page, "Remove draft").click();
   await expect(page.getByText("Couldn't remove it. Try again.")).toBeVisible();
@@ -422,7 +422,7 @@ for (const failed of [0, 1]) {
     const m = await open(page, [draft("d1")], "?draft=d1");
     m.failNext = { method: "DELETE" };
     await confirmSend(page);
-    const leftover = page.getByText(/Sent to 2 contacts, but the draft is still listed/);
+    const leftover = page.getByText(/was sent to 2 contacts, but its draft is still listed/);
     await expect(leftover).toBeInViewport();
     await expect(page.getByText(/being sent to/)).toHaveCount(0);
     m.sendReply = { status: 200, body: { broadcastId: "b2", recipientCount: 2, sent: 2 - failed, failed } };

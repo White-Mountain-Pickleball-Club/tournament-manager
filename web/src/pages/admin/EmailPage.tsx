@@ -133,15 +133,17 @@ function EmailWorkspace({
           {sentMsg && <div style={{ ...statusPanelStyle("success"), marginBottom: 16 }}>{sentMsg}</div>}
         </div>
         {leftover && (
-          <div role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
-            Sent to {leftover.count} contact{leftover.count === 1 ? "" : "s"}, but the draft is still listed. Don't send it again.
+          <div role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16, overflowWrap: "anywhere" }}>
+            “{leftover.draft.content.subject.trim()}” was sent to {leftover.count} contact{leftover.count === 1 ? "" : "s"}, but its draft is still listed. Don't send it again.
             {leftover.state === "failed" && <strong> Couldn't remove it. Try again.</strong>}
             {leftover.state === "changed" ? (
               <>
                 <strong> Someone changed it since, so it was kept. Look at it before deleting it.</strong>
-                <button type="button" onClick={() => go("drafts")} style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}>
-                  Open Drafts
-                </button>
+                {tab !== "drafts" && (
+                  <button type="button" onClick={() => go("drafts")} style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}>
+                    Open Drafts
+                  </button>
+                )}
               </>
             ) : (
               <button

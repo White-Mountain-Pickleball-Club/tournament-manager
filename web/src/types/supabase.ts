@@ -692,7 +692,7 @@ export type Database = {
           id: string
           known_player_ids: string[] | null
           organization_id: string
-          recipient_filters: NonNullable<Json>
+          recipient_filters: Json
           reply_to: string
           send_started_at: string | null
           subject: string
@@ -709,7 +709,7 @@ export type Database = {
           id?: string
           known_player_ids?: string[] | null
           organization_id: string
-          recipient_filters?: NonNullable<Json>
+          recipient_filters?: Json
           reply_to?: string
           send_started_at?: string | null
           subject?: string
@@ -725,7 +725,7 @@ export type Database = {
           id?: string
           known_player_ids?: string[] | null
           organization_id?: string
-          recipient_filters?: NonNullable<Json>
+          recipient_filters?: Json
           reply_to?: string
           send_started_at?: string | null
           subject?: string
@@ -2660,61 +2660,6 @@ export type Database = {
           },
         ]
       }
-      waitlist_offers: {
-        Row: {
-          approval_id: string | null
-          approved_by: string | null
-          created_at: string
-          emailed: boolean
-          id: string
-          offered_by_user_id: string | null
-          offered_via: string
-          partner_registration_id: string | null
-          registration_id: string
-          was_fresh_offer: boolean
-        }
-        ComputedFields: never
-        Insert: {
-          approval_id?: string | null
-          approved_by?: string | null
-          created_at?: string
-          emailed: boolean
-          id?: string
-          offered_by_user_id?: string | null
-          offered_via: string
-          partner_registration_id?: string | null
-          registration_id: string
-          was_fresh_offer: boolean
-        }
-        Update: {
-          approval_id?: string | null
-          approved_by?: string | null
-          created_at?: string
-          emailed?: boolean
-          id?: string
-          offered_by_user_id?: string | null
-          offered_via?: string
-          partner_registration_id?: string | null
-          registration_id?: string
-          was_fresh_offer?: boolean
-        }
-        Relationships: [
-          {
-            foreignKeyName: "waitlist_offers_partner_registration_id_fkey"
-            columns: ["partner_registration_id"]
-            isOneToOne: false
-            referencedRelation: "event_registrations"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "waitlist_offers_registration_id_fkey"
-            columns: ["registration_id"]
-            isOneToOne: false
-            referencedRelation: "event_registrations"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
     }
     Views: {
       campaign_grant_rollup: {
@@ -2837,19 +2782,6 @@ export type Database = {
           state: string
         }[]
       }
-      event_waitlist: {
-        Args: { p_event_ids: string[] }
-        Returns: {
-          event_id: string
-          first_name: string
-          last_name: string
-          partner_registration_id: string
-          partner_status: Database["public"]["Enums"]["partner_status"]
-          registered_at: string
-          registration_id: string
-          waitlist_position: number
-        }[]
-      }
       file_refund_request: {
         Args: { p_reason?: string; p_reg_id: string }
         Returns: boolean
@@ -2859,16 +2791,17 @@ export type Database = {
       get_invite_context: {
         Args: { p_token: string }
         Returns: {
-          addressed_to_me: boolean
           event_fee_cents: number
           event_format: Database["public"]["Enums"]["event_format"]
           event_id: string
           event_name: string
           invite_id: string
           invite_status: Database["public"]["Enums"]["partner_invite_status"]
+          invitee_email: string
+          inviter_email: string
           inviter_first_name: string
           inviter_last_name: string
-          inviter_player_id: string
+          inviter_phone: string
           inviter_reg_status: Database["public"]["Enums"]["registration_status"]
           org_slug: string
           tournament_id: string

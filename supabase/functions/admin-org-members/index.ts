@@ -38,6 +38,7 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { logSentEmail } from "../_shared/emailLog.ts";
 import {
   findAuthUserIdByEmail,
   createConfirmedAuthUser,
@@ -521,13 +522,14 @@ async function sendSignIn(
   const { data: org } = await admin.from("organizations").select("name, slug").eq("id", orgId).maybeSingle();
   const orgName = String(org?.name ?? "your organization");
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return await sendLoginLinkEmail(admin, {
+  const subject = `You now have access to ${orgName}`;
+  const sent = await sendLoginLinkEmail(admin, {
     resendApiKey,
     fromAddress,
     email,
     firstName,
     next: org?.slug ? `/admin/${org.slug}` : "/my-tournaments",
-    subject: `You now have access to ${orgName}`,
+    subject,
     ctaLabel: "Sign in",
     bodyHtml: `<p style="margin:0 0 16px;font-size:15px;color:#4a5159;line-height:1.6;">
       You've been given access to manage <strong>${esc(orgName)}</strong> on bert &amp; erne.
@@ -537,6 +539,15 @@ async function sendSignIn(
       This link is single-use and expires shortly. If you didn't expect it, you can ignore this email.
     </p>`,
   });
+  if (sent.ok) {
+    await logSentEmail(admin, {
+      organizationId: orgId,
+      kind: "sign_in_link",
+      subject,
+      recipients: [{ email, resendId: sent.resendId }],
+    });
+  }
+  return sent;
 }
 
 async function audit(

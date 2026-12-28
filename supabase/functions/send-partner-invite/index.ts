@@ -29,6 +29,7 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { logSentEmail, resendIdOf } from "../_shared/emailLog.ts";
 import { renderEmailHtml, escapeHtml } from "../_shared/email-layout.ts";
 
 const corsHeaders = {
@@ -94,14 +95,14 @@ Deno.serve(async (req: Request) => {
     .from("partner_invites")
     .select(
       `
-      id, token, invitee_email,
+      id, token, invitee_email, invitee_player_id,
       inviter:players!inviter_player_id(first_name, last_name),
       invitee:players!invitee_player_id(first_name, last_name),
       event:events!event_id(
         name, format,
         tournament:tournaments!tournament_id(
           name, slug,
-          organization:organizations!organization_id(slug, name)
+          organization:organizations!organization_id(id, slug, name)
         )
       )
     `,
@@ -118,6 +119,7 @@ Deno.serve(async (req: Request) => {
     id: string;
     token: string;
     invitee_email: string | null;
+    invitee_player_id: string;
     inviter: { first_name: string; last_name: string } | null;
     invitee: { first_name: string; last_name: string } | null;
     event: {
@@ -126,7 +128,7 @@ Deno.serve(async (req: Request) => {
       tournament: {
         name: string;
         slug: string;
-        organization: { slug: string; name: string } | null;
+        organization: { id: string; slug: string; name: string } | null;
       } | null;
     } | null;
   };
@@ -211,6 +213,19 @@ Deno.serve(async (req: Request) => {
     .update({ last_sent_at: sentAt })
     .eq("id", inv.id);
   if (stampErr) console.error("send-partner-invite: last_sent_at stamp failed", stampErr.message);
+
+  await logSentEmail(admin, {
+    organizationId: inv.event.tournament.organization.id,
+    kind: "partner_invite",
+    subject,
+    recipients: [
+      {
+        email: inv.invitee_email,
+        playerId: inv.invitee_player_id,
+        resendId: await resendIdOf(resendResp),
+      },
+    ],
+  });
 
   return jsonResp({ ok: true, sentAt });
 });

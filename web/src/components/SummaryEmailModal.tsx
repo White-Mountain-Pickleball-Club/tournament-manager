@@ -161,6 +161,8 @@ export function SummaryEmailModal({
           : started
             ? "The subject and message are fixed once sending has started."
             : null;
+  // A send began, then stopped, and we could not read how far it got.
+  const interrupted = started && !sending && !done && !resume && missed.length === 0;
   const subjectOk = subject.trim().length > 0 && subject.trim().length <= 200;
   const canSend = !!preview && total > 0 && subjectOk && consent && !busy && !done;
 
@@ -174,7 +176,7 @@ export function SummaryEmailModal({
         body: { tournamentId, mode: "test", subject: subject.trim(), message, attachment },
       });
       if (error) {
-        setSendError(await readFnError(error));
+        setSendError(`The test email didn't send: ${await readFnError(error)}. Nothing went to attendees; check the details and try again.`);
         return;
       }
       setTestMsg(`Test sent to ${(data as { sentTo?: string })?.sentTo ?? "you"} — check your inbox for the PDF.`);
@@ -300,6 +302,8 @@ export function SummaryEmailModal({
             ? "The send finished, but some emails did not go through. Anyone already reached is skipped, so nobody gets this twice."
             : done
               ? "This send has finished."
+              : interrupted
+                ? "This send was interrupted. Anyone it already reached is skipped, so nobody gets this twice."
               : resume
               ? "An earlier send stopped partway. Anyone it already reached is skipped, so nobody gets this twice. The subject and message are the ones already sent."
               : `Every registered player gets this message with the report attached as a PDF${
@@ -404,7 +408,7 @@ export function SummaryEmailModal({
               style={{ width: 24, height: 24, flexShrink: 0 }}
             />
             <span>
-              I've checked the report. This goes to {resume || missed.length > 0 ? "the players it has not reached yet" : "every registered player"}{" "}
+              I've checked the report. This goes to {resume || missed.length > 0 || interrupted ? "the players it has not reached yet" : "every registered player"}{" "}
               and can't be unsent.
             </span>
           </label>

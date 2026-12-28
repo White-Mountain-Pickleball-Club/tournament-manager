@@ -14,6 +14,8 @@ export function EmailDrafts({
   orgId,
   openId,
   busy,
+  sendingId,
+  version,
   onOpen,
   onDeleted,
   onCompose,
@@ -23,6 +25,10 @@ export function EmailDrafts({
   openId: string | null;
   /** An email is being sent or saved; opening another would replace it. */
   busy: boolean;
+  /** The draft going out right now. */
+  sendingId: string | null;
+  /** Changes when the list should be read again. */
+  version: number;
   onOpen: (id: string) => void;
   onDeleted: (id: string) => void;
   onCompose: () => void;
@@ -53,7 +59,7 @@ export function EmailDrafts({
     return () => {
       cancelled = true;
     };
-  }, [orgId, attempt]);
+  }, [orgId, attempt, version]);
 
   const remove = async (d: EmailDraft) => {
     setProblem(null);
@@ -135,7 +141,9 @@ export function EmailDrafts({
                     Saved {draftTime(d.version)}
                     {d.id === openId && " · open in Compose"}
                   </span>
-                  {d.sendStartedAt && (
+                  {d.id === sendingId ? (
+                    <span style={{ display: "block", fontSize: 13, fontWeight: 600, marginTop: 8 }}>Sending now…</span>
+                  ) : d.sendStartedAt && (
                     <span style={{ ...statusPanelStyle("warn"), display: "block", fontSize: 13, marginTop: 8, padding: "8px 12px" }}>
                       May already have been sent. Check History before sending it again.
                     </span>

@@ -93,6 +93,28 @@ export function draftTime(iso: string, now: Date = new Date()): string {
 export const listNames = (names: string[]): string =>
   names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 
+const SEND_ERRORS: Record<string, string> = {
+  no_recipients: "None of these people can be emailed now.",
+  invalid_reply_to: "The reply-to address isn't valid.",
+  consent_required: "Tick the permission box first.",
+  forbidden_org_staff_only: "Only this club's staff can send its emails.",
+  unauthorized: "You've been signed out. Sign in again to send.",
+  organization_not_found: "This club couldn't be found.",
+};
+
+/** The send function's answer in plain words. Its own sentences pass through;
+ *  a bare code doesn't. */
+export function sendErrorText(reason: string): string {
+  const known = SEND_ERRORS[reason.trim()];
+  if (known) return known;
+  const most = /^too_many_recipients \(max (\d+)\)/.exec(reason);
+  if (most) return `That's too many people for one email. The most is ${Number(most[1]).toLocaleString("en-US")}.`;
+  const sentence = reason.trim().replace(/[.\s]+$/, "");
+  return /\s/.test(sentence) && !/_|non-2xx|failed to (fetch|send)/i.test(sentence)
+    ? `${sentence}.`
+    : "The send stopped because of a problem on our side.";
+}
+
 /** True only when the send function refused before any email went out. A
  *  timeout or crash is not proof, so the draft then stays marked. */
 export function nothingWasSent(status: number | undefined, message: string): boolean {

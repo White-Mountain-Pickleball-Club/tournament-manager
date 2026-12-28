@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { Link } from "react-router-dom";
 import { supabase } from "../../supabase";
 import type { EmailDraftState } from "../../hooks/useEmailDraft";
 import { ActionError } from "../../components/ActionError";
@@ -22,7 +23,7 @@ import {
   cream,
   rule,
   ruleSoft,
-  courtGreen,
+  successFg,
   courtBlue,
   dangerFg,
   bodyFontStack,
@@ -153,7 +154,7 @@ export function EmailCompose({
         <div role="status" style={{ ...panelWrap, marginBottom: 16, color: inkSoft }}>Loading contacts…</div>
       ) : emailable.length === 0 ? (
         <div style={{ border: `1px dashed ${rule}`, borderRadius: 10, padding: 20, marginBottom: 16, textAlign: "center", color: inkSoft, background: cream }}>
-          No contacts with an email address yet. Add or import contacts before sending. You can still write and save an email.
+          No contacts with an email address yet. <Link to="../contacts" style={{ color: ink, fontWeight: 600 }}>Add or import contacts</Link> before sending. You can still write and save an email.
         </div>
       ) : (
           <div style={{ ...panelWrap, marginBottom: 16 }}>
@@ -161,6 +162,7 @@ export function EmailCompose({
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
               <select
                 value={sourceFilter}
+                disabled={email.sending}
                 onChange={(e) => setFilter({ source: e.target.value as SourceFilter })}
                 style={{ ...fieldStyle, maxWidth: 180 }}
                 aria-label="Filter by source"
@@ -172,13 +174,14 @@ export function EmailCompose({
               </select>
               <label style={{ fontSize: 13, color: inkSoft, display: "flex", gap: 6, alignItems: "center" }}>
                 Added since
-                <input type="date" value={addedSince} onChange={(e) => setFilter({ addedSince: e.target.value })} style={{ ...fieldStyle, maxWidth: 160 }} />
+                <input type="date" value={addedSince} disabled={email.sending} onChange={(e) => setFilter({ addedSince: e.target.value })} style={{ ...fieldStyle, maxWidth: 160 }} />
               </label>
               <input
                 type="search"
                 placeholder="Search name, email, city…"
                 aria-label="Search recipients"
                 value={search}
+                disabled={email.sending}
                 onChange={(e) => setFilter({ search: e.target.value })}
                 style={{ ...fieldStyle, width: "auto", flex: "1 1 240px", maxWidth: 360, minWidth: 0 }}
               />
@@ -202,7 +205,7 @@ export function EmailCompose({
               </div>
               <div style={{ display: "flex", gap: 8 }}>
                 {removedCount > 0 && (
-                  <button style={inlineActionStyle} onClick={() => setWords((w) => ({ ...w, excluded: [] }))}>
+                  <button style={inlineActionStyle} disabled={email.sending} onClick={() => setWords((w) => ({ ...w, excluded: [] }))}>
                     Reset removed
                   </button>
                 )}
@@ -260,6 +263,7 @@ export function EmailCompose({
                           {isOut && <strong> · {isNew ? "New, not included" : "Removed"}</strong>}
                         </span>
                         <button
+                          disabled={email.sending}
                           style={{ ...inlineActionStyle, flexShrink: 0 }}
                           onClick={() =>
                             isNew
@@ -499,7 +503,7 @@ function ComposeForm({
             {attachments.map((f) => (
               <li key={f.name} style={attachmentChipStyle}>
                 <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 13 }}>
-                  {f.name} <span style={{ color: inkMuted }}>· {formatBytes(f.size)}</span>
+                  {f.name} <span style={{ color: inkSoft }}>· {formatBytes(f.size)}</span>
                 </span>
                 <button
                   type="button"
@@ -592,7 +596,7 @@ function ComposeForm({
             {savingDefault ? "Saving…" : "Save as club default"}
           </button>
         )}
-        {savedDefault && <span style={{ fontSize: 12, color: courtGreen, fontWeight: 600 }}>✓ Saved as club default</span>}
+        {savedDefault && <span style={{ fontSize: 12, color: successFg, fontWeight: 600 }}>✓ Saved as club default</span>}
       </div>
 
       <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13, color: inkSoft, marginBottom: 14, cursor: "pointer" }}>

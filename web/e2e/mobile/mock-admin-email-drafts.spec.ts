@@ -246,6 +246,7 @@ test("a refused send frees the draft; an unclear one marks it", async ({ page })
   await btn(page, /^Send to/).click();
   await btn(page, "Send now").click();
   await expect(page.getByText(/may have gone out/)).toBeVisible();
+  await expect(page.getByText(/internal_error/)).toHaveCount(0);
   expect(m.drafts[0].send_started_at).toBeTruthy();
   await tab(page, "Drafts").click();
   await expect(page.getByText(/May already have been sent/)).toBeVisible();
@@ -256,8 +257,14 @@ test("sent, but the draft could not be removed", async ({ page }) => {
   m.failNext = { method: "DELETE" };
   await confirmSend(page);
   await expect(page.getByText(/Sent to 2 contacts, but the draft is still listed/)).toBeVisible();
+  m.failNext = { method: "DELETE" };
+  await btn(page, "Remove draft").click();
+  await expect(page.getByText("Couldn't remove it. Try again.")).toBeVisible();
+  await tab(page, "Drafts").click();
+  await expect(btn(page, /^Race team reminder/)).toBeVisible();
   await btn(page, "Remove draft").click();
   await expect(page.getByText(/still listed/)).toHaveCount(0);
+  await expect(page.getByText(/^No drafts yet\./)).toBeVisible();
   expect(m.drafts).toHaveLength(0);
 });
 
@@ -359,3 +366,21 @@ for (const width of [320, 390, 1280]) {
     expect(m.drafts).toHaveLength(0);
   });
 }
+
+test("the open list follows a send, and deleting a leftover there clears the notice", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  let release = () => {};
+  m.onSend = () => new Promise<void>((r) => (release = r));
+  await confirmSend(page);
+  await expect.poll(() => m.sends.length).toBe(1);
+  await tab(page, "Drafts").click();
+  await expect(btn(page, /^Race team reminder/)).toContainText("Sending now");
+  m.failNext = { method: "DELETE" };
+  release();
+  await expect(page.getByText(/but the draft is still listed/)).toBeVisible();
+  await expect(page.getByText(/May already have been sent/)).toBeVisible();
+  await btn(page, "Delete draft: Race team reminder").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete draft" }).click();
+  await expect(page.getByText("Draft deleted.")).toBeVisible();
+  await expect(page.getByText(/still listed/)).toHaveCount(0);
+});

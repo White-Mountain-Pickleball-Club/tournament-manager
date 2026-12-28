@@ -131,13 +131,16 @@ function EmailWorkspace({
         {leftover && (
           <div role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
             Sent to {leftover.count} contact{leftover.count === 1 ? "" : "s"}, but the draft is still listed. Don't send it again.
-            {leftover.again && " It still couldn't be removed. Try again, or delete it on the Drafts tab."}
+            {leftover.state === "failed" && <strong> Couldn't remove it. Try again.</strong>}
             <button
               type="button"
-              onClick={() => void email.removeLeftover(leftover.draft, leftover.count)}
+              aria-disabled={leftover.state === "removing"}
+              onClick={() => {
+                if (leftover.state !== "removing") void email.removeLeftover(leftover.draft, leftover.count);
+              }}
               style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}
             >
-              Remove draft
+              {leftover.state === "removing" ? "Removing…" : "Remove draft"}
             </button>
           </div>
         )}
@@ -172,7 +175,11 @@ function EmailWorkspace({
             </div>
             {email.draft?.sendStartedAt && !email.sending && (
               <div style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
-                This may already have been sent ({draftTime(email.draft.sendStartedAt)}). Check History before sending it again.
+                This may already have been sent ({draftTime(email.draft.sendStartedAt)}). Check{" "}
+                <button type="button" onClick={() => go("history")} style={{ ...inlineActionStyle, alignSelf: undefined, color: "inherit", fontSize: "inherit" }}>
+                  History
+                </button>{" "}
+                before sending it again.
               </div>
             )}
             <EmailCompose
@@ -192,6 +199,8 @@ function EmailWorkspace({
             orgId={orgId}
             openId={email.draft?.id ?? null}
             busy={email.sending || email.saving}
+            sendingId={email.sending ? (email.draft?.id ?? null) : null}
+            version={email.listVersion}
             onOpen={(id) => request({ kind: "open", id })}
             onDeleted={email.forget}
             onCompose={() => go("compose")}

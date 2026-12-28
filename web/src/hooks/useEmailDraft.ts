@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import { readFnError } from "../pages/admin/contactsUi";
 import { fileToBase64 } from "../lib/emailAttachments";
-import { emptyContent, hasWords, nothingWasSent, sameContent, type DraftContent } from "../lib/emailDraftRules";
+import { emptyContent, hasWords, nothingWasSent, sameContent, sendErrorText, type DraftContent } from "../lib/emailDraftRules";
 import {
   createDraft, deleteDraft, fetchDraft, updateDraft, type EmailDraft, type Missed,
 } from "../lib/emailDrafts";
@@ -57,7 +57,9 @@ export function useEmailDraft({
   const [progress, setProgress] = useState<SendProgress | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [sentMsg, setSentMsg] = useState<string | null>(null);
-  const [leftover, setLeftover] = useState<{ draft: EmailDraft; count: number; again: boolean } | null>(null);
+  const [leftover, setLeftover] = useState<{ draft: EmailDraft; count: number; state: "listed" | "removing" | "failed" } | null>(null);
+  // Goes up when a send changes which drafts exist, so an open list reads again.
+  const [listVersion, setListVersion] = useState(0);
 
   // A save or send can finish after the person changed tab or left the page:
   // use the address as it is then, and none at all once this is gone.
@@ -159,6 +161,7 @@ export function useEmailDraft({
   const save = async (asNew = false): Promise<SaveOutcome> => {
     if (saving) return "failed";
     setSaving(true);
+    setSentMsg(null);
     setSaveFailed(false);
     const c = toSave();
     try {
@@ -181,14 +184,16 @@ export function useEmailDraft({
     }
   };
 
-  const removeLeftover = async (d: EmailDraft, count: number, again = true) => {
+  const removeLeftover = async (d: EmailDraft, count: number, first = false) => {
+    if (!first) setLeftover({ draft: d, count, state: "removing" });
     let gone = false;
     try {
       gone = await deleteDraft(orgId, d);
     } catch {
       /* said below */
     }
-    setLeftover(gone ? null : { draft: d, count, again });
+    setLeftover(gone ? null : { draft: d, count, state: first ? "listed" : "failed" });
+    setListVersion((n) => n + 1);
   };
 
   const send = async (playerIds: string[]) => {
@@ -263,7 +268,7 @@ export function useEmailDraft({
           const status = (error as { context?: { status?: number } }).context?.status;
           const count = sent > 0 ? ` ${sent} of ${total} ${sent === 1 ? "email was" : "emails were"} sent before the error.` : "";
           const clean = broadcastId === undefined && nothingWasSent(status, reason);
-          await stopped(`${reason.replace(/[.\s]+$/, "")}.${count}`, clean);
+          await stopped(`${sendErrorText(reason)}${count}`, clean);
           return;
         }
         const r = data as SendReply;
@@ -277,7 +282,7 @@ export function useEmailDraft({
 
       if (claimed) {
         const d = claimed;
-        await removeLeftover(d, sent, false);
+        await removeLeftover(d, sent, true);
       }
       const people = `${sent} contact${sent === 1 ? "" : "s"}`;
       setSentMsg(
@@ -288,8 +293,9 @@ export function useEmailDraft({
       show(emptyContent(defaultReplyTo), null);
       if (mounted.current) setAddress.current(null);
     } catch (e) {
-      await stopped(`${(e as { message?: string })?.message ?? "The send failed"}.`.replace(/\.+$/, "."), false);
+      await stopped(sendErrorText((e as { message?: string })?.message ?? ""), false);
     } finally {
+      setListVersion((n) => n + 1);
       setSending(false);
       setProgress(null);
     }
@@ -297,6 +303,8 @@ export function useEmailDraft({
 
   /** The draft in the form was deleted from the list. Unsaved words stay, as a new email. */
   const forget = (id: string) => {
+    setSentMsg(null);
+    setLeftover((l) => (l?.draft.id === id ? null : l));
     if (id !== draftId && id !== draft?.id) return;
     if (changed) {
       setBaseline(emptyContent(defaultReplyTo));
@@ -320,7 +328,7 @@ export function useEmailDraft({
     setListed,
     missed, clearMissed: () => setMissed(null),
     send, sending, progress, sendError, sentMsg,
-    leftover, removeLeftover,
+    leftover, removeLeftover, listVersion,
   };
 }
 export type EmailDraftState = ReturnType<typeof useEmailDraft>;

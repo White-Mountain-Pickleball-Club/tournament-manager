@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  NO_FILTERS, draftPreview, draftTime, emptyContent, hasWords, joinedSince, listNames, nothingWasSent, parseFilters, sameContent,
+  NO_FILTERS, draftPreview, draftTime, emptyContent, hasWords, joinedSince, listNames, nothingWasSent, parseFilters, sameContent, sendErrorText,
 } from "./emailDraftRules";
 
 describe("email draft rules", () => {
@@ -45,6 +45,17 @@ describe("email draft rules", () => {
   it("lists names", () => {
     expect(listNames(["a"])).toBe("a");
     expect(listNames(["a", "b", "c"])).toBe("a, b and c");
+  });
+
+  it("never shows a server code", () => {
+    expect(sendErrorText("no_recipients")).toBe("None of these people can be emailed now.");
+    expect(sendErrorText("too_many_recipients (max 3000)")).toContain("3,000");
+    for (const code of ["internal_error", "broadcast_log_failed", "Failed to fetch", "Edge Function returned a non-2xx status code"]) {
+      expect(sendErrorText(code)).toBe("The send stopped because of a problem on our side.");
+    }
+    expect(sendErrorText("Resend rejected the send — no emails went out. Bad domain")).toBe(
+      "Resend rejected the send — no emails went out. Bad domain.",
+    );
   });
 
   it("only a clean refusal counts as nothing sent", () => {

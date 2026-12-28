@@ -4939,3 +4939,13 @@ Three failures, both in the tests, not the app: the dialog-centering test hardco
 ## 2026-12-28 — Nightly E2E "bar's numbers" still red after #1420 (#1454)
 - Cause (the test, not the app): #1426 changed the Respond panel's button from "Send" to "Save" and made the update ask for the saved row back (`.select("*")`), treating an empty reply as "nothing changed". The spec still clicked "Send" and its mocked PATCH answered 204 with no body.
 - Fix: spec clicks "Save" and the mocked PATCH returns the saved row. Passes locally under `playwright.mock.config.ts` (iphone/pixel project run). Next: nightly re-run on `main`.
+
+## 2026-12-28 — Summary email: a send that stops can be finished (#1461, Builder)
+- `send-tournament-summary` now logs each email the moment it is accepted and mails only people not yet logged for the broadcast; Resend Idempotency-Key per (broadcast, player) covers a lost reply. `preview` with a `broadcastId` returns what is left; `failedEmails` names misses; `skip` stops in-run retry loops. Client may pick the broadcast UUID before the first window.
+- `SummaryEmailModal`: remembers the send (localStorage id), "Finish sending — N left", names missed addresses with "Send to just the N missed", confirmation is inline (no second dialog), sticky action bar, 44px targets.
+- Two PRs (FN + UX), both base main. Design critic passed on the 12th round (verdicts in `.design/verdicts/`).
+- Next: merge FN first (deploys the function), then UX; validate on the PR preview.
+
+## 2026-12-28 — Builder rework on the summary-email dialog PR (card 1465, PR 1467)
+
+Merged `main` into `feature/issue-1461-summary-resume-ux` (conflict in `SummaryEmailModal.tsx`: kept the finish-a-stopped-send flow, reused `PdfLettersNotice` and `LoadRetry`). Design critic took nine passes; fixes: plain-word errors with the raw code in the console, retry advice only for transient errors, zero-attendee empty state linking to Attendees, one "Finish sending" label, only the buttons are sticky. PASS verdict committed. Next: reviewer re-reviews on push; function PR must deploy before the preview can exercise a real send.

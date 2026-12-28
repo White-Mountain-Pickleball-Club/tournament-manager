@@ -301,6 +301,7 @@ export type Database = {
           body: string
           created_at: string
           id: string
+          kind: string
           organization_id: string
           recipient_count: number
           sent_at: string
@@ -313,6 +314,7 @@ export type Database = {
           body: string
           created_at?: string
           id?: string
+          kind?: string
           organization_id: string
           recipient_count?: number
           sent_at?: string
@@ -324,6 +326,7 @@ export type Database = {
           body?: string
           created_at?: string
           id?: string
+          kind?: string
           organization_id?: string
           recipient_count?: number
           sent_at?: string
@@ -677,6 +680,63 @@ export type Database = {
           title?: string
         }
         Relationships: []
+      }
+      email_drafts: {
+        Row: {
+          attachment_names: string[]
+          body: string
+          body_is_html: boolean
+          created_at: string
+          created_by: string | null
+          excluded_player_ids: string[]
+          id: string
+          organization_id: string
+          recipient_filters: Json
+          reply_to: string
+          send_started_at: string | null
+          subject: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          attachment_names?: string[]
+          body?: string
+          body_is_html?: boolean
+          created_at?: string
+          created_by?: string | null
+          excluded_player_ids?: string[]
+          id?: string
+          organization_id: string
+          recipient_filters?: Json
+          reply_to?: string
+          send_started_at?: string | null
+          subject?: string
+          updated_at?: string
+        }
+        Update: {
+          attachment_names?: string[]
+          body?: string
+          body_is_html?: boolean
+          created_at?: string
+          created_by?: string | null
+          excluded_player_ids?: string[]
+          id?: string
+          organization_id?: string
+          recipient_filters?: Json
+          reply_to?: string
+          send_started_at?: string | null
+          subject?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_drafts_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       event_courts: {
         Row: {

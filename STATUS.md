@@ -20,6 +20,12 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
 - The table (#1439) is merged and live on TEST; columns, policies and grants read back there.
 - ⏳ `feature/email-drafts` is committed but not pushed: eight design verdicts were fails (all findings fixed), and the push guard waits for the ninth, which is running.
+## 2026-12-27 — Club email send: right people, honest result (#1445)
+
+- `send-contact-broadcast` narrows to the people picked, then keeps one per address. It did it the other way round, so removing one of two people sharing an address could skip the other. An empty `playerIds` is now refused instead of meaning everyone.
+- "No emails went out" is said, and the History row removed, only when Resend refused every email with a 4xx. A dropped connection, 5xx or unreadable batch reply keeps the row and says some may have gone out. A PDF send of more than one window is never called clean.
+- Logic in `_shared/broadcastDelivery.ts`, tests in `web/src/lib/broadcastDelivery.test.ts` (Resend mocked).
+- Left out: an idempotency key (each send's unsubscribe links differ, so a retry isn't the same content). Known gap: someone unsubscribing during a long PDF send shifts the windows, so one person can be skipped.
 
 ## 2026-12-27 — Email drafts: the table (#1439)
 

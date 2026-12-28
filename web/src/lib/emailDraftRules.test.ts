@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import {
+  NO_FILTERS, draftPreview, draftTime, emptyContent, hasWords, listNames, nothingWasSent, parseFilters, sameContent,
+} from "./emailDraftRules";
+
+describe("email draft rules", () => {
+  it("reads stored filters and ignores what it can't read", () => {
+    expect(parseFilters({ source: "import", addedSince: "2026-12-01", search: "a" })).toEqual({
+      source: "import", addedSince: "2026-12-01", search: "a",
+    });
+    expect(parseFilters({ source: "nope", search: 3 })).toEqual(NO_FILTERS);
+    expect(parseFilters(null)).toEqual(NO_FILTERS);
+  });
+
+  it("order of removed people is not a change; a filter is", () => {
+    const a = { ...emptyContent("x@y.co"), excluded: ["1", "2"] };
+    expect(sameContent(a, { ...a, excluded: ["2", "1"] })).toBe(true);
+    expect(sameContent(a, { ...a, filters: { ...NO_FILTERS, search: "bob" } })).toBe(false);
+  });
+
+  it("blank space is not words", () => {
+    expect(hasWords({ subject: " ", body: "\n" })).toBe(false);
+    expect(hasWords({ subject: "", body: "Hi" })).toBe(true);
+  });
+
+  it("previews the first line without tags", () => {
+    expect(draftPreview("\n\n  Hello there \nmore", false)).toBe("Hello there");
+    expect(draftPreview("<style>p{color:red}</style><h2>Big&nbsp;news &amp; more</h2><p>x</p>", true)).toBe("Big news & more");
+    expect(draftPreview("2 < 3 > 1", false)).toBe("2 < 3 > 1");
+    expect(draftPreview("<p></p>", true)).toBe("");
+  });
+
+  it("dates a draft", () => {
+    const now = new Date(2026, 11, 27, 18, 0);
+    expect(draftTime(new Date(2026, 11, 27, 14, 14).toISOString(), now)).toBe("today, 2:14 PM");
+    expect(draftTime(new Date(2026, 11, 26, 9, 5).toISOString(), now)).toBe("Dec 26, 9:05 AM");
+    expect(draftTime(new Date(2025, 11, 26, 9, 5).toISOString(), now)).toBe("Dec 26, 2025, 9:05 AM");
+  });
+
+  it("lists names", () => {
+    expect(listNames(["a"])).toBe("a");
+    expect(listNames(["a", "b", "c"])).toBe("a, b and c");
+  });
+
+  it("only a clean refusal counts as nothing sent", () => {
+    expect(nothingWasSent(400, "no_recipients")).toBe(true);
+    expect(nothingWasSent(502, "Resend rejected the send — no emails went out.")).toBe(true);
+    expect(nothingWasSent(500, "internal_error")).toBe(false);
+    expect(nothingWasSent(504, "timeout")).toBe(false);
+    expect(nothingWasSent(undefined, "Failed to fetch")).toBe(false);
+  });
+});

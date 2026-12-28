@@ -1,0 +1,304 @@
+import { test, expect, type Page } from "@playwright/test";
+
+// Email > Drafts (#1438): save, reopen, delete and send. Supabase is mocked at
+// the network layer and anything unmocked is refused, so no email can go out.
+
+const T0 = "2026-12-14T00:00:00Z";
+const ORG = { id: "org-1", name: "Demo Club", slug: "demo", contact_email: "club@example.com", created_at: T0, updated_at: T0, deleted_at: null };
+const PEOPLE = [["p-1", "Ann", "One"], ["p-2", "Bob", "Two"], ["p-3", "Cy", "Three"]].map(([id, first_name, last_name]) => ({
+  id, first_name, last_name, email: `${first_name.toLowerCase()}@example.com`, phone: null, city: null, state: null,
+}));
+type Draft = Record<string, unknown> & { id: string; updated_at: string };
+const draft = (id: string, x: Record<string, unknown> = {}): Draft => ({
+  id, organization_id: "org-1", subject: "Race team reminder", body: "Bring water.\nSee you there.", body_is_html: false,
+  reply_to: "ron@example.com", excluded_player_ids: ["p-2"], recipient_filters: { source: "all", addedSince: "", search: "" },
+  attachment_names: [], send_started_at: null, created_by: "u-1", created_at: T0, updated_at: "2026-12-20T10:00:00.000001+00:00", ...x,
+});
+type Mock = {
+  drafts: Draft[];
+  sends: Record<string, unknown>[];
+  failNext: { method: string; status?: number } | null;
+  failReads?: boolean;
+  sendReply: { status: number; body: unknown } | null;
+  /** Runs when a send reaches the server. */
+  onSend?: () => void | Promise<void>;
+};
+
+async function open(page: Page, drafts: Draft[] = [], query = ""): Promise<Mock> {
+  const m: Mock = { drafts, sends: [], failNext: null, sendReply: null };
+  let n = 0;
+  const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+  const user = { id: "u-1", aud: "authenticated", role: "authenticated", email: "org@example.com", app_metadata: {}, user_metadata: {}, created_at: T0 };
+  const session = { access_token: "mock", refresh_token: "mock", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user };
+  const host = new URL(process.env.E2E_SUPABASE_URL || "http://127.0.0.1:54321").hostname;
+  await page.addInitScript(([k, s]) => localStorage.setItem(k, JSON.stringify(s)), [`sb-${host.split(".")[0]}-auth-token`, session] as const);
+  await page.route(/\/(rest|auth|functions|storage|realtime)\/v1\//, (r) => r.abort());
+  await page.route("**/auth/v1/**", (r) => r.fulfill(json({ user })));
+  await page.route("**/functions/v1/send-contact-broadcast", async (route) => {
+    const body = route.request().postDataJSON();
+    m.sends.push(body);
+    await m.onSend?.();
+    const r = m.sendReply ?? { status: 200, body: { broadcastId: "b", recipientCount: body.playerIds.length, sent: body.playerIds.length } };
+    return route.fulfill(json(r.body, r.status));
+  });
+  await page.route("**/rest/v1/**", async (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    const single = (req.headers()["accept"] ?? "").includes("vnd.pgrst.object");
+    const pick = (rows: unknown[]) => route.fulfill(json(single ? (rows[0] ?? null) : rows));
+    const table = u.pathname.split("/").pop();
+    if (table === "organizations") return pick([ORG]);
+    if (table === "organization_members") return pick([{ role: "staff" }]);
+    if (table === "organization_contacts") return pick(PEOPLE.map((p) => ({ player_id: p.id, source: "import", unsubscribed_at: null, created_at: T0 })));
+    if (table === "players") return pick(PEOPLE);
+    if (table !== "email_drafts") return pick([]);
+    const method = req.method();
+    if (m.failNext?.method === method) {
+      m.failNext = null;
+      return route.fulfill(json({ message: "boom" }, 400));
+    }
+    const eq = (k: string) => u.searchParams.get(k)?.replace(/^eq\./, "");
+    const hits = m.drafts.filter((d) => (!eq("id") || d.id === eq("id")) && (!eq("updated_at") || d.updated_at === eq("updated_at")));
+    const stamp = () => `2026-12-27T10:00:00.${String(++n).padStart(6, "0")}+00:00`;
+    if (method === "GET") return m.failReads ? route.fulfill(json({ message: "boom" }, 400)) : pick(hits);
+    if (method === "POST") {
+      const d = draft(`new-${++n}`, { ...req.postDataJSON(), updated_at: stamp() });
+      m.drafts.push(d);
+      return route.fulfill(json(single ? d : [d], 201));
+    }
+    if (method === "PATCH") {
+      for (const d of hits) Object.assign(d, req.postDataJSON(), { updated_at: stamp() });
+      return pick(hits);
+    }
+    m.drafts.splice(0, m.drafts.length, ...m.drafts.filter((d) => !hits.includes(d)));
+    return pick(hits);
+  });
+  await page.goto(`/admin/demo/email${query}`);
+  await expect(page.getByRole("tab", { name: "Compose" })).toBeVisible();
+  return m;
+}
+const subject = (p: Page) => p.getByLabel("Subject");
+const message = (p: Page) => p.getByLabel("Message", { exact: true });
+const btn = (p: Page, name: string | RegExp) => p.getByRole("button", { name });
+const tab = (p: Page, name: string) => p.getByRole("tab", { name, exact: true });
+const confirmSend = async (p: Page) => {
+  await p.getByLabel(/I have permission/).check();
+  await btn(p, /^Send to/).click();
+  await btn(p, "Send now").click();
+};
+
+for (const width of [320, 390, 430, 1280]) {
+  test(`every screen fits, ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const fits = async (name: string) => {
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(over, `no sideways scroll: ${name}`).toBeLessThanOrEqual(0);
+      const small = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("[role=tabpanel] button, [role=tablist] button, [role=tabpanel] input:not([type=checkbox]):not([type=file]), [role=tabpanel] select, [role=dialog] button")]
+          .filter((e) => e.offsetParent && e.getBoundingClientRect().height < 43.5).map((e) => e.textContent || e.id));
+      expect(small, `44px targets: ${name}`).toEqual([]);
+      await page.screenshot({ path: `test-results/email-drafts-${name}-${width}.png`, fullPage: true });
+    };
+    const long = "Wolfeschlegelsteinhausenbergerdorff".repeat(3);
+    await open(page, [
+      draft("d1", { attachment_names: ["race-team-schedule-and-parking-map.pdf"] }),
+      draft("d2", { subject: long, body: `<p>${long}</p>`, body_is_html: true, send_started_at: T0 }),
+      draft("d3", { subject: "", body: "" }),
+    ], "?tab=drafts");
+    await expect(page.getByText("No subject")).toBeVisible();
+    await fits("list");
+    await btn(page, "Delete draft: Race team reminder").click();
+    await fits("delete");
+    await btn(page, "Keep draft").click();
+    await btn(page, /^Race team reminder/).click();
+    await expect(page.getByText(/This draft had race-team/)).toBeVisible();
+    await btn(page, "Review recipients").click();
+    await fits("compose");
+    await subject(page).fill("Changed");
+    await btn(page, "New email").click();
+    await expect(page.getByRole("dialog")).toContainText("Save your changes first?");
+    await fits("unsaved");
+    await btn(page, "Don't save").click();
+    await tab(page, "Drafts").click();
+    await btn(page, new RegExp(`^${long}`)).click();
+    await expect(page.getByText(/This may already have been sent/)).toBeVisible();
+    await fits("maybe-sent");
+  });
+}
+
+test("save, refresh, reopen: everything comes back", async ({ page }) => {
+  const m = await open(page);
+  await expect(page.getByText("Write a subject or message to save a draft.")).toBeVisible();
+  await subject(page).fill("Spring league");
+  await message(page).fill("<p>Hello</p>");
+  await tab(page, "HTML").click();
+  await page.getByLabel("Reply-to address").fill("me@example.com");
+  await page.getByLabel("Filter by source").selectOption("import");
+  await btn(page, "Review recipients").click();
+  await btn(page, "Remove").first().click();
+  await btn(page, "Save draft").click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await expect(page).toHaveURL(/draft=new-/);
+  expect(m.drafts).toHaveLength(1);
+  await page.reload();
+  await expect(subject(page)).toHaveValue("Spring league");
+  await expect(message(page)).toHaveValue("<p>Hello</p>");
+  await expect(tab(page, "HTML")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByLabel("Reply-to address")).toHaveValue("me@example.com");
+  await expect(page.getByLabel("Filter by source")).toHaveValue("import");
+  await expect(page.getByText("1 removed")).toBeVisible();
+  await expect(btn(page, "Send to 2 contacts")).toBeVisible();
+  // Saving again changes the same draft.
+  await subject(page).fill("Spring league 2");
+  await btn(page, "Save draft").click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  expect(m.drafts.map((d) => d.subject)).toEqual(["Spring league 2"]);
+  expect(m.sends).toHaveLength(0);
+});
+
+test("changing tab keeps the words; the empty list points to writing", async ({ page }) => {
+  await open(page);
+  await subject(page).fill("Half written");
+  await tab(page, "History").click();
+  await expect(page.getByText(/^No emails yet\./)).toBeVisible();
+  await tab(page, "Drafts").click();
+  await expect(page.getByText(/^No drafts yet\./)).toBeVisible();
+  await btn(page, "Write an email").click();
+  await expect(subject(page)).toHaveValue("Half written");
+});
+
+test("delete asks first, and a failed delete keeps the draft", async ({ page }) => {
+  const m = await open(page, [draft("d1"), draft("d2", { subject: "Other" })], "?tab=drafts");
+  await btn(page, "Delete draft: Race team reminder").click();
+  await btn(page, "Keep draft").click();
+  expect(m.drafts).toHaveLength(2);
+  m.failNext = { method: "DELETE" };
+  await btn(page, "Delete draft: Race team reminder").click();
+  await btn(page, "Delete draft").last().click();
+  await expect(page.getByText(/Couldn't delete this draft/)).toBeVisible();
+  expect(m.drafts).toHaveLength(2);
+  await btn(page, "Delete draft: Race team reminder").click();
+  await btn(page, "Delete draft").last().click();
+  await expect(page.getByText("Draft deleted.")).toBeVisible();
+  await expect(btn(page, /^Race team reminder/)).toHaveCount(0);
+  expect(m.drafts.map((d) => d.id)).toEqual(["d2"]);
+});
+
+test("sending a draft claims it, sends once, and removes it", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  await subject(page).fill("Edited, not saved");
+  let claimed: unknown;
+  m.onSend = () => {
+    claimed = m.drafts[0]?.send_started_at;
+  };
+  await confirmSend(page);
+  await expect(page.getByText(/being sent to 2 contacts/)).toBeInViewport();
+  expect(claimed).toBeTruthy();
+  expect(m.sends).toHaveLength(1);
+  expect(m.sends[0]).toMatchObject({ subject: "Edited, not saved", playerIds: expect.arrayContaining(["p-1", "p-3"]) });
+  expect(m.sends[0].playerIds).not.toContain("p-2");
+  expect(m.drafts).toHaveLength(0);
+  await expect(subject(page)).toHaveValue("");
+  await expect(page).not.toHaveURL(/draft=/);
+});
+
+test("a send that finishes while History is open leaves you there", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  let release = () => {};
+  m.onSend = () => new Promise<void>((r) => (release = r));
+  await confirmSend(page);
+  await expect.poll(() => m.sends.length).toBe(1);
+  await tab(page, "Drafts").click();
+  await expect(page.getByText(/An email is going out/)).toBeVisible();
+  await tab(page, "History").click();
+  release();
+  await expect(page.getByText(/being sent to 2 contacts/)).toBeVisible();
+  await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true");
+  expect(m.drafts).toHaveLength(0);
+});
+
+test("a draft someone else changed or sent is not sent or overwritten", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  await subject(page).fill("Mine");
+  Object.assign(m.drafts[0], { subject: "Theirs", updated_at: "2026-12-26T00:00:00.000001+00:00" });
+  await btn(page, "Save draft").click();
+  await expect(page.getByRole("dialog")).toContainText("Someone changed this draft");
+  await btn(page, "Keep editing").click();
+  await expect(subject(page)).toHaveValue("Mine");
+  m.drafts.splice(0);
+  await confirmSend(page);
+  await expect(page.getByRole("dialog")).toContainText("This draft was sent or deleted");
+  await expect(page.getByRole("dialog")).toContainText("Nothing was sent just now.");
+  expect(m.sends).toHaveLength(0);
+  await btn(page, "Save as new draft").click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  expect(m.drafts.map((d) => d.subject)).toEqual(["Mine"]);
+});
+
+test("a refused send frees the draft; an unclear one marks it", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  m.sendReply = { status: 400, body: { error: "no_recipients" } };
+  await confirmSend(page);
+  await expect(page.getByText(/Nothing was sent\./)).toBeVisible();
+  expect(m.drafts[0].send_started_at).toBeNull();
+  m.sendReply = { status: 500, body: { error: "internal_error" } };
+  await btn(page, /^Send to/).click();
+  await btn(page, "Send now").click();
+  await expect(page.getByText(/may have gone out/)).toBeVisible();
+  expect(m.drafts[0].send_started_at).toBeTruthy();
+  await tab(page, "Drafts").click();
+  await expect(page.getByText(/May already have been sent/)).toBeVisible();
+});
+
+test("sent, but the draft could not be removed", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  m.failNext = { method: "DELETE" };
+  await confirmSend(page);
+  await expect(page.getByText(/Sent to 2 contacts, but the draft is still listed/)).toBeVisible();
+  await btn(page, "Remove draft").click();
+  await expect(page.getByText(/still listed/)).toHaveCount(0);
+  expect(m.drafts).toHaveLength(0);
+});
+
+test("unsaved words are asked about, on links too", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  await message(page).fill("New words");
+  await page.evaluate(() => {
+    const a = document.createElement("a");
+    a.href = "/admin/demo/tournaments";
+    a.textContent = "Elsewhere";
+    document.querySelector("[role=tabpanel]")!.prepend(a);
+  });
+  await page.getByRole("link", { name: "Elsewhere" }).click();
+  await btn(page, "Keep editing").click();
+  await expect(message(page)).toHaveValue("New words");
+  m.failNext = { method: "PATCH" };
+  await btn(page, "New email").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save draft" }).click();
+  await expect(page.getByText(/Couldn't save\. Your words are still here/)).toBeVisible();
+  await expect(message(page)).toHaveValue("New words");
+  await btn(page, "New email").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save draft" }).click();
+  await expect(message(page)).toHaveValue("");
+  expect(m.drafts[0].body).toBe("New words");
+});
+
+test("a list or draft that won't load says so, and can be retried", async ({ page }) => {
+  const m = await open(page, [draft("d1")]);
+  m.failReads = true;
+  await tab(page, "Drafts").click();
+  await expect(page.getByText("Couldn't load your drafts.")).toBeVisible();
+  m.failReads = false;
+  await btn(page, "Try again").click();
+  await expect(btn(page, /^Race team reminder/)).toBeVisible();
+  m.failReads = true;
+  await btn(page, /^Race team reminder/).click();
+  await expect(page.getByText("Couldn't open this draft.")).toBeVisible();
+  m.failReads = false;
+  await btn(page, "Try again").click();
+  await expect(subject(page)).toHaveValue("Race team reminder");
+  await page.goto("/admin/demo/email?draft=gone");
+  await expect(page.getByText("This draft was sent or deleted.")).toBeVisible();
+  await btn(page, "Write an email").click();
+  await expect(subject(page)).toHaveValue("");
+});

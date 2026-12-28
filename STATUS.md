@@ -5,6 +5,16 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-27 — Email drafts: the screen (#1438)
+
+- Email has a Drafts tab: save, reopen (the draft is in the address, so a refresh keeps it), delete, send. Drafts are the club's, not one person's.
+- Sending claims the draft first, so two people can't send it twice. A send whose result is unclear leaves the draft marked "may already have been sent".
+- Changing tab no longer erases what was typed, and leaving unsaved words asks first. Gap: the browser's Back button isn't covered.
+- PDFs aren't saved; the page names the ones to attach again.
+- A contact-list send where some batches failed now says how many failed (it used to report everyone as sent).
+- Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
+- ⏳ Stacked on the table (#1439), which merges first.
+
 ## 2026-12-27 — Email drafts: the table (#1439)
 
 - Migration `20261227230000_email_drafts.sql`: `email_drafts`, readable and writable by the club's members only. Also stores the

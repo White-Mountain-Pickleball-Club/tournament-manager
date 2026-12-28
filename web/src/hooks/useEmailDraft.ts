@@ -1,0 +1,312 @@
+import { useEffect, useRef, useState } from "react";
+import { supabase } from "../supabase";
+import { readFnError } from "../pages/admin/contactsUi";
+import { fileToBase64 } from "../lib/emailAttachments";
+import { emptyContent, hasWords, nothingWasSent, sameContent, type DraftContent } from "../lib/emailDraftRules";
+import {
+  createDraft, deleteDraft, fetchDraft, updateDraft, type EmailDraft, type Missed,
+} from "../lib/emailDrafts";
+
+const FN = "send-contact-broadcast";
+// Recipients per request when attachments force one-at-a-time sending.
+const SEND_WINDOW = 25;
+type SendReply = {
+  broadcastId: string;
+  recipientCount: number;
+  sent?: number;
+  failed?: number;
+  nextCursor?: number | null;
+};
+
+export type SendProgress = { sent: number; failed: number; total: number };
+export type SaveOutcome = "saved" | "failed" | "missed";
+
+// The email being written on the Email page: its words, the saved draft behind
+// it (if any), and saving and sending it. Lives above the tabs, so looking at
+// History doesn't lose what was typed. `draftId` is the draft in the address.
+export function useEmailDraft({
+  orgId,
+  draftId,
+  onDraftId,
+  defaultReplyTo,
+}: {
+  orgId: string;
+  draftId: string | null;
+  onDraftId: (id: string | null) => void;
+  defaultReplyTo: string;
+}) {
+  const [draft, setDraft] = useState<EmailDraft | null>(null);
+  const [baseline, setBaseline] = useState<DraftContent>(() => emptyContent(defaultReplyTo));
+  // attachmentNames in here are the ones still to be attached again.
+  const [words, setWords] = useState<DraftContent>(baseline);
+  const [files, setFiles] = useState<File[]>([]);
+  // Changes whenever different words are put in the form, so per-send answers
+  // (permission, preview) start over.
+  const [formKey, setFormKey] = useState(0);
+
+  const [loadProblem, setLoadProblem] = useState<{ id: string; why: "failed" | "gone" } | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [missed, setMissed] = useState<{ why: Missed; onSend: boolean } | null>(null);
+
+  const [sending, setSending] = useState(false);
+  const [progress, setProgress] = useState<SendProgress | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+  const [sentMsg, setSentMsg] = useState<string | null>(null);
+  const [leftover, setLeftover] = useState<{ draft: EmailDraft; count: number; failed: boolean } | null>(null);
+
+  // A save or send can finish after the person changed tab or left the page:
+  // use the address as it is then, and none at all once this is gone.
+  const setAddress = useRef(onDraftId);
+  useEffect(() => {
+    setAddress.current = onDraftId;
+  });
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  const attached = files.map((f) => f.name);
+  const missingFiles = words.attachmentNames.filter((n) => !attached.includes(n));
+  const content: DraftContent = { ...words, attachmentNames: [...attached, ...missingFiles] };
+  const changed = !sameContent(content, baseline);
+  const canSave = changed && (hasWords(content) || draft !== null);
+
+  const show = (c: DraftContent, d: EmailDraft | null) => {
+    setWords(c);
+    setBaseline(c);
+    setDraft(d);
+    setFiles([]);
+    setSavedAt(null);
+    setSaveFailed(false);
+    setSendError(null);
+    setFormKey((k) => k + 1);
+  };
+  const startNew = () => {
+    show(emptyContent(defaultReplyTo), null);
+    setLoadProblem(null);
+    onDraftId(null);
+  };
+
+  // The address lost its draft (the sidebar's Email link): start a new one.
+  const [lastId, setLastId] = useState(draftId);
+  if (lastId !== draftId) {
+    setLastId(draftId);
+    if (draftId === null && draft) show(emptyContent(defaultReplyTo), null);
+  }
+
+  const waiting = draftId !== null && draft?.id !== draftId;
+  const problem = waiting && loadProblem?.id === draftId ? loadProblem.why : null;
+  useEffect(() => {
+    if (!waiting || !draftId) return;
+    let cancelled = false;
+    fetchDraft(orgId, draftId).then(
+      (d) => {
+        if (cancelled) return;
+        setRetrying(false);
+        if (!d) setLoadProblem({ id: draftId, why: "gone" });
+        else {
+          setLoadProblem(null);
+          show(d.content, d);
+        }
+      },
+      () => {
+        if (cancelled) return;
+        setRetrying(false);
+        setLoadProblem({ id: draftId, why: "failed" });
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId, draftId, waiting, attempt]);
+
+  /** Put a draft in the form. The caller has already dealt with unsaved words. */
+  const open = (id: string) => {
+    setSentMsg(null);
+    setLoadProblem(null);
+    if (id === draft?.id) setDraft(null); // read it again; someone may have changed it
+    onDraftId(id);
+  };
+
+  const accept = (d: EmailDraft, c: DraftContent) => {
+    setDraft(d);
+    setBaseline(c);
+    setSavedAt(d.version);
+    if (mounted.current) setAddress.current(d.id);
+  };
+
+  const save = async (asNew = false): Promise<SaveOutcome> => {
+    if (saving) return "failed";
+    setSaving(true);
+    setSaveFailed(false);
+    try {
+      if (draft && !asNew) {
+        const r = await updateDraft(orgId, draft, content);
+        if (!r.ok) {
+          setMissed({ why: r.why, onSend: false });
+          return "missed";
+        }
+        accept(r.draft, content);
+      } else {
+        accept(await createDraft(orgId, content), content);
+      }
+      return "saved";
+    } catch {
+      setSaveFailed(true);
+      return "failed";
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const removeLeftover = async (d: EmailDraft, count: number) => {
+    let gone = false;
+    try {
+      gone = await deleteDraft(orgId, d);
+    } catch {
+      /* said below */
+    }
+    setLeftover(gone ? null : { draft: d, count, failed: true });
+  };
+
+  const send = async (playerIds: string[]) => {
+    const sentContent = content;
+    const replyTo = content.replyTo.trim();
+    setSendError(null);
+    setSentMsg(null);
+    setProgress(null);
+    setSending(true);
+    let claimed: EmailDraft | null = null;
+    let sent = 0;
+    let failed = 0;
+
+    // Said after a send that stopped. `clean`: known that nothing went out.
+    const stopped = async (message: string, clean: boolean) => {
+      if (claimed && clean) {
+        try {
+          const r = await updateDraft(orgId, claimed, sentContent, null);
+          if (r.ok) setDraft(r.draft);
+        } catch {
+          /* it stays marked, which only makes the page warn */
+        }
+      }
+      setSendError(
+        clean
+          ? `${message} Nothing was sent.`
+          : `${message} Some of these emails may have gone out. Check History before sending again.`,
+      );
+    };
+
+    try {
+      if (draft) {
+        // Save it and claim it in one step: only one person's claim can match.
+        try {
+          const r = await updateDraft(orgId, draft, sentContent, new Date().toISOString());
+          if (!r.ok) {
+            setMissed({ why: r.why, onSend: true });
+            return;
+          }
+          claimed = r.draft;
+          setDraft(r.draft);
+          setBaseline(sentContent);
+        } catch {
+          setSendError("Couldn't reach the server, so nothing was sent. Try again.");
+          return;
+        }
+      }
+
+      const base = {
+        organizationId: orgId,
+        subject: content.subject.trim(),
+        body: content.body,
+        consent: true,
+        playerIds,
+        bodyIsHtml: content.bodyIsHtml,
+        ...(replyTo ? { replyTo } : {}),
+      };
+      const encoded = await Promise.all(
+        files.map(async (f) => ({ filename: f.name, contentBase64: await fileToBase64(f) })),
+      );
+      // Without attachments one call sends to everyone; with them the function
+      // sends a window at a time until nextCursor is null.
+      let cursor: number | null = 0;
+      let broadcastId: string | undefined;
+      let total = playerIds.length;
+      if (files.length > 0) setProgress({ sent, failed, total });
+      while (cursor !== null) {
+        const { data, error } = await supabase.functions.invoke(FN, {
+          body: files.length > 0 ? { ...base, attachments: encoded, cursor, limit: SEND_WINDOW, broadcastId } : base,
+        });
+        if (error) {
+          const reason = await readFnError(error);
+          const status = (error as { context?: { status?: number } }).context?.status;
+          const count = sent > 0 ? ` ${sent} of ${total} ${sent === 1 ? "email was" : "emails were"} sent before the error.` : "";
+          const clean = broadcastId === undefined && nothingWasSent(status, reason);
+          await stopped(`${reason.replace(/[.\s]+$/, "")}.${count}`, clean);
+          return;
+        }
+        const r = data as SendReply;
+        total = r.recipientCount ?? total;
+        failed += r.failed ?? 0;
+        sent += r.sent ?? total;
+        broadcastId = r.broadcastId;
+        cursor = r.nextCursor ?? null;
+        if (files.length > 0) setProgress({ sent, failed, total });
+      }
+
+      if (claimed) {
+        const d = claimed;
+        await removeLeftover(d, sent);
+      }
+      const people = `${sent} contact${sent === 1 ? "" : "s"}`;
+      setSentMsg(
+        failed > 0
+          ? `Your message was sent to ${people}; ${failed} failed. Track it on the History tab.`
+          : `Your message is being sent to ${people}. Track it on the History tab.`,
+      );
+      show(emptyContent(defaultReplyTo), null);
+      if (mounted.current) setAddress.current(null);
+    } catch (e) {
+      await stopped(`${(e as { message?: string })?.message ?? "The send failed"}.`.replace(/\.+$/, "."), false);
+    } finally {
+      setSending(false);
+      setProgress(null);
+    }
+  };
+
+  /** The draft in the form was deleted from the list. Unsaved words stay, as a new email. */
+  const forget = (id: string) => {
+    if (id !== draftId && id !== draft?.id) return;
+    if (changed) {
+      setBaseline(emptyContent(defaultReplyTo));
+      setDraft(null);
+      setSavedAt(null);
+      onDraftId(null);
+    } else startNew();
+  };
+
+  return {
+    words, setWords, files, setFiles, formKey, missingFiles,
+    draft, changed, canSave,
+    loading: waiting && problem === null,
+    problem, retrying,
+    retry: () => {
+      setRetrying(true);
+      setAttempt((n) => n + 1);
+    },
+    open, startNew, forget,
+    save, saving, saveFailed, savedAt,
+    missed, clearMissed: () => setMissed(null),
+    send, sending, progress, sendError, sentMsg,
+    leftover, removeLeftover,
+  };
+}
+export type EmailDraftState = ReturnType<typeof useEmailDraft>;

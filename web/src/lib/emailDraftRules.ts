@@ -1,0 +1,91 @@
+// What a saved email draft holds and how it reads in a list. Pure (no Supabase
+// import), so it is unit-tested; the queries are in lib/emailDrafts.
+import type { SourceFilter } from "./contactSource";
+
+export type RecipientFilters = { source: SourceFilter; addedSince: string; search: string };
+
+export type DraftContent = {
+  subject: string;
+  body: string;
+  bodyIsHtml: boolean;
+  replyTo: string;
+  filters: RecipientFilters;
+  excluded: string[];
+  /** PDFs that go with it. Only the names are saved, never the files. */
+  attachmentNames: string[];
+};
+
+export const NO_FILTERS: RecipientFilters = { source: "all", addedSince: "", search: "" };
+
+export const emptyContent = (replyTo: string): DraftContent => ({
+  subject: "",
+  body: "",
+  bodyIsHtml: false,
+  replyTo,
+  filters: NO_FILTERS,
+  excluded: [],
+  attachmentNames: [],
+});
+
+const SOURCES: SourceFilter[] = ["all", "registrant", "import", "manual"];
+
+/** Filters as stored (jsonb). Anything unreadable falls back to no filter. */
+export function parseFilters(raw: unknown): RecipientFilters {
+  const f = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  return {
+    source: SOURCES.find((s) => s === f.source) ?? "all",
+    addedSince: typeof f.addedSince === "string" ? f.addedSince : "",
+    search: typeof f.search === "string" ? f.search : "",
+  };
+}
+
+export function sameContent(a: DraftContent, b: DraftContent): boolean {
+  const key = (c: DraftContent) =>
+    JSON.stringify([
+      c.subject, c.body, c.bodyIsHtml, c.replyTo,
+      c.filters.source, c.filters.addedSince, c.filters.search,
+      [...c.excluded].sort(), [...c.attachmentNames].sort(),
+    ]);
+  return key(a) === key(b);
+}
+
+export const hasWords = (c: Pick<DraftContent, "subject" | "body">): boolean =>
+  c.subject.trim() !== "" || c.body.trim() !== "";
+
+const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
+
+/** First line of the message for the list, without HTML tags. */
+export function draftPreview(body: string, isHtml: boolean): string {
+  const text = isHtml
+    ? body
+        .replace(/<(style|script|head)\b[\s\S]*?<\/\1>/gi, " ")
+        .replace(/<br\s*\/?>|<\/(p|div|h[1-6]|li|tr)>/gi, "\n")
+        .replace(/<[^>]*>/g, " ")
+        .replace(/&(nbsp|amp|lt|gt|quot|#39);/g, (_, e: string) => ENTITIES[e])
+    : body;
+  const line = text.split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean) ?? "";
+  return line.slice(0, 200);
+}
+
+/** "today, 2:14 PM", "Dec 27, 2:14 PM", with the year when it isn't this one. */
+export function draftTime(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return `today, ${time}`;
+  const day = d.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(d.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  });
+  return `${day}, ${time}`;
+}
+
+export const listNames = (names: string[]): string =>
+  names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+/** True only when the send function refused before any email went out. A
+ *  timeout or crash is not proof, so the draft then stays marked. */
+export function nothingWasSent(status: number | undefined, message: string): boolean {
+  if (status !== undefined && status >= 400 && status < 500 && status !== 408) return true;
+  return /no emails went out/i.test(message);
+}

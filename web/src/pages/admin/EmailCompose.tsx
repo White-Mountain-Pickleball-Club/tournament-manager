@@ -63,8 +63,6 @@ export function EmailCompose({
   // never be emailed, so `emailable` already excludes them.)
   const { words, setWords } = email;
   const { source: sourceFilter, addedSince, search } = words.filters;
-  const setFilter = (f: Partial<RecipientFilters>) =>
-    setWords((w) => ({ ...w, filters: { ...w.filters, ...f } }));
   const excluded = useMemo(() => new Set(words.excluded), [words.excluded]);
   const [showList, setShowList] = useState(false);
 
@@ -91,10 +89,6 @@ export function EmailCompose({
     () => (contacts ?? []).filter((c) => c.email && !c.unsubscribed),
     [contacts],
   );
-  const { setListed } = email;
-  useEffect(() => {
-    setListed(contacts && !loadFailed ? emailable.map((c) => c.playerId) : null);
-  }, [contacts, loadFailed, emailable, setListed]);
   // Why someone on the contact list isn't a recipient — shown so a short list
   // is explainable rather than mysterious.
   const noEmailCount = useMemo(() => (contacts ?? []).filter((c) => !c.email).length, [contacts]);
@@ -116,8 +110,8 @@ export function EmailCompose({
     });
   }, [emailable, search, sourceFilter, addedSince]);
 
-  // People who joined after the draft was saved are left out until the sender
-  // says so. Only those the filters would include are worth asking about.
+  // People the filters didn't match when the draft was saved are left out until
+  // the sender says so.
   const { known } = words;
   const joined = useMemo(() => {
     const ids = new Set(joinedSince({ known, excluded: [...excluded] }, matched.map((c) => c.playerId)));
@@ -128,6 +122,17 @@ export function EmailCompose({
     return matched.filter((c) => !excluded.has(c.playerId) && !undecided.has(c.playerId));
   }, [matched, excluded, joined]);
   const joinedIds = joined.map((c) => c.playerId);
+  const { setListed } = email;
+  useEffect(() => {
+    setListed(contacts && !loadFailed ? matched.filter((c) => !joined.includes(c)).map((c) => c.playerId) : null);
+  }, [contacts, loadFailed, matched, joined, setListed]);
+  const setFilter = (f: Partial<RecipientFilters>) =>
+    setWords((w) => ({
+      ...w,
+      filters: { ...w.filters, ...f },
+      // Whoever a different filter brings in was chosen, except people still being asked about.
+      known: w.known && [...new Set([...w.known, ...emailable.map((c) => c.playerId).filter((id) => !joinedIds.includes(id))])],
+    }));
   const joinedWord = joined.length === 1 ? "person" : "people";
   const recipientIds = useMemo(() => recipients.map((c) => c.playerId), [recipients]);
 
@@ -218,9 +223,15 @@ export function EmailCompose({
               </div>
             </div>
 
+            {email.draft && known === null && (
+              <div style={{ ...statusPanelStyle("warn"), marginTop: 12 }} role="status">
+                Your contacts hadn't loaded when this draft was saved, so anyone new since then is included. Check the recipients before sending.
+              </div>
+            )}
+
             {joined.length > 0 && (
               <div style={{ ...statusPanelStyle("warn"), marginTop: 12, overflowWrap: "anywhere" }} role="status">
-                <strong>{joined.length} new {joinedWord}</strong> joined your contacts since this draft was saved and won't get it unless you add them:{" "}
+                <strong>{joined.length} new {joinedWord}</strong> {joined.length === 1 ? "is" : "are"} on this list since this draft was saved. They won't get it unless you add them:{" "}
                 {firstNames(joined.map((c) => `${c.firstName} ${c.lastName}`.trim() || c.email || "Unnamed player"))}.
                 <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20 }}>
                   <button
@@ -333,7 +344,6 @@ function ComposeForm({
   const [consent, setConsent] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const returnTo = useRef<HTMLElement | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   // PDF attachments go one recipient at a time (see useEmailDraft).
   const [attachRejections, setAttachRejections] = useState<AttachmentRejection[]>([]);
@@ -371,6 +381,7 @@ function ComposeForm({
   // Reply-to: club default if set, else the sending admin's email. Editable per send.
   const [savingDefault, setSavingDefault] = useState(false);
   const [savedDefault, setSavedDefault] = useState(false);
+  const [defaultFailed, setDefaultFailed] = useState(false);
 
   const replyToTrimmed = replyTo.trim();
   const replyToValid = replyToTrimmed.length === 0 || EMAIL_RE.test(replyToTrimmed);
@@ -393,14 +404,14 @@ function ComposeForm({
 
   const saveAsDefault = async () => {
     setSavingDefault(true);
-    setError(null);
+    setDefaultFailed(false);
     try {
       const { error: upErr } = await supabase
         .from("organizations")
         .update({ contact_email: replyToTrimmed })
         .eq("id", orgId);
       if (upErr) {
-        setError(upErr.message);
+        setDefaultFailed(true);
         return;
       }
       onDefaultReplyTo(replyToTrimmed);
@@ -574,7 +585,7 @@ function ComposeForm({
         id="email-reply-to"
         type="email"
         value={replyTo}
-        onChange={(e) => { set({ replyTo: e.target.value }); setSavedDefault(false); }}
+        onChange={(e) => { set({ replyTo: e.target.value }); setSavedDefault(false); setDefaultFailed(false); }}
         placeholder={senderEmail || "replies@yourclub.com"}
         disabled={sending}
         style={{ ...fieldStyle, marginBottom: 6, ...(replyToValid ? null : { borderColor: dangerFg }) }}
@@ -604,6 +615,7 @@ function ComposeForm({
           </button>
         )}
         {savedDefault && <span style={{ fontSize: 12, color: successFg, fontWeight: 600 }}>✓ Saved as club default</span>}
+        {defaultFailed && <span role="alert" style={{ fontSize: 12, color: dangerFg }}>Couldn't save the club default. Try again.</span>}
       </div>
 
       <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13, color: inkSoft, marginBottom: 14, cursor: "pointer" }}>
@@ -611,9 +623,9 @@ function ComposeForm({
         <span>I have permission to email these contacts. They are members, registrants, or people who opted in to hear from this club.</span>
       </label>
 
-      {(error ?? email.sendError) && (
+      {email.sendError && (
         <div style={{ marginBottom: 12 }}>
-          <ActionError message={(error ?? email.sendError)!} />
+          <ActionError message={email.sendError} />
         </div>
       )}
       <div id="email-actions" style={{ display: "flex", flexWrap: "wrap", gap: 10, scrollMarginBlock: 90 }}>

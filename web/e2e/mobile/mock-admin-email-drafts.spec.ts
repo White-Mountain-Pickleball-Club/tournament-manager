@@ -227,6 +227,8 @@ test("a draft someone else changed or sent is not sent or overwritten", async ({
   await btn(page, "Save as new draft").click();
   await expect(page.getByText("Draft saved.")).toBeVisible();
   expect(m.drafts.map((d) => d.subject)).toEqual(["Mine"]);
+  expect(m.drafts[0].send_started_at, "the other copy may have gone out").toBeTruthy();
+  await expect(page.getByText(/may already have been sent/)).toBeVisible();
 });
 
 test("a refused send frees the draft; an unclear one marks it", async ({ page }) => {
@@ -241,7 +243,7 @@ test("a refused send frees the draft; an unclear one marks it", async ({ page })
   await expect(page.getByText(/may have gone out/)).toBeVisible();
   await expect(page.getByText(/internal_error/)).toHaveCount(0);
   // A later refusal doesn't wipe the doubt the unclear send left.
-  m.sendReply = { status: 502, body: { error: "Resend rejected the send — no emails went out. The example.com domain is not verified." } };
+  m.sendReply = { status: 502, body: { error: "Resend rejected the send — no emails went out. resend POST /emails/batch → 403: The example.com domain is not verified." } };
   await btn(page, /^Send to/).click();
   await expect(page.getByRole("dialog")).toContainText("Some people may already have this email.");
   await btn(page, "Send now").click();
@@ -339,20 +341,20 @@ for (const width of [320, 390, 1280]) {
     await page.reload();
     await expect(message(page)).toHaveValue(html);
     await expect(page.getByText("16 removed")).toBeVisible();
-    await expect(page.getByText(/2 new people joined your contacts/)).toContainText("Player60 Test and Player61 Test");
+    await expect(page.getByText(/2 new people are on this list/)).toContainText("Player60 Test and Player61 Test");
     await expect(btn(page, "Send to 44 contacts")).toBeVisible();
     // Saving without deciding doesn't let them in.
     await subject(page).fill("Loon Race Team reminder!");
     await btn(page, "Save draft").click();
     await expect(page.getByText("Draft saved.")).toBeVisible();
     await page.reload();
-    await expect(page.getByText(/2 new people joined/)).toBeVisible();
+    await expect(page.getByText(/2 new people are on this list/)).toBeVisible();
     await btn(page, "Review recipients").click();
     await page.screenshot({ path: `test-results/email-drafts-new-people-${width}.png`, fullPage: true });
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(over, "no sideways scroll").toBeLessThanOrEqual(0);
     await page.getByRole("button", { name: "Add", exact: true }).first().click();
-    await expect(page.getByText(/1 new person joined/)).toBeVisible();
+    await expect(page.getByText(/1 new person is on this list/)).toBeVisible();
     await page.getByLabel(/I have permission/).check();
     await btn(page, "Send to 45 contacts").click();
     await expect(page.getByRole("dialog")).toContainText("1 new person isn't included.");
@@ -372,7 +374,7 @@ for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const people = Array.from({ length: 150 }, (_, i) => ({ ...PEOPLE[0], id: `n-${i}`, first_name: `Newperson${i}`, last_name: "Lastname", email: `n${i}@example.com` }));
     await open(page, [draft("d1")], "?draft=d1", [...PEOPLE, ...people]);
-    const panel = page.getByText(/150 new people joined your contacts/);
+    const panel = page.getByText(/150 new people are on this list/);
     await expect(panel).toContainText("147 more");
     await expect(btn(page, "Leave all out")).toBeVisible();
     // The panel, buttons included, is well under half a phone screen.
@@ -724,3 +726,129 @@ for (const op of ["send", "delete"] as const) {
     await expect(page.getByText(op === "send" ? /being sent to 2 contacts/ : "Draft deleted.")).toBeVisible();
   });
 }
+
+test("a draft someone else is still sending can't be sent as well", async ({ page }) => {
+  const m = await open(page, [draft("d1", { send_started_at: new Date(Date.now() - 20 * 60_000).toISOString() })], "?draft=d1");
+  await confirmSend(page);
+  await expect(page.getByRole("dialog")).toContainText("Someone started sending this draft");
+  await expect(page.getByRole("dialog")).toContainText("Nothing was sent just now.");
+  expect(m.sends).toHaveLength(0);
+});
+
+test("deleting an open draft that may have gone out keeps the warning with its words", async ({ page }) => {
+  const m = await open(page, [draft("d1", { send_started_at: T0 })], "?draft=d1");
+  await subject(page).fill("Mine");
+  await tab(page, "Drafts").click();
+  await btn(page, /^Delete draft/).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete draft" }).click();
+  await expect.poll(() => m.drafts.length).toBe(0);
+  await tab(page, "Compose").click();
+  await expect(subject(page)).toHaveValue("Mine");
+  await expect(page.getByText(/may already have been sent/)).toBeVisible();
+});
+
+test("a copy of a changed draft keeps out people removed there", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  await subject(page).fill("Mine");
+  Object.assign(m.drafts[0], { excluded_player_ids: ["p-3"], updated_at: "2026-12-21T10:00:00+00:00" });
+  await btn(page, "Save draft").click();
+  await btn(page, "Save as new draft").click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  const mine = m.drafts.find((d) => d.subject === "Mine")!;
+  expect([...(mine.excluded_player_ids as string[])].sort()).toEqual(["p-2", "p-3"]);
+  expect(mine.send_started_at).toBeNull();
+  await expect(page.getByText(/will go to/)).toContainText("1 contact");
+});
+
+test("a contact who fits the draft's filters only later is asked about", async ({ page }) => {
+  // p-3 was a contact all along, but didn't match when this was saved.
+  const m = await open(page, [draft("d1", { known_player_ids: ["p-1", "p-2"] })], "?draft=d1");
+  await expect(page.getByText(/1 new person is on this list/)).toBeVisible();
+  await expect(page.getByText(/will go to/)).toContainText("1 contact");
+  // Still asked about after a save and a filter change.
+  await page.getByLabel("Search recipients").fill("example");
+  await btn(page, "Save draft").click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  expect(m.drafts[0].known_player_ids).not.toContain("p-3");
+  await expect(page.getByText(/1 new person is on this list/)).toBeVisible();
+});
+
+test("a draft saved before contacts loaded says so", async ({ page }) => {
+  await open(page, [draft("d1", { known_player_ids: null })], "?draft=d1");
+  await expect(page.getByText(/Your contacts hadn't loaded/)).toBeVisible();
+  await subject(page).fill("Again");
+  await btn(page, "Save draft").click();
+  await expect(page.getByText(/Your contacts hadn't loaded/)).toHaveCount(0);
+});
+
+test("a draft that didn't open can be tapped again", async ({ page }) => {
+  const m = await open(page, [draft("d1", { subject: "First" })]);
+  await tab(page, "Drafts").click();
+  await expect(btn(page, /^First/)).toBeVisible();
+  m.failReads = "d1";
+  await btn(page, /^First/).click();
+  await expect(page.getByText("Couldn't open this draft.")).toBeVisible();
+  m.failReads = false;
+  await tab(page, "Drafts").click();
+  await btn(page, /^First/).click();
+  await expect(subject(page)).toHaveValue("First");
+});
+
+test("each sent draft still listed keeps its own notice", async ({ page }) => {
+  const m = await open(page, [draft("d1", { subject: "First" }), draft("d2", { subject: "Second" }), draft("d3", { subject: "Third" })]);
+  const sendDraft = async (name: RegExp) => {
+    await tab(page, "Drafts").click();
+    await btn(page, name).click();
+    await expect(subject(page)).toHaveValue(name.source.slice(1));
+    await confirmSend(page);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+  m.failNext = { method: "DELETE" };
+  await sendDraft(/^First/);
+  m.failNext = { method: "DELETE" };
+  await sendDraft(/^Second/);
+  await sendDraft(/^Third/);
+  const notice = (name: string) => page.getByRole("alert").filter({ hasText: `“${name}” was sent` });
+  await expect(notice("First")).toBeVisible();
+  await expect(notice("Second")).toBeVisible();
+  await expect(page.getByText(/still listed/)).toHaveCount(2);
+  await notice("First").getByRole("button", { name: "Remove draft" }).click();
+  await expect(notice("First")).toHaveCount(0);
+  await expect(notice("Second")).toBeVisible();
+  expect(m.drafts.map((d) => d.subject)).toEqual(["Second"]);
+});
+
+test("Save draft in the dialog isn't stopped by an earlier email's conflict", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  await expect(subject(page)).toHaveValue("Race team reminder");
+  let release = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  m.onSave = () => gate;
+  await subject(page).fill("Turned away");
+  await btn(page, "Save draft").click();
+  await btn(page, "New email").click();
+  await btn(page, "Don't save").click();
+  await subject(page).fill("Second");
+  await btn(page, "New email").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save draft" }).click();
+  m.drafts[0].updated_at = "2026-12-21T10:00:00+00:00";
+  m.onSave = undefined;
+  release();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(subject(page)).toHaveValue("");
+  expect(m.drafts.map((d) => d.subject)).toEqual(["Race team reminder", "Second"]);
+});
+
+test("a failed club default doesn't hide how a send went", async ({ page }) => {
+  const m = await open(page, [draft("d1", { reply_to: "new@example.com" })], "?draft=d1");
+  await page.route("**/rest/v1/organization_members**", (r) => r.fulfill({ contentType: "application/json", body: '{"role":"owner"}' }));
+  await page.route("**/rest/v1/organizations**", (r) =>
+    r.request().method() === "PATCH" ? r.fulfill({ status: 500, contentType: "application/json", body: '{"message":"statement timeout"}' }) : r.fallback());
+  await page.reload();
+  await btn(page, /club default/).click();
+  await expect(page.getByText("Couldn't save the club default. Try again.")).toBeVisible();
+  await expect(page.getByText(/statement timeout/)).toHaveCount(0);
+  m.sendReply = { status: 504, body: { error: "timeout" } };
+  await confirmSend(page);
+  await expect(page.getByText(/Some of these emails may have gone out/)).toBeInViewport();
+});

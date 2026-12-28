@@ -11,6 +11,9 @@ import {
 const FN = "send-contact-broadcast";
 // Recipients per request when attachments force one-at-a-time sending.
 const SEND_WINDOW = 25;
+// A send with PDFs to the most people allowed takes about 25 minutes, so a claim
+// this recent may still be going out.
+const SEND_MAY_RUN_MS = 60 * 60 * 1000;
 type SendReply = {
   broadcastId: string;
   recipientCount: number;
@@ -20,6 +23,7 @@ type SendReply = {
 };
 
 export type SendProgress = { sent: number; failed: number; total: number };
+export type Leftover = { draft: EmailDraft; count: number; state: "listed" | "removing" | "failed" | "changed" };
 export type SaveOutcome = "saved" | "failed" | "missed";
 
 // The email being written on the Email page: its words, the saved draft behind
@@ -61,7 +65,9 @@ export function useEmailDraft({
   // The email in the form, saved or not, may already have reached someone.
   // `text` says what failed, when that is known. Goes when the form is replaced.
   const [doubt, setDoubt] = useState<{ at: string; text: string | null } | null>(null);
-  const [leftover, setLeftover] = useState<{ draft: EmailDraft; count: number; state: "listed" | "removing" | "failed" | "changed" } | null>(null);
+  // Drafts that were sent but couldn't be removed; one notice each.
+  const [leftovers, setLeftovers] = useState<Leftover[]>([]);
+  const dropLeftover = (id: string) => setLeftovers((all) => all.filter((l) => l.draft.id !== id));
   // Goes up when a draft is saved or a leftover one removed, so an open list reads again.
   const [listVersion, setListVersion] = useState(0);
 
@@ -86,9 +92,17 @@ export function useEmailDraft({
     save: (asNew?: boolean) => Promise<SaveOutcome>;
     forget: (id: string) => void;
   }>({ formKey: 0, changed: false, save: async () => "failed", forget: () => {} });
-  const running = useRef<Promise<SaveOutcome> | null>(null);
+  const running = useRef<{ run: Promise<SaveOutcome>; formKey: number } | null>(null);
 
-  // Who can be emailed now; null until the contact list has loaded.
+  // Marks made here. A recent one made elsewhere means someone is sending it.
+  const ownMarks = useRef(new Set<string>());
+  const own = (d: EmailDraft) => {
+    if (d.sendStartedAt) ownMarks.current.add(d.sendStartedAt);
+    return d;
+  };
+
+  // Who the filters match, less anyone new and not decided on; null until the
+  // contact list has loaded.
   const listed = useRef<string[] | null>(null);
   const setListed = useCallback((ids: string[] | null) => {
     listed.current = ids;
@@ -154,6 +168,7 @@ export function useEmailDraft({
   const open = (id: string) => {
     setSentMsg(null);
     setLoadProblem(null);
+    setAttempt((n) => n + 1); // the one that failed may be tapped again
     // The old email goes now, not when the new one arrives, so nothing that
     // finishes in between acts on it. The same draft is read again; someone may
     // have changed it.
@@ -161,14 +176,19 @@ export function useEmailDraft({
     onDraftId(id);
   };
 
-  // A draft that doesn't know who was on the list yet records it now. One that
-  // does keeps its own, so people not decided on are still asked about.
-  const toSave = (): DraftContent => ({ ...content, known: content.known ?? listed.current });
+  // Records who it would go to now, so anyone who fits its filters later is
+  // asked about. People not decided on aren't in it, so they still are too.
+  const toSave = (): DraftContent => ({ ...content, known: listed.current ?? content.known });
   const settle = (d: EmailDraft, c: DraftContent) => {
     setDraft(d);
-    setLeftover((l) => (l?.draft.id === d.id ? null : l)); // it has moved on
+    dropLeftover(d.id); // it has moved on
     setBaseline(c);
-    setWords((w) => ({ ...w, known: w.known ?? c.known }));
+    // Unless they were changed while it was being saved.
+    setWords((w) => ({
+      ...w,
+      known: w.known === content.known ? c.known : w.known,
+      excluded: w.excluded === content.excluded ? c.excluded : w.excluded,
+    }));
   };
   const accept = (d: EmailDraft, c: DraftContent) => {
     settle(d, c);
@@ -178,16 +198,18 @@ export function useEmailDraft({
 
   const save = async (asNew = false): Promise<SaveOutcome> => {
     if (running.current) {
-      // Let that one finish, then save whatever it didn't have.
-      if ((await running.current) === "missed") return "missed";
+      // Let that one finish, then save whatever it didn't have. How it went only
+      // matters here if it was saving this same email.
+      const { run, formKey: its } = running.current;
+      if ((await run) === "missed" && its === latest.current.formKey) return "missed";
       return asNew || latest.current.changed ? latest.current.save(asNew) : "saved";
     }
     const run = saveNow(asNew);
-    running.current = run;
+    running.current = { run, formKey };
     try {
       return await run;
     } finally {
-      if (running.current === run) running.current = null;
+      if (running.current?.run === run) running.current = null;
     }
   };
   const saveNow = async (asNew: boolean): Promise<SaveOutcome> => {
@@ -202,9 +224,18 @@ export function useEmailDraft({
     let after = () => {};
     let outcome: SaveOutcome = "saved";
     try {
-      const r: WriteResult = draft && !asNew
-        ? await updateDraft(orgId, draft, c)
-        : { ok: true, draft: await createDraft(orgId, c, draft?.sendStartedAt ?? doubt?.at) };
+      let r: WriteResult;
+      if (draft && !asNew) r = await updateDraft(orgId, draft, c);
+      else {
+        let mark = draft?.sendStartedAt ?? doubt?.at ?? null;
+        if (draft && missed?.why === "changed") {
+          // Keep out anyone removed there meanwhile.
+          const theirs = await fetchDraft(orgId, draft.id);
+          c.excluded = [...new Set([...c.excluded, ...(theirs?.content.excluded ?? [])])];
+          mark ??= theirs?.sendStartedAt ?? null;
+        } else if (asNew) mark ??= new Date().toISOString(); // the other one may have gone out
+        r = { ok: true, draft: own(await createDraft(orgId, c, mark)) };
+      }
       if (r.ok) after = () => accept(r.draft, c);
       else {
         outcome = "missed";
@@ -225,9 +256,11 @@ export function useEmailDraft({
 
   /** The draft in the form was deleted from the list. Unsaved words stay, as a new email. */
   const forget = (id: string) => {
-    setLeftover((l) => (l?.draft.id === id ? null : l));
+    dropLeftover(id);
     if (id !== draftId && id !== draft?.id) return;
     if (changed) {
+      const at = draft?.sendStartedAt;
+      if (at) setDoubt((d) => d ?? { at, text: null }); // the words may still have gone out
       setBaseline(emptyContent(defaultReplyTo));
       setDraft(null);
       setSavedAt(null);
@@ -236,9 +269,13 @@ export function useEmailDraft({
   };
 
   const removeLeftover = async (d: EmailDraft, count: number, first = false) => {
+    // By the time this is back the draft may have been sent again or opened and
+    // saved; then its notice is gone, and stays gone.
+    const say = (state: Leftover["state"]) =>
+      setLeftovers((all) => all.map((l) => (l.draft.id === d.id ? { draft: d, count, state } : l)));
     if (!first) {
       setSentMsg(null);
-      setLeftover({ draft: d, count, state: "removing" });
+      say("removing");
     }
     let gone = false;
     let state: "listed" | "failed" | "changed" = first ? "listed" : "failed";
@@ -248,8 +285,9 @@ export function useEmailDraft({
     } catch {
       /* said by the notice */
     }
-    // By now the notice may be about another draft, or this one was sent again.
-    setLeftover((l) => (first || l?.draft.id === d.id ? (gone ? null : { draft: d, count, state }) : l));
+    if (gone) dropLeftover(d.id);
+    else if (first) setLeftovers((all) => [...all.filter((l) => l.draft.id !== d.id), { draft: d, count, state }]);
+    else say(state);
     if (gone && !first && mounted.current) {
       latest.current.forget(d.id);
       // Not over the result of a send that finished meanwhile.
@@ -261,6 +299,12 @@ export function useEmailDraft({
 
   /** True when how it went is said at the top of the page, not by the button. */
   const send = async (playerIds: string[]): Promise<boolean> => {
+    if (playerIds.length === 0) return false; // the function reads none as everyone
+    const mark = draft?.sendStartedAt;
+    if (mark && !ownMarks.current.has(mark) && Date.now() - Date.parse(mark) < SEND_MAY_RUN_MS) {
+      setMissed({ why: "sending", onSend: true });
+      return false;
+    }
     const sentContent = toSave();
     const replyTo = content.replyTo.trim();
     setSendError(null);
@@ -298,6 +342,16 @@ export function useEmailDraft({
     };
 
     try {
+      // Read before the claim, so a file that can't be read isn't taken for a send.
+      let encoded: { filename: string; contentBase64: string }[];
+      try {
+        encoded = await Promise.all(
+          files.map(async (f) => ({ filename: f.name, contentBase64: await fileToBase64(f) })),
+        );
+      } catch {
+        setSendError(`${sendErrorText("attachment_invalid")} Nothing was sent.`);
+        return false;
+      }
       if (draft) {
         // Save it and claim it in one step: only one person's claim can match.
         try {
@@ -306,7 +360,7 @@ export function useEmailDraft({
             setMissed({ why: r.why, onSend: true });
             return false;
           }
-          claimed = r.draft;
+          claimed = own(r.draft);
           settle(r.draft, sentContent);
         } catch {
           setSendError("Couldn't reach the server, so nothing was sent. Try again.");
@@ -323,9 +377,6 @@ export function useEmailDraft({
         bodyIsHtml: content.bodyIsHtml,
         ...(replyTo ? { replyTo } : {}),
       };
-      const encoded = await Promise.all(
-        files.map(async (f) => ({ filename: f.name, contentBase64: await fileToBase64(f) })),
-      );
       // Without attachments one call sends to everyone; with them the function
       // sends a window at a time until nextCursor is null.
       let cursor: number | null = 0;
@@ -338,7 +389,7 @@ export function useEmailDraft({
         if (error) {
           const reason = await readFnError(error);
           const status = (error as { context?: { status?: number } }).context?.status;
-          const clean = nothingWasSent(status, reason, broadcastId !== undefined);
+          const clean = sent === 0 && nothingWasSent(status, reason, broadcastId !== undefined);
           await stopped(sendErrorText(reason), clean);
           return false;
         }
@@ -398,7 +449,7 @@ export function useEmailDraft({
     maybeSentAt: draft?.sendStartedAt ?? doubt?.at ?? null,
     failedText: doubt?.text ?? null,
     send, sending, progress, sendError, sentMsg,
-    leftover, removeLeftover, listVersion,
+    leftovers, removeLeftover, listVersion,
   };
 }
 export type EmailDraftState = ReturnType<typeof useEmailDraft>;

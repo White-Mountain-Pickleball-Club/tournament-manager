@@ -107,7 +107,7 @@ function EmailWorkspace({
   // A send's result is at the top; the button that sent it is at the bottom.
   // The send dialog puts focus here when it closes, which scrolls it into view.
   const result = useRef<HTMLDivElement>(null);
-  const { sentMsg, missed, leftover, failedText } = email;
+  const { sentMsg, missed, leftovers, failedText } = email;
 
   const stateLine = email.changed
     ? email.draft ? "Unsaved changes" : "Not saved"
@@ -141,8 +141,8 @@ function EmailWorkspace({
             </button>
           </div>
         )}
-        {leftover && (
-          <div role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16, overflowWrap: "anywhere" }}>
+        {leftovers.map((leftover) => (
+          <div key={leftover.draft.id} role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16, overflowWrap: "anywhere" }}>
             “{leftover.draft.content.subject.trim()}” was sent to {leftover.count} contact{leftover.count === 1 ? "" : "s"}, but its draft is still listed. Don't send it again.
             {leftover.state === "failed" && <strong> Couldn't remove it. Try again.</strong>}
             {leftover.state === "changed" ? (
@@ -167,7 +167,7 @@ function EmailWorkspace({
               </button>
             )}
           </div>
-        )}
+        ))}
       </div>
 
       {/* Kept while another tab is open, so nothing typed is lost. */}

@@ -11,7 +11,7 @@ export type DraftContent = {
   replyTo: string;
   filters: RecipientFilters;
   excluded: string[];
-  /** Everyone who could be emailed when it was saved; null when not known. */
+  /** Everyone its filters matched when it was saved; null when not known. */
   known: string[] | null;
   /** PDFs that go with it. Only the names are saved, never the files. */
   attachmentNames: string[];
@@ -56,7 +56,7 @@ export function sameContent(a: DraftContent, b: DraftContent): boolean {
 export const firstNames = (names: string[]): string =>
   listNames(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names);
 
-/** Who joined the list after the draft was saved and hasn't been decided on. */
+/** Who the filters match now but didn't when it was saved, and hasn't been decided on. */
 export const joinedSince = (c: Pick<DraftContent, "known" | "excluded">, listed: string[]): string[] => {
   if (!c.known) return [];
   const settled = new Set([...c.known, ...c.excluded]);
@@ -109,6 +109,10 @@ const SEND_ERRORS: Record<string, string> = {
   too_many_attachments: "There are too many PDFs. Remove one and try again.",
 };
 
+// The mail service answered and said no. A dropped connection isn't an answer:
+// it may have taken the emails first.
+const refused = (reason: string) => /no emails went out/i.test(reason) && /→ 4(?!08)\d\d/.test(reason);
+
 /** The send function's answer in plain words. Anything not known here (a code,
  *  a database or mail-service message) becomes one plain sentence. */
 export function sendErrorText(reason: string): string {
@@ -116,7 +120,7 @@ export function sendErrorText(reason: string): string {
   if (known) return known;
   const most = /^too_many_recipients \(max (\d+)\)/.exec(reason);
   if (most) return `That's too many people for one email. The most is ${Number(most[1]).toLocaleString("en-US")}.`;
-  if (/no emails went out/i.test(reason)) return "The email service refused this email. Try again. If it keeps happening, contact Bert & Erne.";
+  if (refused(reason)) return "The email service refused this email. Try again. If it keeps happening, contact Bert & Erne.";
   return "The send stopped because of a problem on our side.";
 }
 
@@ -124,6 +128,6 @@ export function sendErrorText(reason: string): string {
  *  not proof, so the draft then stays marked. `started`: an earlier part of the
  *  same send was accepted, so only the function's own count is proof. */
 export function nothingWasSent(status: number | undefined, message: string, started = false): boolean {
-  if (/no emails went out/i.test(message)) return true;
+  if (refused(message)) return true;
   return !started && status !== undefined && status >= 400 && status < 500 && status !== 408;
 }

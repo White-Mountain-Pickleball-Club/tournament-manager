@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { supabase } from "../supabase";
 import { PdfLettersNotice } from "./PdfLettersNotice";
 import { LoadRetry } from "./LoadRetry";
-import { readFnError } from "../pages/admin/contactsUi";
+import { readFnError as readRawFnError } from "../pages/admin/contactsUi";
 import {
   inkSoft,
   rule,
@@ -34,6 +34,30 @@ import { renderSummaryPdf, summaryPdfFilename, bytesToBase64 } from "../lib/summ
 // The PDF is built once (client-side, pdf-lib) and reused for every window.
 
 const FN = "send-tournament-summary";
+
+const PLAIN_ERRORS: Record<string, string> = {
+  unauthorized: "Your session has expired — sign in again",
+  forbidden_org_staff_only: "Only organization staff can email the summary",
+  missing_resend_config: "Email sending isn't set up for this site yet",
+  subject_required: "The subject is empty",
+  subject_too_long: "The subject is too long",
+  consent_required: "Tick the box to confirm before sending",
+  tournament_not_found: "This tournament couldn't be found",
+  organization_not_found: "This organization couldn't be found",
+  no_sender_email: "There is no sender email address on file",
+  broadcast_not_found: "The earlier send couldn't be found",
+};
+
+// Plain words for the edge function's error codes; the raw code goes to the console.
+// Never ends in punctuation, so callers can join sentences safely.
+async function readFnError(err: unknown): Promise<string> {
+  const raw = await readRawFnError(err);
+  console.error("summary email", raw);
+  const plain = PLAIN_ERRORS[raw];
+  if (plain) return plain;
+  if (/^[a-z0-9_]+$/.test(raw) || /non-2xx|Failed to fetch|NetworkError/i.test(raw)) return "Something went wrong on our side";
+  return raw.replace(/[.\s]+$/, "");
+}
 const WINDOW = 25;
 const storeKey = (tournamentId: string) => `summary-send:${tournamentId}`;
 
@@ -325,7 +349,7 @@ export function SummaryEmailModal({
         </p>
 
         {previewError && (
-          <LoadRetry text={`${previewError.replace(/\.?$/, ".")} Try again in a moment.`} onRetry={() => setPreviewTry((n) => n + 1)} retrying={false} />
+          <LoadRetry text={`${previewError}. Try again in a moment.`} onRetry={() => setPreviewTry((n) => n + 1)} retrying={false} />
         )}
         {!previewError && (
         <div style={{ ...statusPanelStyle("info"), fontSize: 13, marginBottom: 14 }} role="status">

@@ -260,7 +260,11 @@ test("on a computer the stage list opens under its own button", async ({ page })
   const btn = page.locator("#stage-home .st");
   await btn.click();
   const [b, list] = [await btn.boundingBox(), await page.locator("#stage-picker").boundingBox()];
-  expect(Math.abs(b!.x - list!.x)).toBeLessThanOrEqual(3);
+  // The list hangs under its own button. The stage button is the last in the row, so the list
+  // may shift left to stay inside the bar; the button must still sit inside the list's width.
+  expect(b!.x).toBeGreaterThanOrEqual(list!.x - 3);
+  expect(b!.x + b!.width).toBeLessThanOrEqual(list!.x + list!.width + 3);
+  expect(list!.y).toBeGreaterThanOrEqual(b!.y + b!.height - 3);
 });
 
 for (const w of [390, 1280]) {

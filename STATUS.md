@@ -4911,3 +4911,6 @@ Design re-check failed the rebased head: the current-page row and "My Tournament
 ## 2026-12-24 — Nightly E2E still red after #1401 (#1404)
 - Causes (all in the tests, not the app): #1392/#1396 moved Close/Reopen registration into the header's "All tools" panel and replaced the "published" pill with the header status line ("Published"); and the "bar's numbers" spec imported `/src/supabase.ts`, which only a dev server serves, so it failed on the deployed build.
 - Fix: #860 spec opens All tools and checks the header line; the numbers spec now approves through the page's Respond/Send. Pixel run of the numbers spec green locally; #860 specs need the test DB (not run here).
+
+## 2026-12-26 — Nightly E2E red after #1404 (#1420)
+Three failures, both in the tests, not the app: the dialog-centering test hardcoded y=422 (half of an 844px screen) but CI's iPhone/Pixel viewports are 664/727px tall; the stage-list test assumed the list starts at its button's left edge, but since #1412 put the stage button last the list is clamped inside the bar. Tests now compare to the real viewport centre and check the list sits under the button. Not re-run locally (no mock backend); the nightly re-run on `main` is the proof.

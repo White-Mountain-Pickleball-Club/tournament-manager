@@ -192,14 +192,15 @@ export function SummaryEmailModal({
     setTestMsg(null);
     // The id is chosen and saved BEFORE the first window, so even a first window
     // whose reply is lost can be carried on later.
-    const broadcastId = broadcastRef.current ?? crypto.randomUUID();
-    broadcastRef.current = broadcastId;
-    setStarted(true);
-    writeSaved(tournamentId, broadcastId);
     const alreadyBefore = resume ? resume.sent : 0;
     setProgress({ sent: alreadyBefore, failed: 0, total });
     try {
+      // Built first: if the PDF can't be made, nothing has started and nothing is locked.
       const attachment = await buildPdf();
+      const broadcastId = broadcastRef.current ?? crypto.randomUUID();
+      broadcastRef.current = broadcastId;
+      setStarted(true);
+      writeSaved(tournamentId, broadcastId);
       const failedEmails: string[] = [];
       let remaining = 1;
       let delivered = alreadyBefore;
@@ -221,7 +222,14 @@ export function SummaryEmailModal({
           // Ask what actually went out, so the dialog can say who is left.
           const place = await refreshResume(broadcastId);
           const why = await readFnError(error);
-          if (place === "none") {
+          if (place === "finished") {
+            // The last reply was lost, but the log shows everyone was reached.
+            forgetSaved(tournamentId);
+            broadcastRef.current = null;
+            setResume(null);
+            setDone(`Your summary is on its way to ${total} attendee${total === 1 ? "" : "s"}.`);
+            setConsent(false);
+          } else if (place === "none") {
             // Nothing reached anyone: unlock, so a bad subject can be fixed and retried.
             forgetSaved(tournamentId);
             broadcastRef.current = null;
@@ -266,11 +274,12 @@ export function SummaryEmailModal({
   };
 
   // After a stop: re-read the send's place from the log.
-  const refreshResume = async (broadcastId: string): Promise<"found" | "none" | "unknown"> => {
+  const refreshResume = async (broadcastId: string): Promise<"found" | "finished" | "none" | "unknown"> => {
     const { data, error } = await supabase.functions.invoke(FN, { body: { tournamentId, mode: "preview", broadcastId } });
     if (error) return "unknown";
     const r = (data as Preview | null)?.resume;
     if (!r || r.sent === 0) return "none";
+    if (r.pending === 0) return "finished";
     setResume(r);
     return "found";
   };

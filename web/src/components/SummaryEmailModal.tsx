@@ -50,6 +50,14 @@ const PLAIN_ERRORS: Record<string, string> = {
 
 const PERMANENT_ERRORS = new Set(Object.values(PLAIN_ERRORS));
 
+// What to do about an error that retrying cannot fix. Null when a retry may help.
+function permanentHelp(why: string): string | null {
+  if (!PERMANENT_ERRORS.has(why)) return null;
+  return why === PLAIN_ERRORS.unauthorized
+    ? "Sign in again, then reopen this dialog."
+    : "Nothing went to attendees. Ask an organization owner to fix this, then reopen this dialog.";
+}
+
 // Plain words for the edge function's error codes; the raw code goes to the console.
 // Never ends in punctuation, so callers can join sentences safely.
 async function readFnError(err: unknown): Promise<string> {
@@ -209,7 +217,8 @@ export function SummaryEmailModal({
         body: { tournamentId, mode: "test", subject: subject.trim(), message, attachment },
       });
       if (error) {
-        setSendError(`The test email didn't send: ${await readFnError(error)}. Nothing went to attendees; check the details and try again.`);
+        const why = await readFnError(error);
+        setSendError(`The test email didn't send: ${why}. ${permanentHelp(why) ?? "Nothing went to attendees; check the details and try again."}`);
         return;
       }
       setTestMsg(`Test sent to ${(data as { sentTo?: string })?.sentTo ?? "you"} — check your inbox for the PDF.`);
@@ -272,11 +281,13 @@ export function SummaryEmailModal({
             broadcastRef.current = null;
             setStarted(false);
             setResume(null);
-            setSendError(`${why} — nothing was sent. You can change the subject or message and try again.`);
+            setSendError(`${why} — nothing was sent. ${permanentHelp(why) ?? "You can change the subject or message and try again."}`);
           } else {
             setSendError(
               `${why} — the send stopped. ${
-                place === "found"
+                permanentHelp(why)
+                  ? permanentHelp(why)
+                  : place === "found"
                   ? `Press “Finish sending” to continue; nothing already sent is sent again.`
                   : `Press “Finish sending”; anyone already reached is skipped.`
               }`,
@@ -359,7 +370,9 @@ export function SummaryEmailModal({
 
         {previewError && (
           PERMANENT_ERRORS.has(previewError) ? (
-            <div role="alert" style={{ ...statusPanelStyle("danger"), fontSize: 13, marginBottom: 14 }}>{previewError}.</div>
+            <div role="alert" style={{ ...statusPanelStyle("danger"), fontSize: 13, marginBottom: 14 }}>
+              {previewError}. {permanentHelp(previewError)}
+            </div>
           ) : (
             <LoadRetry text={`${previewError}. Try again in a moment.`} onRetry={() => setPreviewTry((n) => n + 1)} retrying={false} />
           )
@@ -477,6 +490,12 @@ export function SummaryEmailModal({
               and can't be unsent.
             </span>
           </label>
+        )}
+
+        {!done && !previewError && !!preview && total > 0 && !confirming && !busy && !canSend && (
+          <p style={{ fontSize: 12, color: inkSoft, margin: "0 0 8px", lineHeight: 1.5 }}>
+            {!subjectOk ? "Add a subject to send." : "Tick the box above to turn on sending."}
+          </p>
         )}
 
         {confirming && !done ? (

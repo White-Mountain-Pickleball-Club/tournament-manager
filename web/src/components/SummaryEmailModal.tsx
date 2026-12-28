@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "../supabase";
-import { ConfirmModal } from "./ConfirmModal";
 import { readFnError } from "../pages/admin/contactsUi";
 import {
   inkSoft,
@@ -19,7 +18,13 @@ import { renderSummaryPdf, summaryPdfFilename, bytesToBase64 } from "../lib/summ
 // PDF attachment to every spot-holding registrant of the tournament, via the
 // `send-tournament-summary` edge function. Resend can't attach files on its
 // batch endpoint, so the function mails one recipient at a time in windows of
-// ~25 and this modal loops until `nextCursor` is null, showing progress.
+// ~25 and this modal loops until `remaining` is 0, showing progress.
+//
+// A send that stops partway (error, lost connection, closed tab) can be finished
+// without emailing anyone twice: the function logs each email as it goes, this
+// modal remembers the send's id in localStorage, and on reopening it asks the
+// function what is left and offers "Finish sending". Emails that fail are
+// named, with a button to send to just them.
 //
 // Same shape as the tournament briefing page: live recipient count, a
 // send-test-to-me button, an explicit consent checkbox, and a confirm step.
@@ -27,9 +32,19 @@ import { renderSummaryPdf, summaryPdfFilename, bytesToBase64 } from "../lib/summ
 
 const FN = "send-tournament-summary";
 const WINDOW = 25;
+const storeKey = (tournamentId: string) => `summary-send:${tournamentId}`;
 
-type Preview = { total: number; missingEmail: number; sample: string[]; fromAddress: string };
-type SendResult = { total: number; sent: number; failed: number; nextCursor: number | null; broadcastId: string };
+type Resume = { broadcastId: string; subject: string; message: string; sent: number; pending: number };
+type Preview = { total: number; missingEmail: number; sample: string[]; fromAddress: string; resume: Resume | null };
+type SendResult = {
+  total: number;
+  sent: number;
+  failed: number;
+  failedEmails: string[];
+  alreadySent: number;
+  remaining: number;
+  broadcastId: string;
+};
 
 export function SummaryEmailModal({
   tournamentId,
@@ -58,6 +73,10 @@ export function SummaryEmailModal({
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [progress, setProgress] = useState<{ sent: number; failed: number; total: number } | null>(null);
+  // The id of the send in progress (kept across closes), and who the last pass missed.
+  const broadcastRef = useRef<string | null>(null);
+  const [resume, setResume] = useState<Resume | null>(null);
+  const [missed, setMissed] = useState<string[]>([]);
   const [sendError, setSendError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
@@ -70,7 +89,9 @@ export function SummaryEmailModal({
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !busy && !confirming) onClose();
+      if (e.key !== "Escape" || busy) return;
+      if (confirming) setConfirming(false);
+      else onClose();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -79,15 +100,26 @@ export function SummaryEmailModal({
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      const saved = readSaved(tournamentId);
       const { data, error } = await supabase.functions.invoke(FN, {
-        body: { tournamentId, mode: "preview" },
+        body: { tournamentId, mode: "preview", ...(saved ? { broadcastId: saved } : {}) },
       });
       if (cancelled) return;
       if (error) {
         setPreviewError(await readFnError(error));
         return;
       }
-      setPreview(data as Preview);
+      const p = data as Preview;
+      setPreview(p);
+      if (saved && p.resume && p.resume.pending > 0) {
+        // Carry on the send that stopped: same subject + message as the first emails.
+        broadcastRef.current = saved;
+        setResume(p.resume);
+        setSubject(p.resume.subject);
+        setMessage(p.resume.message);
+      } else if (saved) {
+        forgetSaved(tournamentId);
+      }
     })();
     return () => {
       cancelled = true;
@@ -104,6 +136,10 @@ export function SummaryEmailModal({
   };
 
   const total = preview?.total ?? 0;
+  // How many this button will email: what is left of a stopped send, just the
+  // missed ones after a pass with failures, otherwise everyone.
+  const toSend = missed.length > 0 ? missed.length : resume ? resume.pending : total;
+  const carryingOn = !!resume || missed.length > 0;
   const subjectOk = subject.trim().length > 0 && subject.trim().length <= 200;
   const canSend = !!preview && total > 0 && subjectOk && consent && !busy && !done;
 
@@ -131,14 +167,20 @@ export function SummaryEmailModal({
   const send = async () => {
     setSending(true);
     setSendError(null);
-    setProgress({ sent: 0, failed: 0, total });
+    setMissed([]);
+    // The id is chosen and saved BEFORE the first window, so even a first window
+    // whose reply is lost can be carried on later.
+    const broadcastId = broadcastRef.current ?? crypto.randomUUID();
+    broadcastRef.current = broadcastId;
+    writeSaved(tournamentId, broadcastId);
+    const alreadyBefore = resume ? resume.sent : 0;
+    setProgress({ sent: alreadyBefore, failed: 0, total });
     try {
       const attachment = await buildPdf();
-      let cursor: number | null = 0;
-      let broadcastId: string | undefined;
-      let sent = 0;
-      let failed = 0;
-      while (cursor !== null) {
+      const failedEmails: string[] = [];
+      let remaining = 1;
+      let delivered = alreadyBefore;
+      while (remaining > 0) {
         const { data, error } = await supabase.functions.invoke(FN, {
           body: {
             tournamentId,
@@ -147,35 +189,46 @@ export function SummaryEmailModal({
             subject: subject.trim(),
             message,
             attachment,
-            cursor,
             limit: WINDOW,
             broadcastId,
+            skip: failedEmails,
           },
         });
         if (error) {
-          setSendError(
-            `${await readFnError(error)} — ${sent} of ${total} ${sent === 1 ? "email was" : "emails were"} sent before the error.`,
-          );
+          // Ask what actually went out, so the button can say how many are left.
+          await refreshResume(broadcastId);
+          setSendError(`${await readFnError(error)} — the send stopped. Nothing already sent will be sent again.`);
           return;
         }
         const r = data as SendResult;
-        sent += r.sent;
-        failed += r.failed;
-        broadcastId = r.broadcastId;
-        cursor = r.nextCursor;
-        setProgress({ sent, failed, total: r.total });
+        failedEmails.push(...r.failedEmails);
+        remaining = r.remaining;
+        delivered = r.alreadySent;
+        setProgress({ sent: delivered, failed: failedEmails.length, total: r.total });
       }
-      setDone(
-        failed > 0
-          ? `Sent to ${sent} attendee${sent === 1 ? "" : "s"}; ${failed} failed. Track delivery on Email → History.`
-          : `Your summary is on its way to ${sent} attendee${sent === 1 ? "" : "s"}. Track delivery on Email → History.`,
-      );
+      if (failedEmails.length > 0) {
+        setMissed(failedEmails);
+        setResume({ broadcastId, subject: subject.trim(), message, sent: delivered, pending: failedEmails.length });
+        setSendError(null);
+      } else {
+        forgetSaved(tournamentId);
+        broadcastRef.current = null;
+        setResume(null);
+        setDone(`Your summary is on its way to ${delivered} attendee${delivered === 1 ? "" : "s"}. Track delivery on Email → History.`);
+      }
       setConsent(false);
     } catch (e) {
       setSendError(e instanceof Error ? e.message : "Couldn't build the PDF.");
     } finally {
       setSending(false);
     }
+  };
+
+  // After a stop: re-read the send's place from the log.
+  const refreshResume = async (broadcastId: string) => {
+    const { data } = await supabase.functions.invoke(FN, { body: { tournamentId, mode: "preview", broadcastId } });
+    const r = (data as Preview | null)?.resume;
+    if (r) setResume(r);
   };
 
   return (
@@ -190,8 +243,10 @@ export function SummaryEmailModal({
           Email the summary to attendees
         </h2>
         <p style={{ margin: "0 0 14px", fontSize: 13, color: inkSoft, lineHeight: 1.5 }}>
-          Every registered player gets this message with the report attached as a PDF
-          {pdfSize !== null ? ` (${Math.max(1, Math.round(pdfSize / 1024))} KB)` : ""}.
+          {resume
+            ? "An earlier send stopped partway. Anyone it already reached is skipped, so nobody gets this twice. The subject and message are the ones already sent."
+            : "Every registered player gets this message with the report attached as a PDF"}
+          {!resume && pdfSize !== null ? ` (${Math.max(1, Math.round(pdfSize / 1024))} KB)` : ""}{resume ? "" : "."}
         </p>
 
         <div style={{ ...statusPanelStyle(previewError ? "danger" : "info"), fontSize: 13, marginBottom: 14 }} role="status">
@@ -218,7 +273,7 @@ export function SummaryEmailModal({
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
           maxLength={200}
-          disabled={busy || !!done}
+          disabled={busy || !!done || carryingOn}
           style={{ ...inputStyle, marginBottom: 12 }}
         />
 
@@ -228,7 +283,7 @@ export function SummaryEmailModal({
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           rows={4}
-          disabled={busy || !!done}
+          disabled={busy || !!done || carryingOn}
           style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5, marginBottom: 6 }}
         />
         <p style={{ fontSize: 12, color: inkSoft, margin: "0 0 14px", lineHeight: 1.5 }}>
@@ -244,7 +299,10 @@ export function SummaryEmailModal({
               disabled={busy}
               style={{ width: 16, height: 16, marginTop: 2, flexShrink: 0 }}
             />
-            <span>I've checked the report. This goes to every registered player and can't be unsent.</span>
+            <span>
+              I've checked the report. This goes to {carryingOn ? "the players it has not reached yet" : "every registered player"}{" "}
+              and can't be unsent.
+            </span>
           </label>
         )}
 
@@ -254,9 +312,22 @@ export function SummaryEmailModal({
         {testMsg && !sendError && (
           <div style={{ ...statusPanelStyle("info"), fontSize: 13, marginBottom: 12 }} role="status">{testMsg}</div>
         )}
+        {missed.length > 0 && !sending && (
+          <div style={{ ...statusPanelStyle("danger"), fontSize: 13, marginBottom: 12 }} role="alert">
+            <strong>
+              {missed.length} email{missed.length === 1 ? " was" : "s were"} not delivered
+            </strong>
+            {" "}({resume ? resume.sent : 0} of {total} went out). Missed:
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18, maxHeight: 120, overflowY: "auto" }}>
+              {missed.map((m) => (
+                <li key={m} style={{ wordBreak: "break-all" }}>{m}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         {progress && sending && (
           <div style={{ ...statusPanelStyle("info"), fontSize: 13, marginBottom: 12 }} role="status" aria-live="polite">
-            Sending… {progress.sent} of {progress.total}
+            Sending… {progress.sent} of {progress.total} sent
             {progress.failed > 0 ? ` (${progress.failed} failed)` : ""}. Keep this window open.
           </div>
         )}
@@ -264,53 +335,88 @@ export function SummaryEmailModal({
           <div style={{ ...statusPanelStyle("success"), fontSize: 13, marginBottom: 12 }} role="status">{done}</div>
         )}
 
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 6 }}>
-          <button type="button" onClick={onClose} disabled={busy} style={{ ...ctaSecondaryStyle, opacity: busy ? 0.6 : 1 }}>
-            {done ? "Close" : "Cancel"}
-          </button>
-          {!done && (
-            <>
-              <button
-                type="button"
-                onClick={sendTest}
-                disabled={busy || !preview || !subjectOk}
-                style={{ ...ctaSecondaryStyle, opacity: busy || !preview || !subjectOk ? 0.6 : 1 }}
-              >
-                {testing ? "Sending test…" : "Send a test to me"}
+        {confirming && !done ? (
+          // The "are you sure" lives inside this dialog — no second dialog on top.
+          <div role="group" aria-labelledby="summary-email-confirm" style={{ ...statusPanelStyle("info"), fontSize: 13, marginTop: 6 }}>
+            <p id="summary-email-confirm" style={{ margin: "0 0 10px", lineHeight: 1.5 }}>
+              <strong>Send the summary?</strong> “{subject.trim()}” with the PDF attached goes to{" "}
+              <strong>{toSend}</strong> attendee{toSend === 1 ? "" : "s"}. This can't be unsent.
+            </p>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+              <button type="button" onClick={() => setConfirming(false)} style={ctaSecondaryStyle}>
+                Back
               </button>
               <button
                 type="button"
-                onClick={() => setConfirming(true)}
-                disabled={!canSend}
-                style={canSend ? ctaPrimaryStyle : ctaPrimaryDisabledStyle}
+                autoFocus
+                onClick={async () => {
+                  setConfirming(false);
+                  await send();
+                }}
+                style={ctaPrimaryStyle}
               >
-                {sending ? "Sending…" : `Send to ${total} attendee${total === 1 ? "" : "s"}`}
+                Send now
               </button>
-            </>
-          )}
-        </div>
+            </div>
+          </div>
+        ) : (
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 6 }}>
+            <button type="button" onClick={onClose} disabled={busy} style={{ ...ctaSecondaryStyle, opacity: busy ? 0.6 : 1 }}>
+              {done ? "Close" : carryingOn ? "Close for now" : "Cancel"}
+            </button>
+            {!done && (
+              <>
+                <button
+                  type="button"
+                  onClick={sendTest}
+                  disabled={busy || !preview || !subjectOk}
+                  style={{ ...ctaSecondaryStyle, opacity: busy || !preview || !subjectOk ? 0.6 : 1 }}
+                >
+                  {testing ? "Sending test…" : "Send a test to me"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirming(true)}
+                  disabled={!canSend}
+                  style={canSend ? ctaPrimaryStyle : ctaPrimaryDisabledStyle}
+                >
+                  {sending
+                    ? "Sending…"
+                    : missed.length > 0
+                      ? `Send to just the ${toSend} missed`
+                      : resume
+                        ? `Finish sending — ${toSend} left`
+                        : `Send to ${toSend} attendee${toSend === 1 ? "" : "s"}`}
+                </button>
+              </>
+            )}
+          </div>
+        )}
       </div>
-
-      {confirming && (
-        <ConfirmModal
-          title="Send the summary?"
-          destructive={false}
-          body={
-            <>
-              Send “{subject.trim()}” with the PDF attached to <strong>{total}</strong> attendee{total === 1 ? "" : "s"}?
-              {" "}This can't be unsent.
-            </>
-          }
-          confirmLabel="Send now"
-          onCancel={() => setConfirming(false)}
-          onConfirm={async () => {
-            setConfirming(false);
-            await send();
-          }}
-        />
-      )}
     </div>
   );
+}
+
+function readSaved(tournamentId: string): string | null {
+  try {
+    return localStorage.getItem(storeKey(tournamentId));
+  } catch {
+    return null;
+  }
+}
+function writeSaved(tournamentId: string, id: string) {
+  try {
+    localStorage.setItem(storeKey(tournamentId), id);
+  } catch {
+    /* private mode: resume just won't survive a reload */
+  }
+}
+function forgetSaved(tournamentId: string) {
+  try {
+    localStorage.removeItem(storeKey(tournamentId));
+  } catch {
+    /* ignore */
+  }
 }
 
 const overlayStyle: CSSProperties = {

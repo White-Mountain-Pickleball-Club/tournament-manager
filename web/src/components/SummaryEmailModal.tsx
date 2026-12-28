@@ -449,7 +449,7 @@ export function SummaryEmailModal({
               {missed.length} email{missed.length === 1 ? " was" : "s were"} not delivered
             </strong>
             {" "}({resume ? resume.sent : 0} of {total} went out). Missed:
-            <ul style={{ margin: "6px 0 0", paddingLeft: 18, maxHeight: 96, overflowY: "auto" }}>
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               {missed.map((m) => (
                 <li key={m} style={{ overflowWrap: "anywhere" }}>{m}</li>
               ))}
@@ -475,7 +475,6 @@ export function SummaryEmailModal({
           </div>
         )}
 
-        <div style={stickyBar}>
         {!done && !previewError && !!preview && total > 0 && !confirming && (
           <label style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 44, fontSize: 13, lineHeight: 1.5, marginBottom: 8 }}>
             <input
@@ -498,6 +497,7 @@ export function SummaryEmailModal({
           </p>
         )}
 
+        <div style={stickyBar}>
         {confirming && !done ? (
           // The "are you sure" lives inside this dialog — no second dialog on top.
           <div role="group" aria-labelledby="summary-email-confirm" style={{ ...statusPanelStyle("info"), fontSize: 13, marginTop: 6 }}>

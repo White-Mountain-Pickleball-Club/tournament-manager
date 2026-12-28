@@ -181,7 +181,7 @@ export function SummaryEmailModal({
       }
       setTestMsg(`Test sent to ${(data as { sentTo?: string })?.sentTo ?? "you"} — check your inbox for the PDF.`);
     } catch (e) {
-      setSendError(e instanceof Error ? e.message : "Couldn't build the PDF.");
+      setSendError(`The test email didn't send: ${e instanceof Error ? e.message : "the PDF couldn't be built"}. Nothing went to attendees; try again.`);
     } finally {
       setTesting(false);
     }
@@ -269,7 +269,7 @@ export function SummaryEmailModal({
       }
       setConsent(false);
     } catch (e) {
-      setSendError(e instanceof Error ? e.message : "Couldn't build the PDF.");
+      setSendError(`The send didn't start: ${e instanceof Error ? e.message : "the PDF couldn't be built"}. Nothing went to attendees; try again.`);
     } finally {
       setSending(false);
     }

@@ -21,6 +21,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
 - The table (#1439) is merged and live on TEST; columns, policies and grants read back there.
 - Ten design verdicts were fails (all findings fixed); the eleventh passed.
+- The first approval was withdrawn because "Fork pull request alert" was red. That workflow fails to start on every PR (its last 100 runs, back to 2026-12-14, `main` included; 0 jobs run), so it says nothing about this change. Already tracked in #1419, not fixed here.
 - ⏳ In review. 🔜 After merge, try save, reopen, edit and delete on TEST (no real send), then the production release. Small follow-ups are in the PR.
 
 ## 2026-12-27 — Club email send: right people, honest result (#1445)

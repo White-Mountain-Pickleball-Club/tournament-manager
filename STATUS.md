@@ -17,10 +17,10 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Seen, not from this change: `mock-new-partner-phone` (centered question) and `mock-admin-same-header` (bar's numbers) each have one test that fails on `main` too.
 - PDFs aren't saved; the page names the ones to attach again.
 - A contact-list send where some batches failed now says how many failed (it used to report everyone as sent). The email and its draft stay, marked as maybe sent. History says "Confirmed for 1 of 3 people", or "Not confirmed" when the mail service never answered.
-- The send dialog stays open until the result is in, so nobody can leave or change anything mid-send (`ConfirmModal` gains an optional `returnTo` for focus). A dialog that replaces another keeps focus (`useDialogKeys`); only a production build shows that fault.
+- The send dialog stays open until the result is in, so nobody can leave or change anything mid-send (`ConfirmModal` gains an optional `returnTo` for focus). A dialog that replaces another keeps focus (`useDialogKeys`); only a production build shows that fault. One dialog shows at a time: a save that ends under "Save your changes first?" either puts the conflict in its place or, once saved, goes where it was asked to.
 - Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
 - The table (#1439) is merged and live on TEST; columns, policies and grants read back there.
-- ⏳ `feature/email-drafts` is committed but not pushed: nine design verdicts were fails (all findings fixed), and the push guard waits for the tenth, which is running.
+- ⏳ `feature/email-drafts` is committed but not pushed: ten design verdicts were fails (all findings fixed), and the push guard waits for the eleventh, which is running.
 
 ## 2026-12-27 — Club email send: right people, honest result (#1445)
 

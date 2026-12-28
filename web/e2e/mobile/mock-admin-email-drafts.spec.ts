@@ -504,11 +504,18 @@ test("removing a leftover draft that is open clears the form; a changed one is k
   m.failNext = { method: "DELETE" };
   await confirmSend(page);
   await expect(leftover).toBeVisible();
-  m.drafts[0].updated_at = "2026-12-28T10:00:00.000001+00:00";
+  Object.assign(m.drafts[0], { updated_at: "2026-12-28T10:00:00.000001+00:00", subject: "Another, renamed" });
   await deleteSent(page);
   await expect(page.getByText(/Someone changed it since/)).toBeVisible();
+  // Asks about the draft as it is now, and a failed try keeps the warning.
+  await askDeleteSent(page);
+  await expect(page.getByRole("dialog")).toContainText("“Another, renamed”");
+  m.failNext = { method: "DELETE" };
+  await page.getByRole("dialog").getByRole("button", { name: "Delete draft" }).click();
+  await expect(page.getByText("Couldn't delete it. Try again.")).toBeVisible();
+  await expect(page.getByText(/“Another” was sent.*Someone changed it since/)).toBeVisible();
   await btn(page, "Open draft").click();
-  await expect(subject(page)).toHaveValue("Another");
+  await expect(subject(page)).toHaveValue("Another, renamed");
   await subject(page).fill("Another, edited");
   await btn(page, "Save draft").click();
   await expect(page.getByText("Draft saved.")).toBeVisible();
@@ -728,6 +735,7 @@ test("a draft someone else is still sending can't be sent as well", async ({ pag
   await expect(page.getByRole("dialog")).toContainText("Someone started sending this draft");
   await expect(page.getByRole("dialog")).toContainText("Nothing was sent just now.");
   await expect(page.getByRole("dialog")).toContainText("If it didn't, you can send it after");
+  await expect(page.getByRole("dialog")).not.toContainText("after today");
   // Nor can a copy of it, or its words once it is deleted.
   await btn(page, "Save as new draft").click();
   await expect(page.getByText("Draft saved.")).toBeVisible();
@@ -946,3 +954,72 @@ for (const from of ["leaving", "sending"] as const) {
     await expect(opener).toBeFocused();
   });
 }
+
+// A save that ends while "Save your changes first?" is open.
+for (const way of ["New email", "menu: Contacts", "open another draft"] as const) {
+  for (const end of ["saved", "failed", "changed", "sending", "gone"] as const) {
+    test(`a slow save ends under the unsaved question: ${end}, ${way}`, async ({ page }) => {
+      const m = await open(page, [draft("d1"), draft("d2", { subject: "Other" })], "?draft=d1");
+      await expect(subject(page)).toHaveValue("Race team reminder");
+      let release = () => {};
+      const gate = new Promise<void>((r) => (release = r));
+      m.onSave = () => gate;
+      await subject(page).fill("Mine");
+      await btn(page, "Save draft").click();
+      const dialog = page.getByRole("dialog");
+      if (way === "open another draft") {
+        // The list waits for the save, so there is no question to be under.
+        await tab(page, "Drafts").click();
+        await expect(btn(page, /^Other/)).toBeDisabled();
+      } else {
+        if (way === "New email") await btn(page, "New email").click();
+        else {
+          await btn(page, "Open menu").click();
+          await page.locator("#site-menu").getByRole("link", { name: "Contacts" }).click();
+        }
+        await expect(dialog).toContainText("Save your changes first?");
+      }
+      if (end === "failed") m.failNext = { method: "PATCH" };
+      if (end === "changed") m.drafts[0].updated_at = "2026-12-21T10:00:00+00:00";
+      if (end === "sending") Object.assign(m.drafts[0], { updated_at: "2026-12-21T10:00:00+00:00", send_started_at: "2026-12-21T10:00:00+00:00" });
+      if (end === "gone") m.drafts.shift();
+      release();
+      if (end === "saved") {
+        await expect(dialog).toHaveCount(0);
+        if (way === "New email") await expect(subject(page)).toHaveValue("");
+        else if (way === "menu: Contacts") await expect(page).toHaveURL(/\/contacts/);
+        else await expect(btn(page, /^Other/)).toBeEnabled();
+        expect(m.drafts[0].subject).toBe("Mine");
+        return;
+      }
+      if (end === "failed") {
+        if (way === "open another draft") return expect(page.getByText("Couldn't save your email.")).toBeVisible();
+        await expect(dialog).toContainText("The last save didn't work.");
+        await dialog.getByRole("button", { name: "Keep editing" }).click();
+        return expect(subject(page)).toHaveValue("Mine");
+      }
+      await expect(dialog).toContainText({ changed: "Someone changed this draft", sending: "Someone started sending this draft", gone: "This draft was sent or deleted" }[end]);
+      await page.waitForTimeout(100);
+      await expect(dialog).toHaveCount(1);
+      expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press("Enter");
+      await expect(dialog).toHaveCount(1);
+      await dialog.getByRole("button", { name: "Save as new draft" }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(subject(page)).toHaveValue("Mine");
+      await expect.poll(() => m.drafts.filter((d) => d.subject === "Mine")).toHaveLength(1);
+    });
+  }
+}
+
+test("See History moves the keyboard to the page it opens", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  await expect(subject(page)).toHaveValue("Race team reminder");
+  m.drafts.length = 0;
+  await confirmSend(page);
+  await btn(page, "See History").click();
+  await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#email-panel-compose")).toBeHidden();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("DIV");
+  expect(m.sends).toHaveLength(0);
+});

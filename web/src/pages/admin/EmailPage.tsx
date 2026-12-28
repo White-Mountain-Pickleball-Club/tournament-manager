@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../auth/AuthProvider";
 import { ConfirmModal } from "../../components/ConfirmModal";
@@ -7,7 +7,7 @@ import { SectionTabs } from "../../components/SectionTabs";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { useEmailDraft, type Leftover } from "../../hooks/useEmailDraft";
 import { useLeaveGuard } from "../../hooks/useLeaveGuard";
-import { draftTime } from "../../lib/emailDraftRules";
+import { clockTime, draftTime } from "../../lib/emailDraftRules";
 import { bodyFontStack, dangerFg, ink, inkSoft, inlineActionStyle, statusPanelStyle } from "../../lib/publicTheme";
 import { displayHeading } from "./contactsUi";
 import { EmailCompose } from "./EmailCompose";
@@ -110,6 +110,21 @@ function EmailWorkspace({
   const result = useRef<HTMLDivElement>(null);
   const { sentMsg, missed, leftovers, failedText } = email;
 
+  // One dialog at a time. A save still running when the question came up can end
+  // under it: a conflict takes the question's place, and once everything is
+  // saved there is nothing to ask, so the page goes where it was asked to.
+  const [answering, setAnswering] = useState(false);
+  if (missed && asking) setAsking(null);
+  const settled = unsaved || answering ? null : asking;
+  const carryOn = useRef(proceed);
+  useEffect(() => {
+    carryOn.current = proceed;
+  });
+  useEffect(() => {
+    if (settled) carryOn.current(settled);
+  }, [settled]);
+  const afterMissed = useRef<HTMLElement | null>(null);
+
   const stateLine = email.changed
     ? email.draft ? "Unsaved changes" : "Not saved"
     : email.draft ? `Saved ${draftTime(email.draft.version)}` : "New email";
@@ -144,11 +159,11 @@ function EmailWorkspace({
         )}
         {leftovers.map((leftover) => (
           <div key={leftover.draft.id} role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16, overflowWrap: "anywhere" }}>
-            “{leftover.draft.content.subject.trim()}” was sent to {leftover.count} contact{leftover.count === 1 ? "" : "s"}, but its draft is still listed. Don't send it again.
-            {leftover.state === "failed" && <strong> Couldn't delete it. Try again.</strong>}
-            {leftover.state === "changed" && <strong> Someone changed it since, so it was kept. Look at it before deleting it.</strong>}
+            “{leftover.sentAs}” was sent to {leftover.count} contact{leftover.count === 1 ? "" : "s"}, but its draft is still listed. Don't send it again.
+            {leftover.changed && <strong> Someone changed it since, so it was kept. Look at it before deleting it.</strong>}
+            {leftover.failed && <strong> Couldn't delete it. Try again.</strong>}
             <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20 }}>
-              {leftover.state === "changed" && (
+              {leftover.changed && (
                 <button
                   type="button"
                   disabled={email.saving}
@@ -161,7 +176,7 @@ function EmailWorkspace({
               <button
                 type="button"
                 disabled={email.saving}
-                aria-label={`Delete draft: ${leftover.draft.content.subject.trim()}`}
+                aria-label={`Delete draft: ${leftover.draft.content.subject.trim() || "No subject"}`}
                 onClick={() => setDeleting(leftover)}
                 style={{ ...inlineActionStyle, minWidth: 44, color: dangerFg }}
               >
@@ -242,10 +257,10 @@ function EmailWorkspace({
         </div>
       )}
 
-      {asking && (
+      {asking && !settled && (
         <ConfirmModal
           title="Save your changes first?"
-          body={`This email has changes that aren't saved.${email.files.length > 0 ? " A draft doesn't keep attached PDFs, so attach them again before sending." : ""}`}
+          body={`${email.saveFailed ? "The last save didn't work. " : ""}This email has changes that aren't saved.${email.files.length > 0 ? " A draft doesn't keep attached PDFs, so attach them again before sending." : ""}`}
           destructive={false}
           cancelLabel="Keep editing"
           alternate={{ label: "Don't save", onClick: () => proceed(asking) }}
@@ -253,7 +268,10 @@ function EmailWorkspace({
           onCancel={() => setAsking(null)}
           onConfirm={async () => {
             const next = asking;
-            if ((await email.save()) === "saved") proceed(next);
+            setAnswering(true);
+            const how = await email.save();
+            setAnswering(false);
+            if (how === "saved") proceed(next);
             else {
               setAsking(null);
               go("compose");
@@ -267,7 +285,7 @@ function EmailWorkspace({
           returnTo={result}
           onCancel={() => setDeleting(null)}
           onConfirm={async () => {
-            await email.removeLeftover(deleting.draft, deleting.count);
+            await email.removeLeftover(deleting);
             setDeleting(null);
           }}
         />
@@ -284,7 +302,7 @@ function EmailWorkspace({
               {missed.onSend && <strong>Nothing was sent just now. </strong>}
               Your words are still here. Save them as a new draft, or keep editing.
               {missed.why !== "changed" && " Check History to see if it went out."}
-              {missed.until && ` If it didn't, you can send it after ${draftTime(missed.until)}.`}
+              {missed.until && ` If it didn't, you can send it after ${clockTime(missed.until)}.`}
             </>
           }
           destructive={false}
@@ -292,13 +310,19 @@ function EmailWorkspace({
           alternate={missed.why === "changed" ? undefined : {
             label: "See History",
             onClick: () => {
+              afterMissed.current = result.current; // Send is on the tab this leaves
               email.clearMissed();
               go("history");
             },
           }}
           confirmLabel="Save as new draft"
-          onCancel={email.clearMissed}
+          returnTo={afterMissed}
+          onCancel={() => {
+            afterMissed.current = null;
+            email.clearMissed();
+          }}
           onConfirm={async () => {
+            afterMissed.current = null;
             go("compose"); // where it says whether it saved
             await email.save(true);
             email.clearMissed();

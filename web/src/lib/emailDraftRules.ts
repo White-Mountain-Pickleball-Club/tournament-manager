@@ -116,9 +116,11 @@ export function draftPreview(body: string, isHtml: boolean): string {
 }
 
 /** "today, 2:14 PM", "Dec 27, 2:14 PM", with the year when it isn't this one. */
+export const clockTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
 export function draftTime(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const time = clockTime(iso);
   if (d.toDateString() === now.toDateString()) return `today, ${time}`;
   const day = d.toLocaleDateString("en-US", {
     month: "short",

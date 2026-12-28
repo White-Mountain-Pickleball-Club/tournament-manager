@@ -14,7 +14,8 @@ import {
   type TournamentSummary,
 } from "../../lib/tournamentSummary";
 import { TournamentSummaryReport } from "../../components/TournamentSummaryReport";
-import { SummaryEmailModal, type UnfinishedSend } from "../../components/SummaryEmailModal";
+import { SheetSkeleton } from "../../components/SheetSkeleton";
+import { SummaryEmailModal } from "../../components/SummaryEmailModal";
 import { LoadRetry } from "../../components/LoadRetry";
 import { PdfLettersNotice } from "../../components/PdfLettersNotice";
 import { PublicPageLink } from "../../components/PublicPageLink";
@@ -26,7 +27,6 @@ import { displayHeading, fieldLabel } from "./contactsUi";
 import {
   ink,
   inkSoft,
-  inkMuted,
   rule,
   bodyFontStack,
   ctaPrimaryStyle,
@@ -55,8 +55,6 @@ export default function TournamentSummaryPage() {
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
-  // Outlives the dialog: closing it must not make the next send start over.
-  const [unfinished, setUnfinished] = useState<UnfinishedSend | null>(null);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [emailing, setEmailing] = useState(false);
@@ -238,7 +236,12 @@ export default function TournamentSummaryPage() {
     );
   }
   if (loading || !tournament || !summary || !header) {
-    return <div style={{ color: inkMuted }}>Building the summary…</div>;
+    return (
+      <div style={{ fontFamily: bodyFontStack, color: ink }}>
+        <h1 style={displayHeading}>Summary report</h1>
+        <SheetSkeleton label="Building the summary" />
+      </div>
+    );
   }
 
   const base = `/admin/${org.slug}/tournaments/${tournament.slug}`;
@@ -305,9 +308,6 @@ export default function TournamentSummaryPage() {
           </p>
         </div>
 
-        <PdfLettersNotice content={[header, summary, note]}>
-          Print shows them all, and its Save as PDF makes a file you can email.
-        </PdfLettersNotice>
         {failure && (
           <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">{failure}</div>
         )}
@@ -341,6 +341,9 @@ export default function TournamentSummaryPage() {
             {copied ?? "Attendees get the same PDF as the download, attached to a short email."}
           </span>
         </div>
+        <PdfLettersNotice content={[header, summary, note]}>
+          Print shows them all, and its Save as PDF makes a file you can email.
+        </PdfLettersNotice>
       </div>
 
       <TournamentSummaryReport header={header} summary={summary} note={note} />
@@ -351,8 +354,6 @@ export default function TournamentSummaryPage() {
           header={header}
           summary={summary}
           note={note}
-          unfinished={unfinished}
-          onUnfinished={setUnfinished}
           onClose={() => setEmailing(false)}
         />
       )}

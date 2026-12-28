@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ev, setupMock } from "./admin-stage-helpers";
 
 // The Summary report: a load that fails can be retried, names the PDF can't
-// print are called out, and a send that stops partway picks up where it was.
+// print are called out, and the email dialog can recount.
 
 const base = "/admin/demo/tournaments/winter-open";
 const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
@@ -59,39 +59,18 @@ test("summary: says the PDF will lose letters, and shows the link when copying i
   await expect(page.getByRole("dialog").getByText("Attendees will get it that way.")).toBeVisible();
 });
 
-test("summary email: a send that stops carries on without emailing anybody twice", async ({ page }) => {
+test("summary email: a failed count can be tried again", async ({ page }) => {
   await mock(page);
-  const cursors: number[] = [];
-  let countDown = true;
-  let sendDown = true;
-  await page.route("**/functions/v1/send-tournament-summary*", (r) => {
-    const body = r.request().postDataJSON() as { mode: string; cursor?: number; broadcastId?: string };
-    const fail = () => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"internal_error"}' });
-    if (body.mode === "preview") return countDown ? fail() : r.fulfill(json({ total: 60, missingEmail: 0, sample: [], fromAddress: "a@example.com" }));
-    cursors.push(body.cursor!);
-    if (body.cursor === 25 && sendDown) return fail();
-    const end = Math.min(60, body.cursor! + 25);
-    return r.fulfill(json({ total: 60, sent: end - body.cursor!, failed: 0, nextCursor: end < 60 ? end : null, broadcastId: "b1" }));
-  });
+  let down = true;
+  await page.route("**/functions/v1/send-tournament-summary*", (r) =>
+    r.fulfill(down ? { status: 500, contentType: "application/json", body: "{}" } : json({ total: 60, missingEmail: 0, sample: [], fromAddress: "a@example.com" })),
+  );
   await page.goto(`${base}/summary`);
-  const open = page.getByRole("button", { name: "Email to attendees" });
-  const dialog = page.getByRole("dialog").first();
-  await open.click();
-  await expect(dialog.getByRole("button", { name: "Send to attendees" })).toBeDisabled();
+  await page.getByRole("button", { name: "Email to attendees" }).click();
+  const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("alert")).toContainText("Couldn't count");
-  countDown = false;
+  await expect(dialog.getByRole("button", { name: "Send to attendees" })).toBeDisabled();
+  down = false;
   await dialog.getByRole("button", { name: "Try again" }).click();
-  await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "Send to 60 attendees" }).click();
-  await page.getByRole("button", { name: "Send now" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("stopped after 25 of 60");
-  sendDown = false;
-  // Closing and reopening must not start over.
-  await dialog.getByRole("button", { name: "Cancel" }).click();
-  await open.click();
-  await dialog.getByRole("checkbox").check();
-  await dialog.getByRole("button", { name: "Send to the remaining 35" }).click();
-  await page.getByRole("button", { name: "Send now" }).click();
-  await expect(dialog.getByText("on its way to 60 attendees")).toBeVisible();
-  expect(cursors).toEqual([0, 25, 25, 50]);
+  await expect(dialog.getByRole("button", { name: "Send to 60 attendees" })).toBeVisible();
 });

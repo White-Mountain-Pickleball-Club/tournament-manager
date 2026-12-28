@@ -32,24 +32,17 @@ const WINDOW = 25;
 type Preview = { total: number; missingEmail: number; sample: string[]; fromAddress: string };
 type SendResult = { total: number; sent: number; failed: number; nextCursor: number | null; broadcastId: string };
 
-/** A send that stopped partway: where to pick up, so nobody is emailed twice. */
-export type UnfinishedSend = { cursor: number; broadcastId: string; sent: number; failed: number };
-
 export function SummaryEmailModal({
   tournamentId,
   header,
   summary,
   note,
-  unfinished,
-  onUnfinished,
   onClose,
 }: {
   tournamentId: string;
   header: ReportHeader;
   summary: TournamentSummary;
   note: string;
-  unfinished: UnfinishedSend | null;
-  onUnfinished: (u: UnfinishedSend | null) => void;
   onClose: () => void;
 }) {
   const [subject, setSubject] = useState(`${header.tournamentName} — results & summary`);
@@ -112,10 +105,8 @@ export function SummaryEmailModal({
   };
 
   const total = preview?.total ?? 0;
-  const remaining = Math.max(0, total - (unfinished?.cursor ?? 0));
-  const people = `${remaining} attendee${remaining === 1 ? "" : "s"}`;
   const subjectOk = subject.trim().length > 0 && subject.trim().length <= 200;
-  const canSend = !!preview && remaining > 0 && subjectOk && consent && !busy && !done;
+  const canSend = !!preview && total > 0 && subjectOk && consent && !busy && !done;
 
   const sendTest = async () => {
     setTesting(true);
@@ -128,7 +119,7 @@ export function SummaryEmailModal({
       });
       if (error) {
         console.error("summary test send", await readFnError(error));
-        setSendError("Couldn't send the test. Check your connection and try again.");
+        setSendError("Couldn't send the test. Try again.");
         return;
       }
       setTestMsg(`Test sent to ${(data as { sentTo?: string })?.sentTo ?? "you"} — check your inbox for the PDF.`);
@@ -142,13 +133,13 @@ export function SummaryEmailModal({
   const send = async () => {
     setSending(true);
     setSendError(null);
-    setProgress({ sent: unfinished?.sent ?? 0, failed: unfinished?.failed ?? 0, total });
+    setProgress({ sent: 0, failed: 0, total });
     try {
       const attachment = await buildPdf();
-      let cursor: number | null = unfinished?.cursor ?? 0;
-      let broadcastId = unfinished?.broadcastId;
-      let sent = unfinished?.sent ?? 0;
-      let failed = unfinished?.failed ?? 0;
+      let cursor: number | null = 0;
+      let broadcastId: string | undefined;
+      let sent = 0;
+      let failed = 0;
       while (cursor !== null) {
         const { data, error } = await supabase.functions.invoke(FN, {
           body: {
@@ -164,13 +155,8 @@ export function SummaryEmailModal({
           },
         });
         if (error) {
-          console.error("summary send", await readFnError(error));
-          // The window that failed may have sent some of its emails before the
-          // reply was lost, so point at the record rather than promise.
           setSendError(
-            `The send stopped after ${sent} of ${total} emails. Up to ${Math.min(WINDOW, total - cursor)} more may have gone out: ` +
-              `check Email → History before you send again.` +
-              (broadcastId ? " Keep this page open, and the next send carries on from here." : ""),
+            `${await readFnError(error)} — ${sent} of ${total} ${sent === 1 ? "email was" : "emails were"} sent before the error.`,
           );
           return;
         }
@@ -179,7 +165,6 @@ export function SummaryEmailModal({
         failed += r.failed;
         broadcastId = r.broadcastId;
         cursor = r.nextCursor;
-        onUnfinished(cursor === null ? null : { cursor, broadcastId, sent, failed });
         setProgress({ sent, failed, total: r.total });
       }
       const reached = `${sent} attendee${sent === 1 ? "" : "s"}`;
@@ -214,7 +199,7 @@ export function SummaryEmailModal({
 
         {previewFailed && (
           <LoadRetry
-            text="Couldn't count the attendees. Check your connection."
+            text="Couldn't count the attendees."
             onRetry={() => {
               setPreviewing(true);
               setAttempt((n) => n + 1);
@@ -314,7 +299,7 @@ export function SummaryEmailModal({
                 disabled={!canSend}
                 style={canSend ? ctaPrimaryStyle : ctaPrimaryDisabledStyle}
               >
-                {sending ? "Sending…" : !preview ? "Send to attendees" : unfinished ? `Send to the remaining ${remaining}` : `Send to ${people}`}
+                {sending ? "Sending…" : !preview ? "Send to attendees" : `Send to ${total} attendee${total === 1 ? "" : "s"}`}
               </button>
             </>
           )}
@@ -327,7 +312,7 @@ export function SummaryEmailModal({
           destructive={false}
           body={
             <>
-              Send “{subject.trim()}” with the PDF attached to {unfinished ? "the remaining " : ""}<strong>{people}</strong>?
+              Send “{subject.trim()}” with the PDF attached to <strong>{total}</strong> attendee{total === 1 ? "" : "s"}?
               {" "}This can't be unsent.
             </>
           }

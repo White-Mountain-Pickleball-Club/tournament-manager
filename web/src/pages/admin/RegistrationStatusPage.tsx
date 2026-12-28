@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { LoadRetry } from "../../components/LoadRetry";
 import { PdfLettersNotice } from "../../components/PdfLettersNotice";
 import { RegistrationStatusReport } from "../../components/RegistrationStatusReport";
+import { SheetSkeleton } from "../../components/SheetSkeleton";
 import { downloadFile } from "../../lib/downloadFile";
 import type { PricingTier } from "../../lib/pricingTiers";
 import { SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
@@ -20,7 +21,6 @@ import {
   ctaSecondaryStyle,
   ink,
   inkSoft,
-  rule,
   statusPanelStyle,
   tapTarget,
 } from "../../lib/publicTheme";
@@ -230,26 +230,10 @@ export default function RegistrationStatusPage() {
           ) : loaded && header ? (
             <RegistrationStatusReport header={header} status={loaded.status} />
           ) : (
-            <div role="status" aria-label="Loading registrations" style={blank}>
-              {[60, 90, 40, 100, 100, 100].map((w, i) => (
-                <div key={i} style={{ width: `${w}%`, height: 20, borderRadius: 6, background: rule }} />
-              ))}
-            </div>
+            <SheetSkeleton label="Loading registrations" />
           )}
         </>
       )}
     </div>
   );
 }
-
-const blank: CSSProperties = {
-  display: "grid",
-  gap: 16,
-  maxWidth: 820,
-  minHeight: 480,
-  alignContent: "start",
-  padding: "clamp(18px, 4vw, 36px)",
-  border: `1px solid ${rule}`,
-  borderRadius: 12,
-  background: "#fff",
-};

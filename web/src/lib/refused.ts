@@ -1,6 +1,8 @@
 // The browser's own words for "no connection" mean nothing to an organizer.
 export const plainReason = (message: string) =>
-  message.replace(/(TypeError: )?(Failed to fetch|Load failed|NetworkError).*$/, "Check your connection.");
+  message
+    .replace(/(TypeError: )?(Failed to fetch|Load failed|NetworkError).*$/, "Check your connection.")
+    .replace(/canceling statement due to statement timeout.*$/, "It took too long. Try again.");
 
 // The database turns down a change from someone without the role by changing
 // nothing, and reports no error. Ask every save for the rows it changed

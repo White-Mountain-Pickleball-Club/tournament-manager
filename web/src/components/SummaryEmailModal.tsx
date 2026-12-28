@@ -255,10 +255,11 @@ export function SummaryEmailModal({
         <p style={{ margin: "0 0 14px", fontSize: 13, color: inkSoft, lineHeight: 1.5 }}>
           {missed.length > 0
             ? "The send finished, but some emails did not go through. Anyone already reached is skipped, so nobody gets this twice."
-            : resume || started
-            ? "An earlier send stopped partway. Anyone it already reached is skipped, so nobody gets this twice. The subject and message are the ones already sent."
-            : "Every registered player gets this message with the report attached as a PDF"}
-          {!resume && pdfSize !== null ? ` (${Math.max(1, Math.round(pdfSize / 1024))} KB)` : ""}{resume ? "" : "."}
+            : resume
+              ? "An earlier send stopped partway. Anyone it already reached is skipped, so nobody gets this twice. The subject and message are the ones already sent."
+              : `Every registered player gets this message with the report attached as a PDF${
+                  pdfSize !== null ? ` (${Math.max(1, Math.round(pdfSize / 1024))} KB)` : ""
+                }.`}
         </p>
 
         <div style={{ ...statusPanelStyle(previewError ? "danger" : "info"), fontSize: 13, marginBottom: 14 }} role="status">
@@ -290,7 +291,7 @@ export function SummaryEmailModal({
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
           maxLength={200}
-          disabled={busy || !!done || carryingOn}
+          disabled={busy || !!done || carryingOn || !!previewError}
           style={{ ...inputStyle, marginBottom: 12 }}
         />
 
@@ -300,28 +301,13 @@ export function SummaryEmailModal({
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           rows={4}
-          disabled={busy || !!done || carryingOn}
+          disabled={busy || !!done || carryingOn || !!previewError}
           style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5, marginBottom: 6 }}
         />
         <p style={{ fontSize: 12, color: inkSoft, margin: "0 0 14px", lineHeight: 1.5 }}>
           Blank lines start a new paragraph. The note from the report page is included in the PDF, not here.
         </p>
 
-        {!done && !previewError && (
-          <label style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 44, fontSize: 13, lineHeight: 1.5, marginBottom: 8 }}>
-            <input
-              type="checkbox"
-              checked={consent}
-              onChange={(e) => setConsent(e.target.checked)}
-              disabled={busy}
-              style={{ width: 24, height: 24, flexShrink: 0 }}
-            />
-            <span>
-              I've checked the report. This goes to {carryingOn ? "the players it has not reached yet" : "every registered player"}{" "}
-              and can't be unsent.
-            </span>
-          </label>
-        )}
 
         {sendError && (
           <div style={{ ...statusPanelStyle("danger"), fontSize: 13, marginBottom: 12 }} role="alert">{sendError}</div>
@@ -350,6 +336,22 @@ export function SummaryEmailModal({
         )}
         {done && (
           <div style={{ ...statusPanelStyle("success"), fontSize: 13, marginBottom: 12 }} role="status">{done}</div>
+        )}
+
+        {!done && !previewError && (
+          <label style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 44, fontSize: 13, lineHeight: 1.5, marginBottom: 8 }}>
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(e) => setConsent(e.target.checked)}
+              disabled={busy}
+              style={{ width: 24, height: 24, flexShrink: 0 }}
+            />
+            <span>
+              I've checked the report. This goes to {resume || missed.length > 0 ? "the players it has not reached yet" : "every registered player"}{" "}
+              and can't be unsent.
+            </span>
+          </label>
         )}
 
         {confirming && !done ? (
@@ -388,7 +390,7 @@ export function SummaryEmailModal({
             <button type="button" onClick={onClose} disabled={busy} style={{ ...ctaSecondaryStyle, minHeight: 44, opacity: busy ? 0.6 : 1 }}>
               {done ? "Close" : carryingOn ? "Close for now" : "Cancel"}
             </button>
-            {!done && (
+            {!done && !previewError && (
               <>
                 <button
                   type="button"

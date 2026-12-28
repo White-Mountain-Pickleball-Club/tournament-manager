@@ -131,6 +131,7 @@ function EmailWorkspace({
         {leftover && (
           <div role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
             Sent to {leftover.count} contact{leftover.count === 1 ? "" : "s"}, but the draft is still listed. Don't send it again.
+            {leftover.again && " It still couldn't be removed. Try again, or delete it on the Drafts tab."}
             <button
               type="button"
               onClick={() => void email.removeLeftover(leftover.draft, leftover.count)}
@@ -190,7 +191,7 @@ function EmailWorkspace({
           <EmailDrafts
             orgId={orgId}
             openId={email.draft?.id ?? null}
-            busy={email.sending}
+            busy={email.sending || email.saving}
             onOpen={(id) => request({ kind: "open", id })}
             onDeleted={email.forget}
             onCompose={() => go("compose")}

@@ -31,6 +31,7 @@ function toDraft(r: Tables<"email_drafts">): EmailDraft {
       replyTo: r.reply_to,
       filters: parseFilters(r.recipient_filters),
       excluded: r.excluded_player_ids,
+      known: r.known_player_ids,
       attachmentNames: r.attachment_names,
     },
   };
@@ -43,6 +44,7 @@ const toRow = (c: DraftContent) => ({
   reply_to: c.replyTo,
   recipient_filters: c.filters as unknown as Json,
   excluded_player_ids: c.excluded,
+  known_player_ids: c.known,
   attachment_names: c.attachmentNames,
 });
 

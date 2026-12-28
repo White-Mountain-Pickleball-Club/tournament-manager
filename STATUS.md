@@ -10,6 +10,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Email has a Drafts tab: save, reopen (the draft is in the address, so a refresh keeps it), delete, send. Drafts are the club's, not one person's.
 - Sending claims the draft first, so two people can't send it twice. A send whose result is unclear leaves the draft marked "may already have been sent".
 - Changing tab no longer erases what was typed, and leaving unsaved words asks first. Gap: the browser's Back button isn't covered.
+- Anyone who joins the contacts after a draft is saved is named on reopening and left out until added.
 - PDFs aren't saved; the page names the ones to attach again.
 - A contact-list send where some batches failed now says how many failed (it used to report everyone as sent).
 - Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
@@ -22,6 +23,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
   recipient filters (a filtered draft would otherwise reopen addressed to everyone) and attached file names, not the files.
 - `merge_players` gains one step, so someone removed from a draft stays removed after their duplicate is merged. Rest unchanged.
 - Types: `email_drafts` plus the missing `contact_broadcasts.kind`, spliced from a scratch database; regenerate from TEST after merge.
+- Also stores who was on the contact list at save, so people who join later are asked about, not added unseen.
 - ⏳ In review. 🔜 The Drafts screen (#1438) is stacked on this.
 
 ## 2026-12-27 — Emails use the logo that is in the asset library

@@ -6,7 +6,7 @@ import { ConfirmModal } from "../../components/ConfirmModal";
 import { LoadRetry } from "../../components/LoadRetry";
 import { PlayerLink } from "../../components/PlayerLink";
 import { fetchOrgContacts, matchesSource, type OrgContact, type SourceFilter } from "../../lib/orgContacts";
-import { listNames, type DraftContent, type RecipientFilters } from "../../lib/emailDraftRules";
+import { joinedSince, listNames, type DraftContent, type RecipientFilters } from "../../lib/emailDraftRules";
 import {
   MAX_ATTACHMENT_FILES,
   MAX_ATTACHMENT_TOTAL_BYTES,
@@ -87,6 +87,10 @@ export function EmailCompose({
     () => (contacts ?? []).filter((c) => c.email && !c.unsubscribed),
     [contacts],
   );
+  const { setListed } = email;
+  useEffect(() => {
+    setListed(contacts && !loadFailed ? emailable.map((c) => c.playerId) : null);
+  }, [contacts, loadFailed, emailable, setListed]);
   // Why someone on the contact list isn't a recipient — shown so a short list
   // is explainable rather than mysterious.
   const noEmailCount = useMemo(() => (contacts ?? []).filter((c) => !c.email).length, [contacts]);
@@ -108,10 +112,19 @@ export function EmailCompose({
     });
   }, [emailable, search, sourceFilter, addedSince]);
 
-  const recipients = useMemo(
-    () => matched.filter((c) => !excluded.has(c.playerId)),
-    [matched, excluded],
-  );
+  // People who joined after the draft was saved are left out until the sender
+  // says so. Only those the filters would include are worth asking about.
+  const { known } = words;
+  const joined = useMemo(() => {
+    const ids = new Set(joinedSince({ known, excluded: [...excluded] }, matched.map((c) => c.playerId)));
+    return matched.filter((c) => ids.has(c.playerId));
+  }, [matched, known, excluded]);
+  const recipients = useMemo(() => {
+    const undecided = new Set(joined.map((c) => c.playerId));
+    return matched.filter((c) => !excluded.has(c.playerId) && !undecided.has(c.playerId));
+  }, [matched, excluded, joined]);
+  const joinedIds = joined.map((c) => c.playerId);
+  const joinedWord = joined.length === 1 ? "person" : "people";
   const recipientIds = useMemo(() => recipients.map((c) => c.playerId), [recipients]);
 
   // Someone removed from a draft who has since left the list isn't counted.
@@ -199,13 +212,39 @@ export function EmailCompose({
               </div>
             </div>
 
+            {joined.length > 0 && (
+              <div style={{ ...statusPanelStyle("warn"), marginTop: 12, overflowWrap: "anywhere" }} role="status">
+                <strong>{joined.length} new {joinedWord}</strong> joined your contacts since this draft was saved and won't get it unless you add them:{" "}
+                {listNames(joined.map((c) => `${c.firstName} ${c.lastName}`.trim() || c.email || "Unnamed player"))}.
+                <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20 }}>
+                  <button
+                    type="button"
+                    disabled={email.sending}
+                    onClick={() => setWords((w) => ({ ...w, known: [...(w.known ?? []), ...joinedIds] }))}
+                    style={{ ...inlineActionStyle, color: "inherit" }}
+                  >
+                    Add {joined.length === 1 ? "them" : `all ${joined.length}`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={email.sending}
+                    onClick={() => setWords((w) => ({ ...w, excluded: [...w.excluded, ...joinedIds] }))}
+                    style={{ ...inlineActionStyle, color: "inherit" }}
+                  >
+                    Leave {joined.length === 1 ? "them" : "all"} out
+                  </button>
+                </div>
+              </div>
+            )}
+
             {showList && (
               <div style={{ marginTop: 12, maxHeight: 260, overflowY: "auto", border: `1px solid ${rule}`, borderRadius: 8 }}>
                 {matched.length === 0 ? (
                   <div style={{ padding: 14, color: inkMuted, fontSize: 13 }}>No emailable contacts match these filters.</div>
                 ) : (
                   matched.map((c) => {
-                    const isOut = excluded.has(c.playerId);
+                    const isNew = joinedIds.includes(c.playerId);
+                    const isOut = isNew || excluded.has(c.playerId);
                     return (
                       <div
                         key={c.playerId}
@@ -218,13 +257,17 @@ export function EmailCompose({
                         <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
                           <PlayerLink playerId={c.playerId} name={`${c.firstName} ${c.lastName}`.trim() || "Unnamed player"} newTab />{" "}
                           <span style={{ color: inkSoft }}>· {c.email}</span>
-                          {isOut && <strong> · Removed</strong>}
+                          {isOut && <strong> · {isNew ? "New, not included" : "Removed"}</strong>}
                         </span>
                         <button
                           style={{ ...inlineActionStyle, flexShrink: 0 }}
-                          onClick={() => toggleExclude(c.playerId)}
+                          onClick={() =>
+                            isNew
+                              ? setWords((w) => ({ ...w, known: [...(w.known ?? []), c.playerId] }))
+                              : toggleExclude(c.playerId)
+                          }
                         >
-                          {isOut ? "Add back" : "Remove"}
+                          {isNew ? "Add" : isOut ? "Add back" : "Remove"}
                         </button>
                       </div>
                     );
@@ -241,6 +284,7 @@ export function EmailCompose({
         orgId={orgId}
         email={email}
         recipientIds={recipientIds}
+        undecided={joined.length}
         senderEmail={senderEmail}
         savedDefaultTo={savedDefaultTo}
         onDefaultReplyTo={onDefaultReplyTo}
@@ -255,6 +299,7 @@ function ComposeForm({
   orgId,
   email,
   recipientIds,
+  undecided,
   senderEmail,
   savedDefaultTo,
   onDefaultReplyTo,
@@ -263,6 +308,8 @@ function ComposeForm({
   orgId: string;
   email: EmailDraftState;
   recipientIds: string[];
+  /** People who joined since the draft was saved and aren't included. */
+  undecided: number;
   senderEmail: string;
   savedDefaultTo: string | null;
   onDefaultReplyTo: (address: string) => void;
@@ -616,6 +663,7 @@ function ComposeForm({
                 <> with <strong>{attachments.length}</strong> PDF{attachments.length === 1 ? "" : "s"} attached</>
               )}
               {" "}to <strong>{recipientCount}</strong> contact{recipientCount === 1 ? "" : "s"}? This can't be unsent.
+              {undecided > 0 && <> <strong>{undecided} new {undecided === 1 ? "person isn't" : "people aren't"} included.</strong></>}
               {missingFiles.length > 0 && <> <strong>{listNames(missingFiles)} {missingFiles.length === 1 ? "is" : "are"} not attached.</strong></>}
               {draft?.sendStartedAt && <> <strong>This may already have been sent once.</strong></>}
               {attachments.length > 0 && <> With attachments, sending takes a while — keep this page open until it finishes.</>}

@@ -11,6 +11,8 @@ export type DraftContent = {
   replyTo: string;
   filters: RecipientFilters;
   excluded: string[];
+  /** Everyone who could be emailed when it was saved; null when not known. */
+  known: string[] | null;
   /** PDFs that go with it. Only the names are saved, never the files. */
   attachmentNames: string[];
 };
@@ -24,6 +26,7 @@ export const emptyContent = (replyTo: string): DraftContent => ({
   replyTo,
   filters: NO_FILTERS,
   excluded: [],
+  known: null,
   attachmentNames: [],
 });
 
@@ -44,10 +47,17 @@ export function sameContent(a: DraftContent, b: DraftContent): boolean {
     JSON.stringify([
       c.subject, c.body, c.bodyIsHtml, c.replyTo,
       c.filters.source, c.filters.addedSince, c.filters.search,
-      [...c.excluded].sort(), [...c.attachmentNames].sort(),
+      [...c.excluded].sort(), c.known && [...c.known].sort(), [...c.attachmentNames].sort(),
     ]);
   return key(a) === key(b);
 }
+
+/** Who joined the list after the draft was saved and hasn't been decided on. */
+export const joinedSince = (c: Pick<DraftContent, "known" | "excluded">, listed: string[]): string[] => {
+  if (!c.known) return [];
+  const settled = new Set([...c.known, ...c.excluded]);
+  return listed.filter((id) => !settled.has(id));
+};
 
 export const hasWords = (c: Pick<DraftContent, "subject" | "body">): boolean =>
   c.subject.trim() !== "" || c.body.trim() !== "";

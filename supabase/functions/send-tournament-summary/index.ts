@@ -18,8 +18,8 @@
 // separate POST /emails, paced to stay under Resend's default 2 requests/second.
 // A 300-player tournament is ~3 minutes of sends — longer than we want a single
 // invocation to run — so the
-// function sends one WINDOW of recipients per call (`cursor` + `limit`) and
-// returns `nextCursor`; the client loops until it is null. Recipients are
+// function sends one WINDOW of recipients per call (`limit`, resuming from the sent log)
+// and returns `remaining`; the client loops until it is 0. Recipients are
 // sorted by lowercased email so every window sees the same order.
 //
 // ORG-STAFF only (member of the tournament's org, or a platform admin).
@@ -32,13 +32,30 @@
 //   attachment?: { filename: string, contentBase64: string },
 //                                     required for test/send; .pdf, <= 5 MB decoded
 //   consent?: boolean,                send: must be true
-//   cursor?: number,                  send: recipient offset, default 0
 //   limit?: number,                   send: window size, default 25, 1..50
-//   broadcastId?: string              send: required when cursor > 0
+//   broadcastId?: string              send: omit to start a new send; pass the id
+//                                     to carry on a send that stopped partway
+//   skip?: string[]                   send: addresses that failed earlier in THIS
+//                                     run, so the loop does not retry them forever
+//   cursor?: number                   legacy (older clients); ignored
 // }
-// Returns (preview): { mode, total, missingEmail, sample, fromAddress }
+// Returns (preview): { mode, total, missingEmail, sample, fromAddress, resume }
+//                    — pass `broadcastId` to also get `resume`: { broadcastId,
+//                    subject, message, sent, pending } for an unfinished send
+//                    (null when that broadcast is not this org's).
 // Returns (test):    { mode, sentTo }
-// Returns (send):    { mode, total, sent, failed, nextCursor, broadcastId }
+// Returns (send):    { mode, total, sent, failed, failedEmails, alreadySent,
+//                    remaining, nextCursor, broadcastId }
+//                    sent = this window; alreadySent = everyone logged so far
+//                    (including this window); remaining = still to attempt this
+//                    run (failures excluded).
+//
+// RESUME: each email is written to contact_broadcast_recipients the moment it is
+// accepted — not after the window — and a window only mails recipients NOT yet
+// logged for the broadcast. So a send that stops anywhere (error, lost
+// connection, closed tab) carries on without re-mailing anyone. Each POST also
+// carries Resend's Idempotency-Key (broadcast + player), so even an email whose
+// reply was lost cannot go out twice within 24h.
 // Errors:            { error: code, detail? } with the HTTP status.
 //
 // Required secrets (auto-injected): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
@@ -87,9 +104,9 @@ type Body = {
   message?: string;
   attachment?: { filename?: string; contentBase64?: string } | null;
   consent?: boolean;
-  cursor?: number;
   limit?: number;
   broadcastId?: string;
+  skip?: unknown;
 };
 
 type EventRow = { id: string };
@@ -170,15 +187,19 @@ Deno.serve(async (req: Request) => {
       attachment = parsed.attachment;
     }
 
-    let cursor = 0;
     let limit = DEFAULT_LIMIT;
     let broadcastIdIn: string | null = null;
+    const skip = new Set<string>(
+      Array.isArray(body.skip)
+        ? body.skip.filter((x): x is string => typeof x === "string").map((x) => x.trim().toLowerCase())
+        : [],
+    );
     if (mode === "send") {
       if (body.consent !== true) return json({ error: "consent_required" }, 400);
-      cursor = clampInt(body.cursor, 0, 0, Number.MAX_SAFE_INTEGER);
       limit = clampInt(body.limit, DEFAULT_LIMIT, 1, MAX_LIMIT);
+    }
+    if (mode === "send" || mode === "preview") {
       broadcastIdIn = typeof body.broadcastId === "string" && body.broadcastId.trim() ? body.broadcastId.trim() : null;
-      if (cursor > 0 && !broadcastIdIn) return json({ error: "broadcast_id_required" }, 400);
     }
 
     // ── 3. Tournament + authorization ───────────────────────────────
@@ -205,17 +226,21 @@ Deno.serve(async (req: Request) => {
     // organizer who pressed send.
     const replyTo: string | null = org.contact_email || senderEmail;
 
-    // A continuation window must append to a broadcast this org owns — never
-    // to a row from another tenant.
+    // A continuation must append to a broadcast this org owns — never to a row
+    // from another tenant. Only a summary send can be carried on.
+    let bcRow: { id: string; subject: string; body: string | null } | null = null;
     if (broadcastIdIn) {
-      const { data: bcRow, error: bcLookupErr } = await admin
+      const { data, error: bcLookupErr } = await admin
         .from("contact_broadcasts")
-        .select("id")
+        .select("id, subject, body")
         .eq("id", broadcastIdIn)
         .eq("organization_id", org.id)
+        .eq("kind", "summary")
         .maybeSingle();
       if (bcLookupErr) throw new Error(`broadcast lookup: ${bcLookupErr.message}`);
-      if (!bcRow) return json({ error: "broadcast_not_found" }, 404);
+      bcRow = data as typeof bcRow;
+      // A preview just reports "nothing to carry on"; a send must not guess.
+      if (!bcRow && mode === "send") return json({ error: "broadcast_not_found" }, 404);
     }
 
     // ── 4. Recipients: one per player, deterministic order ───────────
@@ -223,12 +248,25 @@ Deno.serve(async (req: Request) => {
 
     // ── 5a. Preview: counts + a sample of addresses, no send ─────────
     if (mode === "preview") {
+      let resume: { broadcastId: string; subject: string; message: string; sent: number; pending: number } | null = null;
+      if (bcRow) {
+        const logged = await loggedRecipients(admin, bcRow.id);
+        const pending = recipients.filter((r) => !isLogged(logged, r)).length;
+        resume = {
+          broadcastId: bcRow.id,
+          subject: bcRow.subject,
+          message: bcRow.body ?? "",
+          sent: recipients.length - pending,
+          pending,
+        };
+      }
       return json({
         mode,
         total: recipients.length,
         missingEmail,
         sample: recipients.slice(0, PREVIEW_SAMPLE).map((r) => r.email),
         fromAddress,
+        resume,
       });
     }
 
@@ -257,7 +295,7 @@ Deno.serve(async (req: Request) => {
     if (total === 0) return json({ error: "no_recipients" }, 400);
 
     let broadcastId: string;
-    if (cursor === 0) {
+    if (!bcRow) {
       const { data: bc, error: bcErr } = await admin
         .from("contact_broadcasts")
         .insert({
@@ -273,40 +311,44 @@ Deno.serve(async (req: Request) => {
       if (bcErr || !bc) throw new Error(`broadcast log: ${bcErr?.message ?? "no row"}`);
       broadcastId = bc.id as string;
     } else {
-      broadcastId = broadcastIdIn as string;
+      broadcastId = bcRow.id;
     }
 
-    const start = Math.min(cursor, total);
-    const end = Math.min(start + limit, total);
-    const batch = recipients.slice(start, end);
+    // Who already got it (a first send has no rows yet) → mail only the rest.
+    const logged = bcRow ? await loggedRecipients(admin, broadcastId) : { players: new Set<string>(), emails: new Set<string>() };
+    const pending = recipients.filter((r) => !isLogged(logged, r) && !skip.has(r.email));
+    const batch = pending.slice(0, limit);
 
     let sent = 0;
-    let failed = 0;
-    const logRows: { broadcast_id: string; player_id: string; email: string; resend_email_id: string | null }[] = [];
+    const failedEmails: string[] = [];
     for (let i = 0; i < batch.length; i++) {
       const r = batch[i];
-      const result = await sendOneEmail(resendApiKey, emailFor(r.email, subject));
+      const result = await sendOneEmail(resendApiKey, emailFor(r.email, subject), `summary-${broadcastId}-${r.playerId}`);
       if (result.ok) {
         sent++;
-        logRows.push({ broadcast_id: broadcastId, player_id: r.playerId, email: r.email, resend_email_id: result.id });
+        // Logged immediately, so a stop right after this email loses nothing.
+        const { error: recErr } = await admin
+          .from("contact_broadcast_recipients")
+          .insert({ broadcast_id: broadcastId, player_id: r.playerId, email: r.email, resend_email_id: result.id });
+        if (recErr) console.error(`recipient log failed for ${r.email}`, recErr.message);
       } else {
-        failed++;
+        failedEmails.push(r.email);
         console.error(`summary send failed for ${r.email}: ${result.error}`);
       }
       if (i < batch.length - 1) await sleep(SEND_SPACING_MS);
     }
 
-    if (logRows.length > 0) {
-      const { error: recErr } = await admin.from("contact_broadcast_recipients").insert(logRows);
-      if (recErr) console.error("recipient log failed", recErr.message);
-    }
-
+    const remaining = pending.length - batch.length;
     return json({
       mode,
       total,
       sent,
-      failed,
-      nextCursor: end < total ? end : null,
+      failed: failedEmails.length,
+      failedEmails,
+      alreadySent: total - pending.length + sent,
+      remaining,
+      // Legacy field for a client that predates resume: it stops on a failure.
+      nextCursor: remaining > 0 && failedEmails.length === 0 ? 1 : null,
       broadcastId,
     });
   } catch (e) {
@@ -318,6 +360,32 @@ Deno.serve(async (req: Request) => {
 });
 
 // ── Recipients ──────────────────────────────────────────────────────
+
+type Logged = { players: Set<string>; emails: Set<string> };
+
+// Everyone already logged as sent for this broadcast.
+async function loggedRecipients(admin: Db, broadcastId: string): Promise<Logged> {
+  const players = new Set<string>();
+  const emails = new Set<string>();
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await admin
+      .from("contact_broadcast_recipients")
+      .select("player_id, email")
+      .eq("broadcast_id", broadcastId)
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw new Error(`sent log: ${error.message}`);
+    const page = (data ?? []) as { player_id: string | null; email: string }[];
+    for (const r of page) {
+      if (r.player_id) players.add(r.player_id);
+      emails.add(r.email.trim().toLowerCase());
+    }
+    if (page.length < PAGE_SIZE) break;
+  }
+  return { players, emails };
+}
+
+const isLogged = (l: Logged, r: Recipient) => l.players.has(r.playerId) || l.emails.has(r.email);
 
 async function collectRecipients(
   admin: Db,

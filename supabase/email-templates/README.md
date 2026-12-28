@@ -72,7 +72,7 @@ shared module share the same visual tokens — keep them in sync when either cha
 | Link color | `#1e6cd6` | Inline links |
 | CTA button bg | `#14181f` | Primary button |
 | CTA button text | `#fafaf7` | Primary button label |
-| Logo URL | `https://assets.bertanderne.com/n/email-logo-bert-erne.png` | Header PNG — managed, swappable (D-0095) |
+| Logo URL | `https://assets.bertanderne.com/n/bert-erne-logo-480.png` | Header PNG — managed, swappable (D-0095) |
 | Card max-width | `560px` | Wrapper `width` |
 
 ### Convention for new transactional emails
@@ -105,7 +105,7 @@ HTML shell. See that file's JSDoc for the full parameter signature.
   `node scripts/render-email-logo.mjs` (needs `@resvg/resvg-js`, a
   devDependency of `web/`).
 - **Served from the asset library at
-  **`https://assets.bertanderne.com/n/email-logo-bert-erne.png`** — a Cloudflare
+  **`https://assets.bertanderne.com/n/bert-erne-logo-480.png`** — a Cloudflare
   Worker over R2, owned by `club-dashboard` (daemon **D-0095**). Both the test
   and prod projects load the same always-available image from there.
 - **To change the logo you no longer touch this repo.** Upload the new file

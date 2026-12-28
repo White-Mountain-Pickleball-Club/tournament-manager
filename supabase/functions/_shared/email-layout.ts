@@ -27,7 +27,7 @@
 //
 // The ".png" is cosmetic and ignored by the service -- it is here because some tools and
 // humans expect an image URL to end in an image extension.
-const LOGO_URL = "https://assets.bertanderne.com/n/email-logo-bert-erne.png";
+const LOGO_URL = "https://assets.bertanderne.com/n/bert-erne-logo-480.png";
 const SITE_URL = "https://bertanderne.com";
 
 export type EmailLayoutParams = {

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { Link, useParams } from "react-router-dom";
 import { supabase } from "../supabase";
 import { readFnError } from "../pages/admin/contactsUi";
 import {
   inkSoft,
-  inkMuted,
   rule,
   ctaPrimaryStyle,
   ctaPrimaryDisabledStyle,
@@ -59,6 +59,7 @@ export function SummaryEmailModal({
   note: string;
   onClose: () => void;
 }) {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
   const [subject, setSubject] = useState(`${header.tournamentName} — results & summary`);
   const [message, setMessage] = useState(
     "Thanks for playing with us! The full summary — every bracket, every podium and the headline numbers — is attached as a PDF.",
@@ -146,15 +147,19 @@ export function SummaryEmailModal({
   const carryingOn = !!resume || missed.length > 0 || started;
   // Fields lock while loading, sending, after a send has begun, and when the count failed.
   const locked = busy || !!done || carryingOn || !!previewError || !preview;
-  const lockReason = done || busy
+  const lockReason = busy
     ? null
+    : done
+      ? "This send is finished, so the subject and message are fixed."
     : previewError
       ? "The subject and message unlock once the attendee count loads."
       : !preview
         ? "Loading the attendee count…"
-        : carryingOn
+        : resume || missed.length > 0
           ? "The subject and message are fixed to what the first emails said."
-          : null;
+          : started
+            ? "The subject and message are fixed once sending has started."
+            : null;
   const subjectOk = subject.trim().length > 0 && subject.trim().length <= 200;
   const canSend = !!preview && total > 0 && subjectOk && consent && !busy && !done;
 
@@ -237,7 +242,7 @@ export function SummaryEmailModal({
         forgetSaved(tournamentId);
         broadcastRef.current = null;
         setResume(null);
-        setDone(`Your summary is on its way to ${delivered} attendee${delivered === 1 ? "" : "s"}. Track delivery on Email → History.`);
+        setDone(`Your summary is on its way to ${delivered} attendee${delivered === 1 ? "" : "s"}.`);
       }
       setConsent(false);
     } catch (e) {
@@ -269,7 +274,9 @@ export function SummaryEmailModal({
         <p style={{ margin: "0 0 14px", fontSize: 13, color: inkSoft, lineHeight: 1.5 }}>
           {missed.length > 0
             ? "The send finished, but some emails did not go through. Anyone already reached is skipped, so nobody gets this twice."
-            : resume
+            : done
+              ? "This send has finished."
+              : resume
               ? "An earlier send stopped partway. Anyone it already reached is skipped, so nobody gets this twice. The subject and message are the ones already sent."
               : `Every registered player gets this message with the report attached as a PDF${
                   pdfSize !== null ? ` (${Math.max(1, Math.round(pdfSize / 1024))} KB)` : ""
@@ -280,7 +287,7 @@ export function SummaryEmailModal({
           {previewError ? (
             <>
               <div>{previewError}</div>
-              <div style={{ marginTop: 4, color: inkMuted }}>Check your connection, then try again.</div>
+              <div style={{ marginTop: 4, color: inkSoft }}>Check your connection, then try again.</div>
               <button type="button" onClick={() => setPreviewTry((n) => n + 1)} style={{ ...ctaSecondaryStyle, minHeight: 44, marginTop: 10, display: "block" }}>
                 Try again
               </button>
@@ -289,11 +296,11 @@ export function SummaryEmailModal({
             <>
               <strong>{total}</strong> attendee{total === 1 ? "" : "s"} with an email address
               {preview.missingEmail > 0 && (
-                <span style={{ color: inkMuted }}>
+                <span style={{ color: inkSoft }}>
                   {" "}· {preview.missingEmail} {preview.missingEmail === 1 ? "has" : "have"} no email and will be skipped
                 </span>
               )}
-              <span style={{ color: inkMuted }}> · from {preview.fromAddress}</span>
+              <span style={{ color: inkSoft }}> · from {preview.fromAddress}</span>
             </>
           ) : (
             "Counting attendees…"
@@ -350,7 +357,14 @@ export function SummaryEmailModal({
           </div>
         )}
         {done && (
-          <div style={{ ...statusPanelStyle("success"), fontSize: 13, marginBottom: 12 }} role="status">{done}</div>
+          <div style={{ ...statusPanelStyle("success"), fontSize: 13, marginBottom: 12 }} role="status">
+            {done}{" "}
+            {orgSlug && (
+              <Link to={`/admin/${orgSlug}/email?tab=history`} style={{ color: "inherit", fontWeight: 600 }}>
+                Track delivery on Email → History
+              </Link>
+            )}
+          </div>
         )}
 
         <div style={stickyBar}>
@@ -467,7 +481,8 @@ function forgetSaved(tournamentId: string) {
 }
 
 // Keeps the buttons (and the inline confirm) in view however long the dialog grows.
-const lockedStyle: CSSProperties = { opacity: 0.6, cursor: "not-allowed", background: "var(--surface-muted, rgba(0,0,0,0.04))" };
+// Locked, but still readable: it is the record of what went out. Tint + cursor, no fade.
+const lockedStyle: CSSProperties = { cursor: "not-allowed", background: "#f1efe9", color: "#14181f", WebkitTextFillColor: "#14181f" };
 
 const stickyBar: CSSProperties = { position: "sticky", bottom: -24, background: "var(--surface)", paddingBottom: 12, paddingTop: 8 };
 

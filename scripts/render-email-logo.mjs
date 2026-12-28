@@ -5,7 +5,7 @@
 // /email/logo@2x.png (NOT caught by the SPA _redirects fallback).
 //
 // NOTE (daemon D-0095): the email templates no longer point HERE. They load
-// https://assets.bertanderne.com/n/email-logo-bert-erne.png from the asset
+// https://assets.bertanderne.com/n/bert-erne-logo-480.png from the asset
 // library. This script is still how you RENDER a new wordmark PNG -- but to
 // ship it, upload the output in Dashboard -> Assets under the existing name
 // rather than committing it and deploying. The committed copy stays because

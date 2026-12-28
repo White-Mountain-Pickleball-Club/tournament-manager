@@ -1,0 +1,322 @@
+import type { Database } from "../types/supabase";
+import { deriveRegistrationStatus, type PricingTier } from "./pricingTiers";
+import { holdsSpot, isPayable } from "./registrationStatus";
+import { entryName, playerName, splitQueue, type WaitlistReg } from "./waitlist";
+
+// "How are sign-ups going?" on one sheet. One builder feeds the screen, the
+// printout and the PDF, so they can't disagree. The sheet gets forwarded, so
+// nothing here carries an email address, phone number or amount.
+
+type Tables = Database["public"]["Tables"];
+
+export type SheetTournament = Pick<
+  Tables["tournaments"]["Row"],
+  "status" | "registration_opens_at" | "registration_closes_at" | "pricing_pattern"
+>;
+
+export type SheetEvent = Pick<
+  Tables["events"]["Row"],
+  "id" | "name" | "format" | "max_teams" | "schedule_order" | "event_fee_cents"
+>;
+
+/** A partner invite nobody has answered yet. */
+export type SheetInvite = {
+  event_id: string;
+  inviter_player_id: string;
+  invitee_player_id: string;
+  invitee: { first_name: string | null; last_name: string | null } | null;
+};
+
+/** One team (or one person still forming a team) holding a spot. */
+export type TeamLine = { key: string; name: string; notes: string[] };
+
+export type EventLine = {
+  id: string;
+  name: string;
+  singles: boolean;
+  teams: TeamLine[];
+  maxTeams: number | null;
+  /** null when there is no limit, or the tournament is cancelled. */
+  spotsLeft: number | null;
+  full: boolean;
+  needPartner: number;
+  unpaid: number;
+  /** Players in line, not places in line: a waiting pair is two. */
+  waitlist: number;
+  line: string[];
+};
+
+export type FollowUp = {
+  key: "unpaid" | "partner" | "answer";
+  title: string;
+  rows: { key: string; name: string; detail: string }[];
+  empty: string;
+};
+
+export type StatusSheet = {
+  asOf: Date;
+  statusLine: string;
+  cancelled: boolean;
+  unpaidLabel: string;
+  totals: { players: number; teams: number; unpaid: number; needPartner: number; waitlist: number };
+  /** True when somebody is in two events, so columns don't add up to the totals. */
+  overlap: boolean;
+  events: EventLine[];
+  followUps: FollowUp[];
+};
+
+export function fmtWhen(d: Date): string {
+  return d.toLocaleString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+export function registrationLine(t: SheetTournament, now: Date): string {
+  if (t.status === "cancelled") return "CANCELLED. This tournament is not going ahead.";
+  if (t.status === "draft") return "Registration isn't open yet";
+  const closes = t.registration_closes_at ? new Date(t.registration_closes_at) : null;
+  const { tone } = deriveRegistrationStatus(t, [], now);
+  if (tone === "soon") return `Registration opens ${fmtWhen(new Date(t.registration_opens_at!))}`;
+  if (tone === "open") return closes ? `Registration is open until ${fmtWhen(closes)}` : "Registration is open";
+  // Closed by hand before its date: the date would be wrong, so leave it out.
+  return closes && closes <= now ? `Registration closed ${fmtWhen(closes)}` : "Registration is closed";
+}
+
+// Nothing to pay anywhere: "Not paid yet" would be untrue of someone who
+// simply hasn't pressed Confirm.
+function isFree(tiers: PricingTier[], events: SheetEvent[]): boolean {
+  return tiers.length > 0
+    ? tiers.every((t) => t.first_event_fee_cents === 0 && t.additional_event_fee_cents === 0)
+    : events.every((e) => e.event_fee_cents === 0);
+}
+
+const lastFirst = (r: WaitlistReg) =>
+  `${r.players?.last_name ?? ""} ${r.players?.first_name ?? ""}`.trim().toLowerCase();
+
+type Group = { regs: WaitlistReg[]; waitingOn: string | null; needsPartner: boolean; missing: string | null };
+
+// The rows a full bracket is counted by, matching the database's
+// is_event_full(): a confirmed pair is one team, anyone else is a team still
+// forming, and a person looking for a partner who has been invited by somebody
+// already in the event belongs to that person's team rather than being another.
+function groupTeams(event: SheetEvent, regs: WaitlistReg[], invites: SheetInvite[]): Group[] {
+  const holding = regs.filter((r) => holdsSpot(r.status));
+  if (event.format !== "doubles") {
+    return holding.map((r) => ({ regs: [r], waitingOn: null, needsPartner: false, missing: null }));
+  }
+  const all = new Map(regs.map((r) => [r.id, r]));
+  const byId = new Map(holding.map((r) => [r.id, r]));
+  const byPlayer = new Map(holding.map((r) => [r.player_id, r]));
+  const used = new Set<string>();
+  const out: Group[] = [];
+
+  for (const r of holding) {
+    if (used.has(r.id) || r.partner_status !== "confirmed") continue;
+    used.add(r.id);
+    const p = r.partner_registration_id ? byId.get(r.partner_registration_id) : undefined;
+    if (p && !used.has(p.id) && p.partner_status === "confirmed") {
+      used.add(p.id);
+      out.push({ regs: [r, p], waitingOn: null, needsPartner: false, missing: null });
+      continue;
+    }
+    const partner = r.partner_registration_id ? all.get(r.partner_registration_id) : undefined;
+    const waits = partner?.status === "waitlisted";
+    out.push({
+      regs: [r],
+      waitingOn: null,
+      needsPartner: !waits,
+      missing: waits ? `${playerName(partner!)} is on the waitlist` : null,
+    });
+  }
+
+  for (const i of invites) {
+    const from = byPlayer.get(i.inviter_player_id);
+    if (!from || used.has(from.id) || from.partner_status === "confirmed") continue;
+    const to = byPlayer.get(i.invitee_player_id);
+    const joins =
+      to && !used.has(to.id) && to.partner_status === "seeking" && from.status !== "waitlisted_pending_payment";
+    used.add(from.id);
+    if (joins) used.add(to.id);
+    const invitee = `${i.invitee?.first_name ?? ""} ${i.invitee?.last_name ?? ""}`.trim();
+    out.push({
+      regs: joins ? [from, to] : [from],
+      waitingOn: (to && playerName(to)) || invitee || "the person they invited",
+      needsPartner: false,
+      missing: null,
+    });
+  }
+
+  for (const r of holding) {
+    if (used.has(r.id)) continue;
+    const pending = r.partner_status === "pending";
+    out.push({
+      regs: [r],
+      waitingOn: pending ? "the person they invited" : null,
+      needsPartner: !pending,
+      missing: null,
+    });
+  }
+  return out;
+}
+
+export function buildStatusSheet(input: {
+  tournament: SheetTournament;
+  tiers: PricingTier[];
+  events: SheetEvent[];
+  regs: WaitlistReg[];
+  invites: SheetInvite[];
+  now: Date;
+}): StatusSheet {
+  const { tournament, tiers, regs, invites, now } = input;
+  const cancelled = tournament.status === "cancelled";
+  const unpaidLabel = isFree(tiers, input.events) ? "Not confirmed yet" : "Not paid yet";
+  const events = [...input.events].sort(
+    (a, b) =>
+      (a.schedule_order ?? Number.MAX_SAFE_INTEGER) - (b.schedule_order ?? Number.MAX_SAFE_INTEGER) ||
+      a.name.localeCompare(b.name, undefined, { numeric: true }),
+  );
+
+  const players = new Set<string>();
+  const waiting = new Set<string>();
+  // One row per person per list, however many events put them there.
+  const lists = {
+    unpaid: new Map<string, { reg: WaitlistReg; details: string[] }>(),
+    partner: new Map<string, { reg: WaitlistReg; details: string[] }>(),
+    answer: new Map<string, { reg: WaitlistReg; details: string[] }>(),
+  };
+  const note = (list: keyof typeof lists, reg: WaitlistReg, detail: string) => {
+    const had = lists[list].get(reg.player_id);
+    if (had) had.details.push(detail);
+    else lists[list].set(reg.player_id, { reg, details: [detail] });
+  };
+
+  let holdingCount = 0;
+  const lines = events.map((e): EventLine => {
+    const own = regs.filter((r) => r.event_id === e.id);
+    const groups = groupTeams(e, own, invites.filter((i) => i.event_id === e.id));
+    const rank = (g: Group) => (g.needsPartner ? 2 : g.waitingOn || g.missing ? 1 : 0);
+    groups.sort((a, b) => rank(a) - rank(b) || lastFirst(a.regs[0]).localeCompare(lastFirst(b.regs[0])));
+
+    let needPartner = 0;
+    let unpaid = 0;
+    const teams = groups.map((g): TeamLine => {
+      const notes: string[] = [];
+      if (g.needsPartner) {
+        needPartner++;
+        notes.push("Needs a partner");
+        note("partner", g.regs[0], e.name);
+      }
+      if (g.waitingOn) {
+        notes.push(`Waiting on ${g.waitingOn} to accept`);
+        note("answer", g.regs[0], `${g.waitingOn}, ${e.name}`);
+      }
+      if (g.missing) notes.push(g.missing);
+
+      const owes = g.regs.filter((r) => isPayable(r.status));
+      unpaid += owes.length;
+      const word = (r: WaitlistReg) =>
+        r.status === "waitlisted_pending_payment" ? `Offered a spot, ${unpaidLabel.toLowerCase()}` : unpaidLabel;
+      for (const r of owes) {
+        note("unpaid", r, r.status === "waitlisted_pending_payment" ? `${e.name} (offered a spot)` : e.name);
+      }
+      if (owes.length === g.regs.length && new Set(owes.map(word)).size === 1) notes.push(word(owes[0]));
+      else for (const r of owes) notes.push(`${playerName(r)}: ${word(r).toLowerCase()}`);
+      for (const r of g.regs) {
+        players.add(r.player_id);
+        holdingCount++;
+      }
+      return { key: g.regs[0].id, name: g.regs.map(playerName).join(" & "), notes };
+    });
+
+    const { line } = splitQueue(own);
+    const inLine = line.flatMap((entry) => entry.regs);
+    inLine.forEach((r) => waiting.add(r.player_id));
+    return {
+      id: e.id,
+      name: e.name,
+      singles: e.format !== "doubles",
+      teams,
+      maxTeams: e.max_teams,
+      spotsLeft: cancelled || e.max_teams == null ? null : Math.max(0, e.max_teams - teams.length),
+      full: !cancelled && e.max_teams != null && teams.length >= e.max_teams,
+      needPartner,
+      unpaid,
+      waitlist: inLine.length,
+      line: line.map(entryName),
+    };
+  });
+
+  const rows = (list: keyof typeof lists, detail: (d: string[]) => string) =>
+    [...lists[list].values()]
+      .sort((a, b) => lastFirst(a.reg).localeCompare(lastFirst(b.reg)))
+      .map(({ reg, details }) => ({ key: reg.player_id, name: playerName(reg), detail: detail(details) }));
+
+  return {
+    asOf: now,
+    statusLine: registrationLine(tournament, now),
+    cancelled,
+    unpaidLabel,
+    totals: {
+      players: players.size,
+      teams: lines.reduce((n, e) => n + e.teams.length, 0),
+      unpaid: lists.unpaid.size,
+      needPartner: lists.partner.size,
+      waitlist: waiting.size,
+    },
+    overlap: holdingCount > players.size || lines.reduce((n, e) => n + e.waitlist, 0) > waiting.size,
+    events: lines,
+    followUps: [
+      {
+        key: "unpaid",
+        title: unpaidLabel,
+        rows: rows("unpaid", (d) => d.join(", ")),
+        empty: unpaidLabel === "Not paid yet" ? "Everyone has paid." : "Everyone has confirmed.",
+      },
+      {
+        key: "partner",
+        title: "Need a partner",
+        rows: rows("partner", (d) => d.join(", ")),
+        empty: "Nobody needs a partner.",
+      },
+      {
+        key: "answer",
+        title: "Waiting for a partner to accept",
+        rows: rows("answer", (d) => `Invited ${d.join("; ")}`),
+        empty: "Nobody is waiting on an answer.",
+      },
+    ],
+  };
+}
+
+const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/** "12 of 16", or "12, no limit". */
+export function teamsText(e: EventLine): string {
+  return e.maxTeams == null ? `${e.teams.length}, no limit` : `${e.teams.length} of ${e.maxTeams}`;
+}
+
+export function spotsText(e: EventLine): string {
+  if (e.full) return "Full";
+  return e.spotsLeft == null ? "–" : String(e.spotsLeft);
+}
+
+/** "12 of 16 teams · 4 spots left" */
+export function eventHeadline(e: EventLine): string {
+  const unit = e.singles ? "player" : "team";
+  const count = e.maxTeams == null ? `${plural(e.teams.length, unit)}, no limit` : `${teamsText(e)} ${unit}s`;
+  if (e.full) return `${count} · Full`;
+  return e.spotsLeft == null ? count : `${count} · ${plural(e.spotsLeft, "spot")} left`;
+}
+
+/** Only what needs attention: "2 not paid yet", "1 needs a partner". */
+export function eventExceptions(e: EventLine, unpaidLabel: string): string[] {
+  const out: string[] = [];
+  if (e.unpaid) out.push(`${e.unpaid} ${unpaidLabel.toLowerCase()}`);
+  if (e.needPartner) out.push(`${e.needPartner} ${e.needPartner === 1 ? "needs" : "need"} a partner`);
+  if (e.waitlist) out.push(`${e.waitlist} on the waitlist`);
+  return out;
+}

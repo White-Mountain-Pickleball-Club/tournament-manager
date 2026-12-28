@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import PendingPartnerInvitesPanel from "./PendingPartnerInvitesPanel";
@@ -515,6 +515,12 @@ export default function AttendeesPage() {
           >
             Download list
           </button>
+          <Link
+            to={`/admin/${org.slug}/tournaments/${tournament.slug}/registration-status`}
+            style={{ ...ctaSecondaryStyle, fontSize: 13, padding: "8px 14px" }}
+          >
+            Registration status sheet
+          </Link>
           {view === "players" && (
             <input
               type="search"

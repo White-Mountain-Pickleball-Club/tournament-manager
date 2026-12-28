@@ -5,6 +5,15 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-28 — Registration status sheet, to print or email (#1459)
+
+- New organizer page, All tools > Sign-ups > Registration status (also linked from Attendees): totals, one line per event, who to follow up with, teams by event, waitlist in order. Download PDF (Share PDF on phones) and Print. Names players; no emails, phone numbers or prices.
+- One builder (`lib/registrationStatusSheet.ts`) feeds screen, paper and PDF. Teams are counted as `is_event_full()` counts them: a seeker already invited by somebody in the event joins that person's team, which `teamCountFor` does not do.
+- PDF drawing moved out of `summaryPdf.ts` into `lib/pdfSheet.ts`; masthead, sheet styles and paged loading are shared with the summary report.
+- If any part fails to load, no sheet shows. Free tournaments say "Not confirmed yet" rather than "Not paid yet".
+- Left out: sending from the app to typed addresses. The PDF is attached by hand (or in Email).
+- Mock spec: `mock-admin-registration-status.spec.ts`. Docker was down, so it was not run against a local database.
+
 ## 2026-12-27 — Email drafts: the screen (#1438)
 
 - Email has a Drafts tab: save, reopen (the draft is in the address, so a refresh keeps it), delete, send. Drafts are the club's, not one person's.

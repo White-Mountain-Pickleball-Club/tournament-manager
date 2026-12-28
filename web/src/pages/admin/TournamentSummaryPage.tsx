@@ -3,7 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
-import type { Database } from "../../types/supabase";
+import { fetchAll, reportHeader, TOURNAMENT_WITH_VENUE, type TournamentRow } from "../../lib/reportData";
 import type { EventRegistration, Match, Player } from "../../lib/bracketTeams";
 import {
   buildTournamentSummary,
@@ -17,6 +17,7 @@ import { TournamentSummaryReport } from "../../components/TournamentSummaryRepor
 import { SummaryEmailModal } from "../../components/SummaryEmailModal";
 import { PublicPageLink } from "../../components/PublicPageLink";
 import { renderSummaryPdf, summaryPdfFilename } from "../../lib/summaryPdf";
+import { downloadFile } from "../../lib/downloadFile";
 import { fetchHomeClubPlayerIds } from "../../lib/clubAffiliations";
 import { displayHeading, fieldLabel } from "./contactsUi";
 import {
@@ -36,45 +37,6 @@ import {
 // numbers (players, teams, points, hours of play) and a handful of fun
 // facts. Rendered from the tournament's own results; the organizer adds an
 // optional note and prints / saves as PDF. Nothing here is persisted.
-
-type TournamentRow = Database["public"]["Tables"]["tournaments"]["Row"] & {
-  locations: {
-    name: string | null;
-    address: string | null;
-    address_line2: string | null;
-    city: string | null;
-    state: string | null;
-    postal_code: string | null;
-  } | null;
-};
-
-const PAGE = 1000;
-
-// supabase-js caps a select at 1000 rows; a big tournament can carry more
-// matches (or registrations) than that, so page through in order.
-async function fetchAll<T>(
-  query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
-): Promise<{ rows: T[]; error: string | null }> {
-  const rows: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await query(from, from + PAGE - 1);
-    if (error) return { rows, error: error.message };
-    const chunk = data ?? [];
-    rows.push(...chunk);
-    if (chunk.length < PAGE) return { rows, error: null };
-  }
-}
-
-function composeAddress(loc: NonNullable<TournamentRow["locations"]>): string | null {
-  const parts: string[] = [];
-  if (loc.address) parts.push(loc.address);
-  if (loc.address_line2) parts.push(loc.address_line2);
-  const stateZip =
-    loc.state && loc.postal_code ? `${loc.state} ${loc.postal_code}` : (loc.state ?? loc.postal_code ?? null);
-  const cityStateZip = [loc.city, stateZip].filter(Boolean).join(", ");
-  if (cityStateZip) parts.push(cityStateZip);
-  return parts.length > 0 ? parts.join(", ") : null;
-}
 
 export default function TournamentSummaryPage() {
   const { org } = useCurrentOrg();
@@ -101,7 +63,7 @@ export default function TournamentSummaryPage() {
       setError(null);
       const { data: t, error: tErr } = await supabase
         .from("tournaments")
-        .select("*, locations(name, address, address_line2, city, state, postal_code)")
+        .select(TOURNAMENT_WITH_VENUE)
         .eq("organization_id", org.id)
         .eq("slug", tournamentSlug)
         .is("deleted_at", null)
@@ -221,16 +183,7 @@ export default function TournamentSummaryPage() {
   );
 
   const header = useMemo<ReportHeader | null>(() => {
-    if (!tournament || !org) return null;
-    const loc = tournament.locations;
-    return {
-      tournamentName: tournament.name,
-      orgName: org.name,
-      startsAt: tournament.starts_at,
-      endsAt: tournament.ends_at,
-      venueName: loc?.name ?? tournament.location_name ?? null,
-      venueAddress: (loc && composeAddress(loc)) ?? tournament.location_address ?? null,
-    };
+    return tournament && org ? reportHeader(tournament, org.name) : null;
   }, [tournament, org]);
 
   const copyText = async () => {
@@ -252,15 +205,7 @@ export default function TournamentSummaryPage() {
     setDownloading(true);
     try {
       const bytes = await renderSummaryPdf({ header, summary, note });
-      const blob = new Blob([bytes], { type: "application/pdf" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = summaryPdfFilename(header);
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      downloadFile(summaryPdfFilename(header), new Blob([bytes], { type: "application/pdf" }));
     } catch (e) {
       setCopied(e instanceof Error ? `Couldn't build the PDF: ${e.message}` : "Couldn't build the PDF.");
       window.setTimeout(() => setCopied(null), 6000);

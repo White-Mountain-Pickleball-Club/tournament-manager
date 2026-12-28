@@ -1,5 +1,6 @@
 import type { Database } from "../types/supabase";
 import type { PendingInvite } from "./partnerInvites";
+import { downloadFile } from "./downloadFile";
 
 // Shapes the attendee list into the three questions an organizer actually asks
 // at the desk — who's coming, who still needs a partner, and who's waiting to
@@ -252,16 +253,7 @@ export function downloadCsv(filename: string, content: string): void {
   const blob = new Blob(["﻿", content], {
     type: "text/csv;charset=utf-8;",
   });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  // Revoke on the next tick — revoking synchronously can cancel the download
-  // in some browsers.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  downloadFile(filename, blob);
 }
 
 // "attendees-summer-slam-2026-08-27.csv"

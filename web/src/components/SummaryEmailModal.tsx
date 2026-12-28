@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../supabase";
 import { PdfLettersNotice } from "./PdfLettersNotice";
+import { LoadRetry } from "./LoadRetry";
 import { readFnError } from "../pages/admin/contactsUi";
 import {
   inkSoft,
@@ -321,16 +322,12 @@ export function SummaryEmailModal({
                 }.`}
         </p>
 
-        <div style={{ ...statusPanelStyle(previewError ? "danger" : "info"), fontSize: 13, marginBottom: 14 }} role={previewError ? "alert" : "status"}>
-          {previewError ? (
-            <>
-              <div>{previewError}</div>
-              <div style={{ marginTop: 4, color: inkSoft }}>Check your connection, then try again.</div>
-              <button type="button" onClick={() => setPreviewTry((n) => n + 1)} style={{ ...ctaSecondaryStyle, minHeight: 44, marginTop: 10, display: "block" }}>
-                Try again
-              </button>
-            </>
-          ) : preview ? (
+        {previewError && (
+          <LoadRetry text={`${previewError} Check your connection, then try again.`} onRetry={() => setPreviewTry((n) => n + 1)} retrying={false} />
+        )}
+        {!previewError && (
+        <div style={{ ...statusPanelStyle("info"), fontSize: 13, marginBottom: 14 }} role="status">
+          {preview ? (
             <>
               <strong>{total}</strong> attendee{total === 1 ? "" : "s"} with an email address
               {preview.missingEmail > 0 && (
@@ -344,6 +341,12 @@ export function SummaryEmailModal({
             "Counting attendees…"
           )}
         </div>
+        )}
+        {!previewError && !!preview && total === 0 && (
+          <p style={{ fontSize: 13, color: inkSoft, margin: "0 0 14px", lineHeight: 1.5 }}>
+            No one has registered with an email address yet, so there is nobody to send to. Add attendees from the Attendees page first.
+          </p>
+        )}
 
         <PdfLettersNotice content={[header, summary, note]} style={{ fontSize: 13, marginBottom: 14 }}>
           Attendees will get it that way.
@@ -412,7 +415,7 @@ export function SummaryEmailModal({
         )}
 
         <div style={stickyBar}>
-        {!done && !previewError && !!preview && !confirming && (
+        {!done && !previewError && !!preview && total > 0 && !confirming && (
           <label style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 44, fontSize: 13, lineHeight: 1.5, marginBottom: 8 }}>
             <input
               type="checkbox"
@@ -464,7 +467,7 @@ export function SummaryEmailModal({
             <button type="button" onClick={onClose} disabled={busy} style={{ ...ctaSecondaryStyle, minHeight: 44, opacity: busy ? 0.6 : 1 }}>
               {done ? "Close" : carryingOn ? "Close for now" : "Cancel"}
             </button>
-            {!done && !previewError && (
+            {!done && !previewError && !(preview && total === 0) && (
               <>
                 <button
                   type="button"

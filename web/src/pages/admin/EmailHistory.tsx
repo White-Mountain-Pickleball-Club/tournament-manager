@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import {
   EMAIL_KINDS,
+  deliveryAt,
   deliveryState,
   emailKindLabel,
   fetchBroadcasts,
@@ -35,8 +36,11 @@ export function EmailHistory() {
   const { org } = useCurrentOrg();
   const [params, setParams] = useSearchParams();
   const kind = EMAIL_KINDS.find((k) => k.value === params.get("type"))?.value ?? null;
-  const setKind = (k: string | null) =>
+  const [filtered, setFiltered] = useState(false);
+  const setKind = (k: string | null) => {
+    setFiltered(true);
     setParams(k ? { tab: "history", type: k } : { tab: "history" }, { replace: true });
+  };
 
   if (!org) return null;
   return (
@@ -44,6 +48,7 @@ export function EmailHistory() {
       key={`${org.id}|${kind}`}
       orgId={org.id}
       kind={kind}
+      focusFilter={filtered}
       onKind={setKind}
       onCompose={() => setParams({}, { replace: true })}
     />
@@ -54,11 +59,14 @@ export function EmailHistory() {
 function EmailList({
   orgId,
   kind,
+  focusFilter,
   onKind,
   onCompose,
 }: {
   orgId: string;
   kind: string | null;
+  /** The list restarts on a new type; keep keyboard focus on the filter. */
+  focusFilter: boolean;
   onKind: (kind: string | null) => void;
   onCompose: () => void;
 }) {
@@ -119,6 +127,7 @@ function EmailList({
       {(kind || sends === null || sends.length > 0) && !(loadError && !kind) && (
         <select
           aria-label="Filter by type"
+          autoFocus={focusFilter}
           value={kind ?? ""}
           onChange={(e) => onKind(e.target.value || null)}
           style={{
@@ -363,20 +372,18 @@ function RecipientList({ broadcastId }: { broadcastId: string }) {
         <tbody>
           {rows.map((r) => (
             <tr key={r.id} style={{ borderTop: `1px solid ${ruleSoft}` }}>
-              <td style={tdStyle}>
+              <td style={{ ...tdStyle, overflowWrap: "anywhere" }}>
                 {r.playerName && (
                   <div>
                     <PlayerLink playerId={r.playerId} name={r.playerName} />
                   </div>
                 )}
-                <div style={{ color: r.playerName ? inkSoft : undefined, overflowWrap: "anywhere" }}>{r.email}</div>
+                <div style={{ color: r.playerName ? inkSoft : undefined }}>{r.email}</div>
               </td>
               <td style={tdStyle}>
                 <Delivery r={r} />
                 <div style={{ fontSize: 12, color: inkSoft, marginTop: 2 }}>
-                  {fmtDateTime(
-                    r.clickedAt ?? r.openedAt ?? r.deliveredAt ?? r.bouncedAt ?? r.complainedAt ?? r.unsubscribedAt,
-                  )}
+                  {fmtDateTime(deliveryAt(r))}
                 </div>
               </td>
             </tr>
@@ -408,7 +415,7 @@ function StatusPill({ status }: { status: string }) {
   };
   const s = map[status] ?? map.sent;
   return (
-    <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, background: s.bg, color: s.fg }}>
+    <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 8px", borderRadius: 999, whiteSpace: "nowrap", background: s.bg, color: s.fg }}>
       {s.label}
     </span>
   );

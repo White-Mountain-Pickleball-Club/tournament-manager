@@ -23,7 +23,7 @@ const SENDS = [
   ]),
   send("b3", "waitlist_offer", "A spot opened in Social Doubles", [recip("3", "Nora", "New", { bounced_at: T0, delivered_at: T0 })]),
   send("b4", "broadcast", "Registration is open", [
-    recip("4", "Ann", "One", { delivered_at: T0 }), recip("5", "Bob", "Two", { delivered_at: T0 }),
+    recip("4", "Ann", LONG, { delivered_at: T0, unsubscribed_at: "2026-12-16T12:00:00Z" }), recip("5", "Bob", "Two", { delivered_at: T0 }),
   ]),
 ];
 const MANY = Array.from({ length: 60 }, (_, i) => send(`m${i}`, "broadcast", `Email ${i + 1}`, [recip(`m${i}`, "Ann", "One")]));
@@ -72,6 +72,12 @@ for (const width of [320, 390, 1280]) {
     await expect(card("Registration is open")).toContainText("2Delivered");
     await card("Dana wants").click();
     await expect(page.getByRole("cell", { name: /Bartholomew/ })).toBeVisible();
+    await card("Registration is open").click();
+    const pill = page.getByRole("cell").getByText("Unsubscribed", { exact: true });
+    await expect(page.getByRole("cell").filter({ hasText: "Unsubscribed" })).toContainText("Dec 16");
+    const box = (await pill.boundingBox())!;
+    const list = (await page.getByRole("table").locator("..").boundingBox())!;
+    expect(box.x + box.width, "status inside its card").toBeLessThanOrEqual(list.x + list.width - 8);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(over, "no sideways scroll").toBeLessThanOrEqual(0);
     await page.screenshot({ path: `test-results/email-history-${width}.png`, fullPage: true });
@@ -84,6 +90,7 @@ test("filter by type, keep it in the address, and clear it", async ({ page }) =>
   await expect(page.getByText("Registration is open")).toHaveCount(0);
   await expect(page.getByText("A spot opened in Social Doubles")).toBeVisible();
   await expect(page).toHaveURL(/type=waitlist_offer/);
+  await expect(page.getByLabel("Filter by type")).toBeFocused();
   await page.getByLabel("Filter by type").selectOption({ label: "Welcome" });
   await expect(page.getByText("No emails of this type yet.")).toBeVisible();
   await page.getByRole("button", { name: "Show all emails" }).click();

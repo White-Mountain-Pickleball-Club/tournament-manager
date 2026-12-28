@@ -155,6 +155,18 @@ export function deliveryState(r: BroadcastRecipient): string {
   return r.status;
 }
 
+// When the state above happened; null while it is only sent.
+export function deliveryAt(r: BroadcastRecipient): string | null {
+  return (
+    r.complainedAt ??
+    r.bouncedAt ??
+    r.unsubscribedAt ??
+    r.clickedAt ??
+    r.openedAt ??
+    r.deliveredAt
+  );
+}
+
 // Per-recipient rows for one send (drill-down).
 export async function fetchBroadcastRecipients(
   broadcastId: string,

@@ -20,7 +20,8 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - The send dialog stays open until the result is in, so nobody can leave or change anything mid-send (`ConfirmModal` gains an optional `returnTo` for focus). A dialog that replaces another keeps focus (`useDialogKeys`); only a production build shows that fault. One dialog shows at a time: a save that ends under "Save your changes first?" either puts the conflict in its place or, once saved, goes where it was asked to.
 - Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
 - The table (#1439) is merged and live on TEST; columns, policies and grants read back there.
-- ⏳ `feature/email-drafts` is committed but not pushed: ten design verdicts were fails (all findings fixed), and the push guard waits for the eleventh, which is running.
+- Ten design verdicts were fails (all findings fixed); the eleventh passed.
+- ⏳ In review. 🔜 After merge, try save, reopen, edit and delete on TEST (no real send), then the production release. Small follow-ups are in the PR.
 
 ## 2026-12-27 — Club email send: right people, honest result (#1445)
 

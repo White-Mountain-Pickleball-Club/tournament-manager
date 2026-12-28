@@ -56,6 +56,15 @@ exits green doing nothing (fail-closed, same as `migrations.yml`). They are
 currently set, so the pipeline is live. A failed deploy posts to
 `DISCORD_WEBHOOK`.
 
+## Recording a sent email (`_shared/emailLog.ts`)
+
+Every function that emails someone on a club's behalf calls `logSentEmail`
+after Resend accepts the send, passing the club, a `kind`, the subject and each
+recipient with the id from `resendIdOf(resp)`. That puts it on Email → History
+with delivery tracking. It never throws and stores no body, because these
+emails carry private links. **A new function that sends club email must call
+it**, and a new `kind` needs a label in `web/src/lib/contactBroadcasts.ts`.
+
 ## `send-tournament-summary` — end-of-tournament results email with a PDF
 
 Emails every player who held a spot (`paid` / `pending_payment`
@@ -122,7 +131,8 @@ which already exist.
   in one call via Resend `/emails/batch` in chunks of 100. `cursor` / `limit` /
   `broadcastId` are ignored. Response
   `{ broadcastId, recipientCount, sent, failed?, detail? }`; 502 (and the
-  broadcast row removed) when Resend accepted nothing.
+  broadcast row removed) when Resend refused every email. A 502 without
+  "no emails went out" means some may have gone out; the row stays.
 - **With attachments** — `/emails/batch` cannot carry files, so the send
   becomes one `POST /emails` per recipient, paced under Resend's 2 req/s, and
   the function processes a **window** per call; **the client loops on
@@ -137,7 +147,7 @@ which already exist.
 
 ```
 { organizationId, subject, body, consent: true,
-  playerIds?: string[],                  // restrict to this subset
+  playerIds?: string[],                  // restrict to this subset; empty = no_recipients
   bodyIsHtml?: boolean, replyTo?: string,
   attachments?: [{ filename, contentBase64 }],  // PDF only; ≤ 3 files, ≤ 5 MB total decoded
   cursor: 0, limit: 25,                  // attachments only; limit clamped 1..50

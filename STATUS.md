@@ -5,6 +5,96 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-27 — Email drafts: the screen (#1438)
+
+- Email has a Drafts tab: save, reopen (the draft is in the address, so a refresh keeps it), delete, send. Drafts are the club's, not one person's.
+- Sending claims the draft first, so two people can't send it twice. A send whose result is unclear leaves the draft marked "may already have been sent".
+- Changing tab no longer erases what was typed, and leaving unsaved words asks first. Gap: the browser's Back button isn't covered.
+- Anyone who joins the contacts after a draft is saved is named on reopening and left out until added.
+- A slow save, open or removal belongs to the email it started from. The mock spec runs each one (landing and failing) against each way of leaving, with held replies.
+- `email_drafts.known_player_ids` holds who the draft's filters matched when it was saved (the migration's comment says who could be emailed), so a contact who registers later is asked about too. Everyone the filters left out is kept beside them, in `recipient_filters.others`; anyone in neither list is new.
+- An independent review found two ways to send twice, now fixed. Left as follow-ups: a merge can undo an unsubscribe (`merge_players`); a lost reply to the send claim blames someone else; browser Back doesn't ask about unsaved words.
+- Seen, not from this change: `mock-new-partner-phone` (centered question) and `mock-admin-same-header` (bar's numbers) each have one test that fails on `main` too.
+- PDFs aren't saved; the page names the ones to attach again.
+- A contact-list send where some batches failed now says how many failed (it used to report everyone as sent). The email and its draft stay, marked as maybe sent. History says "Confirmed for 1 of 3 people", or "Not confirmed" when the mail service never answered.
+- The send dialog stays open until the result is in, so nobody can leave or change anything mid-send (`ConfirmModal` gains an optional `returnTo` for focus). A dialog that replaces another keeps focus (`useDialogKeys`); only a production build shows that fault. One dialog shows at a time: a save that ends under "Save your changes first?" either puts the conflict in its place or, once saved, goes where it was asked to.
+- Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
+- The table (#1439) is merged and live on TEST; columns, policies and grants read back there.
+- Ten design verdicts were fails (all findings fixed); the eleventh passed.
+- The first approval was withdrawn because "Fork pull request alert" was red. That workflow fails to start on every PR (its last 100 runs, back to 2026-12-14, `main` included; 0 jobs run), so it says nothing about this change. Already tracked in #1419, not fixed here.
+- ⏳ In review. 🔜 After merge, try save, reopen, edit and delete on TEST (no real send), then the production release. Small follow-ups are in the PR.
+
+## 2026-12-27 — Club email send: right people, honest result (#1445)
+
+- `send-contact-broadcast` narrows to the people picked, then keeps one per address. It did it the other way round, so removing one of two people sharing an address could skip the other. An empty `playerIds` is now refused instead of meaning everyone.
+- "No emails went out" is said, and the History row removed, only when Resend refused every email with a 4xx. A dropped connection, 5xx or unreadable batch reply keeps the row and says some may have gone out. A PDF send of more than one window is never called clean.
+- Logic in `_shared/broadcastDelivery.ts`, tests in `web/src/lib/broadcastDelivery.test.ts` (Resend mocked).
+- Left out: an idempotency key (each send's unsubscribe links differ, so a retry isn't the same content). Known gap: someone unsubscribing during a long PDF send shifts the windows, so one person can be skipped.
+
+## 2026-12-27 — Email drafts: the table (#1439)
+
+- Migration `20261227230000_email_drafts.sql`: `email_drafts`, readable and writable by the club's members only. Also stores the
+  recipient filters (a filtered draft would otherwise reopen addressed to everyone) and attached file names, not the files.
+- `merge_players` gains one step, so someone removed from a draft stays removed after their duplicate is merged. Rest unchanged.
+- Types: `email_drafts` plus the missing `contact_broadcasts.kind`, spliced from a scratch database; regenerate from TEST after merge.
+- Also stores who was on the contact list at save, so people who join later are asked about, not added unseen.
+- ⏳ In review. 🔜 The Drafts screen (#1438) is stacked on this.
+
+## 2026-12-27 — Emails use the logo that is in the asset library
+
+- Every template asked for `/n/email-logo-bert-erne.png`, which is 404; the library holds the 480 x 74 wordmark as `/n/bert-erne-logo-480.png` (200). All eight references now use that name.
+- Affected mail: everything built on `renderEmailHtml`. Whether the sign-in templates pasted into Supabase use the old address was not checked.
+- Do not rename or delete `bert-erne-logo-480` in Dashboard > Assets: mail already sent points at it. Swapping the file under the name is fine.
+
+## 2026-12-27 — Email history shows every type (#1427)
+- History lists every recorded email with its type, who it went to and how it landed; filter by type (kept in the address), 50 at a time. A failed load no longer reads as an empty history.
+- Partner invites sent before the logging shipped read "Sent · delivery not tracked".
+- Mock spec: `mock-admin-email-history.spec.ts`.
+
+## 2026-12-27 — Every club email is recorded when it goes out (#1427, functions)
+
+- New `_shared/emailLog.ts` writes one `contact_broadcasts` row plus recipients after a successful send; it never throws and stores no body (these emails carry private links). `resend-webhook` then tracks delivery unchanged.
+- Used by: partner invite / cancellation / withdrawal, registration change, both waitlist offers, tournament cancelled, contact form, sign-in link, resent welcome. Briefing and summary now set their `kind`.
+- Left out on purpose: account emails with no club (first welcome, email-address change) and quote notices to the platform inbox.
+- Code review fixes: tournament-cancelled records each person right after their email (the webhook drops events for ids it can't find); the person page passes the club, so resent welcomes and sign-in links are recorded; the welcome's Resend id is stored; a contact-form email to several people stays at "sent" instead of blaming the first.
+- A welcome sent to a login address that differs from the one on file isn't recorded, so the club never sees an address it wasn't given.
+
+## 2026-12-27 — Team list says why a doubles player has no partner (#1425)
+
+- Teams tab, wizard team step and both waitlists: who was invited and whether it is out or held until they pay, or
+  "Looking for a partner". One set of words (`lib/partnerLine.ts`), so the lists cannot disagree.
+- `loadWaitlists` used to swallow a failed invite lookup; it now says so, with Try again. Nothing reads as "looking" on a guess.
+- Frontend only: no migration, variable or function change.
+- Design review: first pass failed on the failed-lookup state (no panel on the Waitlist page, a retry that looked dead);
+  passed after one shared `LoadRetry` panel. An invite sent by hand reads as invited before payment.
+- Code review: a payment an organizer records never sends the held invite, so a paid player whose invite wasn't emailed now
+  reads "Invite to X not emailed yet". 🔜 Recording a payment should send the held invite.
+- 🔜 With two pools on a phone the Team column is about 70px wide, so a partner line runs six lines; move it under the row.
+
+## 2026-12-27 — Change requests can be marked done (#1426)
+
+- One tap marks a request done (stored as the existing `approved`), with Undo where the card was and Reopen under All. "Send"/"Reply to player" now read "Save"/"Note": nothing was ever emailed or shown to the player.
+- Mock spec: `mock-admin-change-requests.spec.ts` (320, 390, 1280, undo, reopen, note, a save that changed nothing).
+- Design review: first pass failed (closing one request dropped a note typed on another; taps during a save were ignored); passed after both were fixed and tested.
+- Code review: a stale page could overwrite another organizer's decision, so the save now needs the status it loaded; each row keeps its own error.
+- 🔜 Reopening a request someone else closed briefly shows it as your own change; keep those rows in their own set.
+## 2026-12-27 — Recorded emails get a type; past partner invites added (#1429)
+
+- Migration `20261227210000_email_log_kind.sql`: `contact_broadcasts.kind` (default `broadcast`), briefings labelled, partner invites with a real last-sent time added as sent (28 rows on PROD when counted today). Additive.
+- 🔜 The functions that record each send (#1430), then the History screen (#1427).
+
+## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
+
+Ron asked for pool + playoff scenarios to absorb the LRT waitlists. Table, method and evidence:
+[`docs/runbooks/FORMAT-OPTIONS-4-COURTS.md`](./docs/runbooks/FORMAT-OPTIONS-4-COURTS.md).
+
+- Read on PROD: likely teams Social 7-9, Kids 11-13, Competitive 7-8 (Brinzeys and Marcia Ouellette are on both adult lists; caps are 7 / 10 / 7). Courts booked 2-9 PM.
+- Current adult settings (7 teams, one pool, to 11, semis + medals) plan at ~165-205 min against a 150 min window.
+- 🔜 Once Ron and Laura settle counts: raise caps, set pools and points, offer waitlist spots (emails members: Ron's).
+- 🔜 Finley Brown is paired with Maddie Miller in Kids; Laura now lists Finley with Clark Sigovitch. Needs sorting.
+- Builds on the two 2026-12-20 Loon kids entries (to 7, 10 min a game, one placement round). Those covered 7 to 9 teams.
+- Read-only on PROD. App code was read from a checkout 198 commits behind; the generator, seeding and estimator files are unchanged on main.
+
 ## 2026-12-26 — Phone sign-up: a new doubles partner could not be added (#1417)
 
 - A customer on the live site (Ron's photo): the phone partner sheet had no button for a new partner, and closing it erased

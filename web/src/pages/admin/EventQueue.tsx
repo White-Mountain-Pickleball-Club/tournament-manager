@@ -2,6 +2,7 @@ import { Fragment, useState } from "react";
 import { ArrowUpToLine, ChevronDown, ChevronUp } from "lucide-react";
 import { supabase } from "../../supabase";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { PartnerLine } from "../../components/PartnerLine";
 import { PlayerLink } from "../../components/PlayerLink";
 import {
   PlayerPicker,
@@ -24,10 +25,12 @@ import {
   entryName,
   nextToOffer,
   playerName,
+  type PendingInviteNames,
   type WaitlistEntry,
   type WaitlistEvent,
   type WaitlistReg,
 } from "../../lib/waitlist";
+import { partnerLine } from "../../lib/partnerLine";
 import { fieldLabel } from "./contactsUi";
 import {
   ink,
@@ -54,7 +57,7 @@ import {
 type EventQueueProps = {
   event: WaitlistEvent;
   regs: WaitlistReg[];
-  heldInvites: Set<string>;
+  pendingInvites: PendingInviteNames | null;
   full: boolean | null;
   tournamentName: string;
   orgId: string;
@@ -78,7 +81,7 @@ export function QueueView({
   queue,
   event,
   regs,
-  heldInvites,
+  pendingInvites,
   full,
   tournamentName,
   orgId,
@@ -163,9 +166,6 @@ export function QueueView({
     const busy = busyKey === e.key;
     const reorderable = !isOffered && !filter;
     const r = e.lead;
-    const held = e.regs.some((x) =>
-      heldInvites.has(`${x.event_id}|${x.player_id}`),
-    );
     return (
       <li
         key={e.key}
@@ -216,12 +216,10 @@ export function QueueView({
             )}
             <div style={{ fontSize: 12, color: inkMuted, marginTop: 2 }}>
               Joined {fmtDate(r.registered_at)}
-              {held
-                ? " · invite goes out when they pay"
-                : isDoubles && e.regs.length === 1 && r.partner_status === "seeking"
-                  ? " · needs a partner"
-                  : ""}
             </div>
+            {isDoubles && e.regs.length === 1 && r.partner_status !== "confirmed" && (
+              <PartnerLine text={partnerLine(r, r.players?.first_name, pendingInvites)} />
+            )}
           </div>
         </div>
         <div

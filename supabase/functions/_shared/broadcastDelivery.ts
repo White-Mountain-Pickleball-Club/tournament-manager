@@ -1,0 +1,56 @@
+// Who a club email goes to, and what the mail service's answer proves.
+// Pure (fetch is passed in), so web/src/lib/broadcastDelivery.test.ts covers it.
+
+export type Recipient = { playerId: string; email: string; first: string; last: string };
+
+/** Narrows to the people picked, THEN keeps one per address. The other way
+ *  round, someone removed could stand in for the person kept at a shared
+ *  address, who would silently get nothing. `picked` undefined = everyone. */
+export function chooseRecipients(all: Recipient[], picked?: string[]): Recipient[] {
+  const wanted = picked && new Set(picked);
+  const seen = new Set<string>();
+  // Sorted, so every window of an attachment send sees the same list.
+  return [...all]
+    .sort((a, b) => cmp(a.email, b.email) || cmp(a.playerId, b.playerId))
+    .filter((r) => {
+      if ((wanted && !wanted.has(r.playerId)) || seen.has(r.email)) return false;
+      seen.add(r.email);
+      return true;
+    });
+}
+const cmp = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The mail service read the request and said no, so it sent nothing. A 5xx,
+ *  a timeout or a dropped connection may come after it took the emails. */
+export const isRefusal = (status: number): boolean => status >= 400 && status < 500 && status !== 408;
+
+export type BatchResult =
+  | { outcome: "accepted"; ids: (string | null)[] }
+  | { outcome: "refused" | "uncertain"; error: string };
+
+/** One POST /emails/batch. Never throws. */
+export async function sendBatch(apiKey: string, emails: unknown[], post: typeof fetch = fetch): Promise<BatchResult> {
+  const what = "resend POST /emails/batch";
+  try {
+    const resp = await post("https://api.resend.com/emails/batch", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify(emails),
+    });
+    const text = await resp.text();
+    if (!resp.ok) {
+      return { outcome: isRefusal(resp.status) ? "refused" : "uncertain", error: `${what} → ${resp.status}: ${text}` };
+    }
+    const data = (JSON.parse(text) as { data?: { id?: string }[] } | null)?.data;
+    if (!Array.isArray(data) || data.length !== emails.length) {
+      return { outcome: "uncertain", error: `${what} → ${resp.status}: unexpected reply` };
+    }
+    return { outcome: "accepted", ids: data.map((d) => d?.id ?? null) };
+  } catch (e) {
+    return { outcome: "uncertain", error: `${what}: ${String((e as { message?: string })?.message ?? e)}` };
+  }
+}
+
+/** Shown to staff when no email is known to have gone out, but some may have. */
+export const UNCERTAIN_SEND =
+  "The email service didn't confirm this send. Some of these emails may have gone out, so check History before sending again.";

@@ -3,6 +3,7 @@ import {
   useState,
   type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { useDialogKeys } from "../hooks/useDialogKeys";
@@ -23,6 +24,7 @@ export function ConfirmModal({
   cancelLabel = "Cancel",
   destructive = true,
   alternate,
+  returnTo,
   onCancel,
   onConfirm,
 }: {
@@ -33,6 +35,8 @@ export function ConfirmModal({
   destructive?: boolean;
   // A second way to go ahead, shown between Cancel and the main button.
   alternate?: { label: string; onClick: () => void | Promise<void> };
+  // Where focus goes on close, when that isn't the button that opened it.
+  returnTo?: RefObject<HTMLElement | null>;
   onCancel: () => void;
   onConfirm: () => void | Promise<void>;
 }) {
@@ -43,7 +47,7 @@ export function ConfirmModal({
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogKeys(dialogRef, true, () => {
     if (!busy) onCancel();
-  });
+  }, returnTo);
 
   const act = async (which: "confirm" | "alternate", fn: () => void | Promise<void>) => {
     setWorking(which);

@@ -3,10 +3,10 @@ import {
   ink,
   inkSoft,
   inkMuted,
-  rule,
   bodyFontStack,
   headingFontStack,
   displayFontStack,
+  inputStyle,
 } from "../../lib/publicTheme";
 
 // Shared constants + helpers between the Contacts (management) and Email
@@ -62,16 +62,40 @@ export const unsubPill: CSSProperties = {
   borderRadius: 999,
 };
 
-// Segmented toggle button (Plain-text / HTML, and reused for the Email tabs).
+export const quietBtn: CSSProperties = {
+  minHeight: 44,
+  padding: "8px 18px",
+  borderRadius: 8,
+  border: `1px solid ${inkMuted}`,
+  background: "#fff",
+  color: ink,
+  fontSize: 14,
+  fontWeight: 600,
+  fontFamily: bodyFontStack,
+  cursor: "pointer",
+};
+
+// Inputs on the Email page: a full touch target, no zoom on focus on an iPhone,
+// and an edge that can be seen.
+export const fieldStyle: CSSProperties = {
+  ...inputStyle,
+  boxSizing: "border-box",
+  minHeight: 44,
+  fontSize: 16,
+  borderColor: inkMuted,
+};
+
+// Segmented toggle button (Plain text / HTML).
 export function modeBtnStyle(active: boolean): CSSProperties {
   return {
+    minHeight: 44,
     padding: "4px 11px",
     fontSize: 12,
     fontWeight: 600,
     borderRadius: 5,
     cursor: "pointer",
     fontFamily: bodyFontStack,
-    border: `1px solid ${active ? ink : rule}`,
+    border: `1px solid ${active ? ink : inkMuted}`,
     background: active ? ink : "transparent",
     color: active ? "#ffffff" : inkSoft,
   };

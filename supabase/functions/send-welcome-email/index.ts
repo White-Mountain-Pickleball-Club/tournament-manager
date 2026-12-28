@@ -23,6 +23,7 @@
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { renderEmailHtml } from "../_shared/email-layout.ts";
+import { resendIdOf } from "../_shared/emailLog.ts";
 
 // @ts-expect-error Deno global in edge runtime
 Deno.serve(async (req: Request) => {
@@ -93,6 +94,7 @@ Deno.serve(async (req: Request) => {
   const getStartedUrl = "https://bertanderne.com/getting-started";
 
   // Send the welcome email via Resend.
+  let resendId: string | null = null;
   try {
     const resendResp = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -128,6 +130,7 @@ Deno.serve(async (req: Request) => {
       console.error("send-welcome-email: Resend rejected send:", errText);
       return ok({ skipped: "resend error, will not retry" });
     }
+    resendId = await resendIdOf(resendResp);
   } catch (err) {
     console.error("send-welcome-email: fetch to Resend threw:", err);
     return ok({ skipped: "send failed" });
@@ -146,7 +149,7 @@ Deno.serve(async (req: Request) => {
     );
   }
 
-  return ok({ sent: true });
+  return ok({ sent: true, resendId });
 });
 
 function ok(body: unknown): Response {

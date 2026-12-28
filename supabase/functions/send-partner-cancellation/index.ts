@@ -19,6 +19,7 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { logSentEmail, resendIdOf } from "../_shared/emailLog.ts";
 import { renderEmailHtml, escapeHtml } from "../_shared/email-layout.ts";
 
 const corsHeaders = {
@@ -76,14 +77,14 @@ Deno.serve(async (req: Request) => {
     .from("partner_invites")
     .select(
       `
-      id, invitee_email,
+      id, invitee_email, invitee_player_id,
       inviter:players!inviter_player_id(first_name, last_name),
       invitee:players!invitee_player_id(first_name, last_name, email),
       event:events!event_id(
         name,
         tournament:tournaments!tournament_id(
           name,
-          organization:organizations!organization_id(name)
+          organization:organizations!organization_id(id, name)
         )
       )
     `,
@@ -97,6 +98,7 @@ Deno.serve(async (req: Request) => {
   type InviteShape = {
     id: string;
     invitee_email: string | null;
+    invitee_player_id: string;
     inviter: { first_name: string; last_name: string } | null;
     invitee: {
       first_name: string;
@@ -107,7 +109,7 @@ Deno.serve(async (req: Request) => {
       name: string;
       tournament: {
         name: string;
-        organization: { name: string } | null;
+        organization: { id: string; name: string } | null;
       } | null;
     } | null;
   };
@@ -183,6 +185,15 @@ Deno.serve(async (req: Request) => {
       502,
     );
   }
+
+  await logSentEmail(admin, {
+    organizationId: inv.event.tournament.organization.id,
+    kind: "partner_change",
+    subject,
+    recipients: [
+      { email: toEmail, playerId: inv.invitee_player_id, resendId: await resendIdOf(resendResp) },
+    ],
+  });
 
   return jsonResp({ ok: true });
 });

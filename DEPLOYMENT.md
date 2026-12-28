@@ -268,7 +268,7 @@ green can also mean *inert*, so confirm the target's secrets exist with
 ## Runtime dependency this repo cannot deploy, verify or roll back
 
 Every transactional and auth email loads its logo from
-**`https://assets.bertanderne.com/n/email-logo-bert-erne.png`** — a Cloudflare Worker over
+**`https://assets.bertanderne.com/n/bert-erne-logo-480.png`** — a Cloudflare Worker over
 an R2 bucket that lives in **`club-dashboard`** (`worker/`), not here. daemon **D-0095**.
 
 - **Nothing in this repo deploys it, and `wrangler rollback` there does not restore an R2

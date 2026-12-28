@@ -217,7 +217,7 @@ export default function PlayerDetailPage() {
     setOnboardBusy("login");
     setOnboardMsg(null);
     setOnboardErr(null);
-    const res = await sendLoginLink(player.id);
+    const res = await sendLoginLink(player.id, { orgSlug: orgSlug ?? undefined });
     if (res.ok) {
       setOnboardMsg(
         res.createdAccount
@@ -236,7 +236,7 @@ export default function PlayerDetailPage() {
     setOnboardBusy("welcome");
     setOnboardMsg(null);
     setOnboardErr(null);
-    const res = await resendWelcome(player.id);
+    const res = await resendWelcome(player.id, { orgSlug: orgSlug ?? undefined });
     if (res.ok) setOnboardMsg("Welcome email sent.");
     else setOnboardErr(res.error);
     setOnboardBusy(null);

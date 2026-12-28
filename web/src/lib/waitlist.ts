@@ -108,18 +108,49 @@ export async function alreadyInEvent(
   return `${name} is already in this bracket.`;
 }
 
+// `sent` once any invite email went out; the rest are held until they pay.
+export type PendingInviteNames = Map<string, { name: string; sent: boolean }>;
+
 export type WaitlistData = {
   regs: WaitlistReg[];
-  // "eventId|playerId" for registrants with a pending (held) partner invite.
-  heldInvites: Set<string>;
+  // Who each registrant has invited and not heard back from, keyed
+  // "eventId|playerId". null when the lookup failed: say nothing on a guess.
+  pendingInvites: PendingInviteNames | null;
   // What is_event_full() says per event — the same answer players get. null when
   // the check failed: say nothing about open spots rather than guess.
   full: Map<string, boolean | null>;
 };
 
+// last_sent_at is newer than the generated types; see lib/partnerInvites.
+type InviteNameRow = {
+  event_id: string;
+  inviter_player_id: string;
+  invitee_email: string | null;
+  last_sent_at: string | null;
+  invitee: { first_name: string | null; last_name: string | null; email: string | null } | null;
+};
+
+function inviteNames(rows: InviteNameRow[]): PendingInviteNames {
+  const out: PendingInviteNames = new Map();
+  for (const i of rows) {
+    const key = `${i.event_id}|${i.inviter_player_id}`;
+    const name =
+      `${i.invitee?.first_name ?? ""} ${i.invitee?.last_name ?? ""}`.trim() ||
+      i.invitee?.email ||
+      i.invitee_email ||
+      "a partner";
+    const had = out.get(key);
+    out.set(key, {
+      name: had ? `${had.name} and ${name}` : name,
+      sent: !!i.last_sent_at || !!had?.sent,
+    });
+  }
+  return out;
+}
+
 export async function loadWaitlists(eventIds: string[]): Promise<WaitlistData> {
   if (eventIds.length === 0) {
-    return { regs: [], heldInvites: new Set(), full: new Map() };
+    return { regs: [], pendingInvites: new Map(), full: new Map() };
   }
   const [regRes, inviteRes, fullness] = await Promise.all([
     supabase
@@ -133,7 +164,9 @@ export async function loadWaitlists(eventIds: string[]): Promise<WaitlistData> {
     // up so the row can say so instead of looking like an unsent invite.
     supabase
       .from("partner_invites")
-      .select("event_id, inviter_player_id")
+      .select(
+        "event_id, inviter_player_id, invitee_email, last_sent_at, invitee:players!partner_invites_invitee_player_id_fkey(first_name, last_name, email)",
+      )
       .eq("status", "pending")
       .in("event_id", eventIds),
     Promise.all(
@@ -146,9 +179,7 @@ export async function loadWaitlists(eventIds: string[]): Promise<WaitlistData> {
   if (regRes.error) throw new Error(regRes.error.message);
   return {
     regs: (regRes.data ?? []) as unknown as WaitlistReg[],
-    heldInvites: new Set(
-      (inviteRes.data ?? []).map((i) => `${i.event_id}|${i.inviter_player_id}`),
-    ),
+    pendingInvites: inviteRes.error ? null : inviteNames((inviteRes.data ?? []) as unknown as InviteNameRow[]),
     full: new Map(fullness),
   };
 }

@@ -1,12 +1,34 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "../supabase";
 
-// Delivery history for contact-list emails. The contact_broadcasts /
-// contact_broadcast_recipients tables aren't in the generated `Database` types
-// until the migration reaches the linked project + types regen, so the client
-// is cast to an untyped SupabaseClient here (mirrors lib/orgContacts).
+// Every email sent for a club, with its delivery. Contact-list sends, briefings
+// and summaries record themselves here; one-off emails (partner invites,
+// waitlist offers, …) do so through supabase/functions/_shared/emailLog.ts.
+// `kind` isn't in the generated `Database` types until the next regen, so the
+// client is cast to an untyped SupabaseClient here (mirrors lib/orgContacts).
 // RLS restricts reads to org members, so no extra guard is needed.
 const untyped = supabase as unknown as SupabaseClient;
+
+// The types an organizer can filter by, in the order the filter lists them.
+export const EMAIL_KINDS: { value: string; label: string }[] = [
+  { value: "broadcast", label: "Contact list" },
+  { value: "briefing", label: "Player briefing" },
+  { value: "summary", label: "Results summary" },
+  { value: "partner_invite", label: "Partner invite" },
+  { value: "partner_change", label: "Partner change" },
+  { value: "partner_withdrawal", label: "Partner withdrew" },
+  { value: "registration_change", label: "Registration change" },
+  { value: "waitlist_offer", label: "Waitlist offer" },
+  { value: "tournament_cancelled", label: "Tournament cancelled" },
+  { value: "contact_form", label: "Contact form" },
+  { value: "sign_in_link", label: "Sign-in link" },
+  { value: "welcome", label: "Welcome" },
+];
+
+export const emailKindLabel = (kind: string): string =>
+  EMAIL_KINDS.find((k) => k.value === kind)?.label ?? "Email";
+
+export const EMAIL_PAGE_SIZE = 50;
 
 export type BroadcastCounts = {
   delivered: number;
@@ -19,10 +41,17 @@ export type BroadcastCounts = {
 
 export type BroadcastSummary = {
   id: string;
+  kind: string;
   subject: string;
   sentAt: string;
   recipientCount: number;
+  /** How many it went out to, when that is known to be fewer. */
+  partlySent: number | null;
+  /** The mail service never confirmed any of it. */
+  unconfirmed: boolean;
   counts: BroadcastCounts;
+  /** Set when it went to exactly one person. */
+  only: BroadcastRecipient | null;
 };
 
 export type BroadcastRecipient = {
@@ -32,6 +61,8 @@ export type BroadcastRecipient = {
   playerName: string;
   email: string;
   status: string;
+  /** False when no delivery reports can arrive for this email. */
+  tracked: boolean;
   deliveredAt: string | null;
   openedAt: string | null;
   clickedAt: string | null;
@@ -40,69 +71,113 @@ export type BroadcastRecipient = {
   unsubscribedAt: string | null;
 };
 
-// One row per send, newest first, with delivery counts aggregated from the
-// per-recipient event timestamps (race-free — no rollup columns).
-export async function fetchBroadcasts(orgId: string): Promise<BroadcastSummary[]> {
-  const { data: bcs, error } = await untyped
+const RECIPIENT_COLUMNS =
+  "id, player_id, email, status, resend_email_id, delivered_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, players(first_name, last_name)";
+
+type RecipientRow = Record<string, string | null> & {
+  players: { first_name: string | null; last_name: string | null } | null;
+};
+
+function toRecipient(r: RecipientRow): BroadcastRecipient {
+  return {
+    id: r.id as string,
+    playerId: r.player_id ?? null,
+    playerName: `${r.players?.first_name ?? ""} ${r.players?.last_name ?? ""}`.trim(),
+    email: r.email as string,
+    status: r.status ?? "sent",
+    tracked: !!r.resend_email_id,
+    deliveredAt: r.delivered_at ?? null,
+    openedAt: r.opened_at ?? null,
+    clickedAt: r.clicked_at ?? null,
+    bouncedAt: r.bounced_at ?? null,
+    complainedAt: r.complained_at ?? null,
+    unsubscribedAt: r.unsubscribed_at ?? null,
+  };
+}
+
+// From here on, a send without a single recipient row is one that got no clear
+// answer: refused sends are removed, accepted ones have rows.
+const UNCONFIRMED_SINCE = Date.parse("2026-12-28T00:00:00Z");
+
+// One page of sends, newest first, with delivery counts aggregated from the
+// per-recipient event timestamps (race-free, no rollup columns). Recipients are
+// embedded so the API's row cap applies per send, not across the whole page.
+export async function fetchBroadcasts(
+  orgId: string,
+  { kind, offset = 0 }: { kind?: string | null; offset?: number } = {},
+): Promise<{ sends: BroadcastSummary[]; more: boolean }> {
+  let q = untyped
     .from("contact_broadcasts")
-    .select("id, subject, sent_at, recipient_count")
-    .eq("organization_id", orgId)
-    .order("sent_at", { ascending: false });
+    .select(
+      `id, kind, subject, sent_at, recipient_count, recipients:contact_broadcast_recipients(${RECIPIENT_COLUMNS})`,
+    )
+    .eq("organization_id", orgId);
+  if (kind) q = q.eq("kind", kind);
+  // One extra row says whether there is another page. `id` breaks ties so a
+  // page boundary never repeats or drops a send.
+  const { data, error } = await q
+    .order("sent_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(offset, offset + EMAIL_PAGE_SIZE);
   if (error) throw new Error(error.message);
-  const broadcasts = (bcs ?? []) as {
+  type Row = {
     id: string;
+    kind: string;
     subject: string;
     sent_at: string;
     recipient_count: number;
-  }[];
-  if (broadcasts.length === 0) return [];
+    recipients: RecipientRow[] | null;
+  };
+  const rows = (data ?? []) as unknown as Row[];
+  const sends = rows.slice(0, EMAIL_PAGE_SIZE).map((b) => {
+    const recipients = (b.recipients ?? []).map(toRecipient);
+    const count = (at: keyof BroadcastRecipient) => recipients.filter((r) => r[at]).length;
+    return {
+      id: b.id,
+      kind: b.kind,
+      subject: b.subject,
+      sentAt: b.sent_at,
+      recipientCount: b.recipient_count,
+      // Only accepted emails get a row. The API returns at most 1000 of them.
+      partlySent:
+        recipients.length > 0 && recipients.length < Math.min(b.recipient_count, 1000) ? recipients.length : null,
+      // Older sends without rows were never tracked.
+      unconfirmed: recipients.length === 0 && Date.parse(b.sent_at) >= UNCONFIRMED_SINCE,
+      counts: {
+        delivered: count("deliveredAt"),
+        opened: count("openedAt"),
+        clicked: count("clickedAt"),
+        bounced: count("bouncedAt"),
+        complained: count("complainedAt"),
+        unsubscribed: count("unsubscribedAt"),
+      },
+      only: b.recipient_count === 1 && recipients.length === 1 ? recipients[0] : null,
+    };
+  });
+  return { sends, more: rows.length > EMAIL_PAGE_SIZE };
+}
 
-  const ids = broadcasts.map((b) => b.id);
-  const { data: recs, error: rErr } = await untyped
-    .from("contact_broadcast_recipients")
-    .select(
-      "broadcast_id, delivered_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at",
-    )
-    .in("broadcast_id", ids);
-  if (rErr) throw new Error(rErr.message);
-  const rows = (recs ?? []) as Record<string, string | null>[];
+// The one state worth showing for a recipient, problems first.
+export function deliveryState(r: BroadcastRecipient): string {
+  if (r.complainedAt) return "complained";
+  if (r.bouncedAt) return "bounced";
+  if (r.unsubscribedAt) return "unsubscribed";
+  if (r.clickedAt) return "clicked";
+  if (r.openedAt) return "opened";
+  if (r.deliveredAt) return "delivered";
+  return r.status;
+}
 
-  const byId = new Map<string, BroadcastCounts>();
-  for (const b of broadcasts) {
-    byId.set(b.id, {
-      delivered: 0,
-      opened: 0,
-      clicked: 0,
-      bounced: 0,
-      complained: 0,
-      unsubscribed: 0,
-    });
-  }
-  for (const r of rows) {
-    const c = byId.get(r.broadcast_id as string);
-    if (!c) continue;
-    if (r.delivered_at) c.delivered++;
-    if (r.opened_at) c.opened++;
-    if (r.clicked_at) c.clicked++;
-    if (r.bounced_at) c.bounced++;
-    if (r.complained_at) c.complained++;
-    if (r.unsubscribed_at) c.unsubscribed++;
-  }
-
-  return broadcasts.map((b) => ({
-    id: b.id,
-    subject: b.subject,
-    sentAt: b.sent_at,
-    recipientCount: b.recipient_count,
-    counts: byId.get(b.id) ?? {
-      delivered: 0,
-      opened: 0,
-      clicked: 0,
-      bounced: 0,
-      complained: 0,
-      unsubscribed: 0,
-    },
-  }));
+// When the state above happened; null while it is only sent.
+export function deliveryAt(r: BroadcastRecipient): string | null {
+  return (
+    r.complainedAt ??
+    r.bouncedAt ??
+    r.unsubscribedAt ??
+    r.clickedAt ??
+    r.openedAt ??
+    r.deliveredAt
+  );
 }
 
 // Per-recipient rows for one send (drill-down).
@@ -111,26 +186,9 @@ export async function fetchBroadcastRecipients(
 ): Promise<BroadcastRecipient[]> {
   const { data, error } = await untyped
     .from("contact_broadcast_recipients")
-    .select(
-      "id, player_id, email, status, delivered_at, opened_at, clicked_at, bounced_at, complained_at, unsubscribed_at, players(first_name, last_name)",
-    )
+    .select(RECIPIENT_COLUMNS)
     .eq("broadcast_id", broadcastId)
     .order("email", { ascending: true });
   if (error) throw new Error(error.message);
-  type Row = Record<string, string | null> & {
-    players: { first_name: string | null; last_name: string | null } | null;
-  };
-  return ((data ?? []) as unknown as Row[]).map((r) => ({
-    id: r.id as string,
-    playerId: r.player_id ?? null,
-    playerName: `${r.players?.first_name ?? ""} ${r.players?.last_name ?? ""}`.trim(),
-    email: r.email as string,
-    status: (r.status as string) ?? "sent",
-    deliveredAt: r.delivered_at ?? null,
-    openedAt: r.opened_at ?? null,
-    clickedAt: r.clicked_at ?? null,
-    bouncedAt: r.bounced_at ?? null,
-    complainedAt: r.complained_at ?? null,
-    unsubscribedAt: r.unsubscribed_at ?? null,
-  }));
+  return ((data ?? []) as unknown as RecipientRow[]).map(toRecipient);
 }

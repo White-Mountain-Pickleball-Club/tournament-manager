@@ -77,6 +77,9 @@ export function SummaryEmailModal({
   const broadcastRef = useRef<string | null>(null);
   const [resume, setResume] = useState<Resume | null>(null);
   const [missed, setMissed] = useState<string[]>([]);
+  // True once a send has begun: the subject + message are then fixed to what went out.
+  const [started, setStarted] = useState(false);
+  const [previewTry, setPreviewTry] = useState(0);
   const [sendError, setSendError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
@@ -100,6 +103,7 @@ export function SummaryEmailModal({
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      setPreviewError(null);
       const saved = readSaved(tournamentId);
       const { data, error } = await supabase.functions.invoke(FN, {
         body: { tournamentId, mode: "preview", ...(saved ? { broadcastId: saved } : {}) },
@@ -124,7 +128,7 @@ export function SummaryEmailModal({
     return () => {
       cancelled = true;
     };
-  }, [tournamentId]);
+  }, [tournamentId, previewTry]);
 
   const buildPdf = async () => {
     if (pdfRef.current) return pdfRef.current;
@@ -139,7 +143,7 @@ export function SummaryEmailModal({
   // How many this button will email: what is left of a stopped send, just the
   // missed ones after a pass with failures, otherwise everyone.
   const toSend = missed.length > 0 ? missed.length : resume ? resume.pending : total;
-  const carryingOn = !!resume || missed.length > 0;
+  const carryingOn = !!resume || missed.length > 0 || started;
   const subjectOk = subject.trim().length > 0 && subject.trim().length <= 200;
   const canSend = !!preview && total > 0 && subjectOk && consent && !busy && !done;
 
@@ -172,6 +176,7 @@ export function SummaryEmailModal({
     // whose reply is lost can be carried on later.
     const broadcastId = broadcastRef.current ?? crypto.randomUUID();
     broadcastRef.current = broadcastId;
+    setStarted(true);
     writeSaved(tournamentId, broadcastId);
     const alreadyBefore = resume ? resume.sent : 0;
     setProgress({ sent: alreadyBefore, failed: 0, total });
@@ -196,8 +201,12 @@ export function SummaryEmailModal({
         });
         if (error) {
           // Ask what actually went out, so the button can say how many are left.
-          await refreshResume(broadcastId);
-          setSendError(`${await readFnError(error)} — the send stopped. Nothing already sent will be sent again.`);
+          const known = await refreshResume(broadcastId);
+          setSendError(
+            `${await readFnError(error)} — the send stopped. ${
+              known ? "Nothing already sent will be sent again." : "Press the button to carry on; anyone already reached is skipped."
+            }`,
+          );
           return;
         }
         const r = data as SendResult;
@@ -229,6 +238,7 @@ export function SummaryEmailModal({
     const { data } = await supabase.functions.invoke(FN, { body: { tournamentId, mode: "preview", broadcastId } });
     const r = (data as Preview | null)?.resume;
     if (r) setResume(r);
+    return !!r;
   };
 
   return (
@@ -243,7 +253,9 @@ export function SummaryEmailModal({
           Email the summary to attendees
         </h2>
         <p style={{ margin: "0 0 14px", fontSize: 13, color: inkSoft, lineHeight: 1.5 }}>
-          {resume
+          {missed.length > 0
+            ? "The send finished, but some emails did not go through. Anyone already reached is skipped, so nobody gets this twice."
+            : resume || started
             ? "An earlier send stopped partway. Anyone it already reached is skipped, so nobody gets this twice. The subject and message are the ones already sent."
             : "Every registered player gets this message with the report attached as a PDF"}
           {!resume && pdfSize !== null ? ` (${Math.max(1, Math.round(pdfSize / 1024))} KB)` : ""}{resume ? "" : "."}
@@ -251,7 +263,12 @@ export function SummaryEmailModal({
 
         <div style={{ ...statusPanelStyle(previewError ? "danger" : "info"), fontSize: 13, marginBottom: 14 }} role="status">
           {previewError ? (
-            previewError
+            <>
+              {previewError}{" "}
+              <button type="button" onClick={() => setPreviewTry((n) => n + 1)} style={{ ...ctaSecondaryStyle, minHeight: 44, marginTop: 8 }}>
+                Try again
+              </button>
+            </>
           ) : preview ? (
             <>
               <strong>{total}</strong> attendee{total === 1 ? "" : "s"} with an email address
@@ -290,14 +307,14 @@ export function SummaryEmailModal({
           Blank lines start a new paragraph. The note from the report page is included in the PDF, not here.
         </p>
 
-        {!done && (
-          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13, lineHeight: 1.5, marginBottom: 14 }}>
+        {!done && !previewError && (
+          <label style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 44, fontSize: 13, lineHeight: 1.5, marginBottom: 8 }}>
             <input
               type="checkbox"
               checked={consent}
               onChange={(e) => setConsent(e.target.checked)}
               disabled={busy}
-              style={{ width: 16, height: 16, marginTop: 2, flexShrink: 0 }}
+              style={{ width: 24, height: 24, flexShrink: 0 }}
             />
             <span>
               I've checked the report. This goes to {carryingOn ? "the players it has not reached yet" : "every registered player"}{" "}
@@ -318,9 +335,9 @@ export function SummaryEmailModal({
               {missed.length} email{missed.length === 1 ? " was" : "s were"} not delivered
             </strong>
             {" "}({resume ? resume.sent : 0} of {total} went out). Missed:
-            <ul style={{ margin: "6px 0 0", paddingLeft: 18, maxHeight: 120, overflowY: "auto" }}>
+            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               {missed.map((m) => (
-                <li key={m} style={{ wordBreak: "break-all" }}>{m}</li>
+                <li key={m} style={{ overflowWrap: "anywhere" }}>{m}</li>
               ))}
             </ul>
           </div>
@@ -337,13 +354,20 @@ export function SummaryEmailModal({
 
         {confirming && !done ? (
           // The "are you sure" lives inside this dialog — no second dialog on top.
-          <div role="group" aria-labelledby="summary-email-confirm" style={{ ...statusPanelStyle("info"), fontSize: 13, marginTop: 6 }}>
+          <div role="group" aria-labelledby="summary-email-confirm" style={{ ...statusPanelStyle("info"), fontSize: 13, marginTop: 6, ...stickyBar }}>
             <p id="summary-email-confirm" style={{ margin: "0 0 10px", lineHeight: 1.5 }}>
               <strong>Send the summary?</strong> “{subject.trim()}” with the PDF attached goes to{" "}
-              <strong>{toSend}</strong> attendee{toSend === 1 ? "" : "s"}. This can't be unsent.
+              {started && !resume && missed.length === 0 ? (
+                "everyone it has not reached yet"
+              ) : (
+                <>
+                  <strong>{toSend}</strong> attendee{toSend === 1 ? "" : "s"}
+                </>
+              )}
+              . This can't be unsent.
             </p>
             <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
-              <button type="button" onClick={() => setConfirming(false)} style={ctaSecondaryStyle}>
+              <button type="button" onClick={() => setConfirming(false)} style={{ ...ctaSecondaryStyle, minHeight: 44 }}>
                 Back
               </button>
               <button
@@ -353,15 +377,15 @@ export function SummaryEmailModal({
                   setConfirming(false);
                   await send();
                 }}
-                style={ctaPrimaryStyle}
+                style={{ ...ctaPrimaryStyle, minHeight: 44 }}
               >
                 Send now
               </button>
             </div>
           </div>
         ) : (
-          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 6 }}>
-            <button type="button" onClick={onClose} disabled={busy} style={{ ...ctaSecondaryStyle, opacity: busy ? 0.6 : 1 }}>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 6, ...stickyBar }}>
+            <button type="button" onClick={onClose} disabled={busy} style={{ ...ctaSecondaryStyle, minHeight: 44, opacity: busy ? 0.6 : 1 }}>
               {done ? "Close" : carryingOn ? "Close for now" : "Cancel"}
             </button>
             {!done && (
@@ -370,7 +394,7 @@ export function SummaryEmailModal({
                   type="button"
                   onClick={sendTest}
                   disabled={busy || !preview || !subjectOk}
-                  style={{ ...ctaSecondaryStyle, opacity: busy || !preview || !subjectOk ? 0.6 : 1 }}
+                  style={{ ...ctaSecondaryStyle, minHeight: 44, opacity: busy || !preview || !subjectOk ? 0.6 : 1 }}
                 >
                   {testing ? "Sending test…" : "Send a test to me"}
                 </button>
@@ -378,13 +402,15 @@ export function SummaryEmailModal({
                   type="button"
                   onClick={() => setConfirming(true)}
                   disabled={!canSend}
-                  style={canSend ? ctaPrimaryStyle : ctaPrimaryDisabledStyle}
+                  style={{ ...(canSend ? ctaPrimaryStyle : ctaPrimaryDisabledStyle), minHeight: 44 }}
                 >
                   {sending
                     ? "Sending…"
                     : missed.length > 0
                       ? `Send to just the ${toSend} missed`
-                      : resume
+                      : started && !resume
+                        ? "Carry on sending"
+                        : resume
                         ? `Finish sending — ${toSend} left`
                         : `Send to ${toSend} attendee${toSend === 1 ? "" : "s"}`}
                 </button>
@@ -418,6 +444,9 @@ function forgetSaved(tournamentId: string) {
     /* ignore */
   }
 }
+
+// Keeps the buttons (and the inline confirm) in view however long the dialog grows.
+const stickyBar: CSSProperties = { position: "sticky", bottom: -24, background: "var(--surface)", paddingBottom: 12, paddingTop: 8 };
 
 const overlayStyle: CSSProperties = {
   position: "fixed",

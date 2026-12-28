@@ -11,6 +11,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Sending claims the draft first, so two people can't send it twice. A send whose result is unclear leaves the draft marked "may already have been sent".
 - Changing tab no longer erases what was typed, and leaving unsaved words asks first. Gap: the browser's Back button isn't covered.
 - Anyone who joins the contacts after a draft is saved is named on reopening and left out until added.
+- A slow save, open or removal belongs to the email it started from. The mock spec runs each one (landing and failing) against each way of leaving, with held replies; that grid found three faults, now fixed.
 - PDFs aren't saved; the page names the ones to attach again.
 - A contact-list send where some batches failed now says how many failed (it used to report everyone as sent). The email and its draft stay, marked as maybe sent. History says "Went to 1 of 3 people".
 - The send dialog stays open until the result is in, so nobody can leave or change anything mid-send (`ConfirmModal` gains an optional `returnTo` for focus).

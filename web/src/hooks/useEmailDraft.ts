@@ -154,7 +154,9 @@ export function useEmailDraft({
   const open = (id: string) => {
     setSentMsg(null);
     setLoadProblem(null);
-    if (id === draft?.id) setDraft(null); // read it again; someone may have changed it
+    // Read it again; someone may have changed it. Its old words go now, so
+    // leaving before it opens doesn't show them as a new email.
+    if (id === draft?.id) show(emptyContent(defaultReplyTo), null);
     onDraftId(id);
   };
 
@@ -222,7 +224,6 @@ export function useEmailDraft({
 
   /** The draft in the form was deleted from the list. Unsaved words stay, as a new email. */
   const forget = (id: string) => {
-    setSentMsg(null);
     setLeftover((l) => (l?.draft.id === id ? null : l));
     if (id !== draftId && id !== draft?.id) return;
     if (changed) {
@@ -234,7 +235,10 @@ export function useEmailDraft({
   };
 
   const removeLeftover = async (d: EmailDraft, count: number, first = false) => {
-    if (!first) setLeftover({ draft: d, count, state: "removing" });
+    if (!first) {
+      setSentMsg(null);
+      setLeftover({ draft: d, count, state: "removing" });
+    }
     let gone = false;
     let state: "listed" | "failed" | "changed" = first ? "listed" : "failed";
     try {
@@ -243,10 +247,12 @@ export function useEmailDraft({
     } catch {
       /* said by the notice */
     }
-    setLeftover(gone ? null : { draft: d, count, state });
-    if (gone && !first) {
+    // By now the notice may be about another draft, or this one was sent again.
+    setLeftover((l) => (first || l?.draft.id === d.id ? (gone ? null : { draft: d, count, state }) : l));
+    if (gone && !first && mounted.current) {
       latest.current.forget(d.id);
-      setSentMsg("Draft removed.");
+      // Not over the result of a send that finished meanwhile.
+      setSentMsg((m) => m ?? `Draft “${d.content.subject.trim()}” removed.`);
     }
     setListVersion((n) => n + 1);
     return gone;

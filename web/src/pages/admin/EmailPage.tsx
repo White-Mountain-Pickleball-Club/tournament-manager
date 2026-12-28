@@ -132,6 +132,15 @@ function EmailWorkspace({
         <div role="status">
           {sentMsg && <div style={{ ...statusPanelStyle("success"), marginBottom: 16 }}>{sentMsg}</div>}
         </div>
+        {/* A save can fail after a move to another tab. */}
+        {tab !== "compose" && email.saveFailed && (
+          <div role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
+            Couldn't save your email. Your words are still here.
+            <button type="button" onClick={() => go("compose")} style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}>
+              Open the email
+            </button>
+          </div>
+        )}
         {leftover && (
           <div role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16, overflowWrap: "anywhere" }}>
             “{leftover.draft.content.subject.trim()}” was sent to {leftover.count} contact{leftover.count === 1 ? "" : "s"}, but its draft is still listed. Don't send it again.

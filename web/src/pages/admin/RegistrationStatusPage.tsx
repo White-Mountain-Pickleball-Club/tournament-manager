@@ -3,13 +3,13 @@ import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { LoadRetry } from "../../components/LoadRetry";
+import { PdfLettersNotice } from "../../components/PdfLettersNotice";
 import { RegistrationStatusReport } from "../../components/RegistrationStatusReport";
 import { downloadFile } from "../../lib/downloadFile";
 import type { PricingTier } from "../../lib/pricingTiers";
 import { SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
 import { buildStatusSheet, type SheetEvent, type SheetInvite, type StatusSheet } from "../../lib/registrationStatusSheet";
 import { fetchAll, reportHeader, TOURNAMENT_WITH_VENUE, type TournamentRow } from "../../lib/reportData";
-import { pdfLosesLetters } from "../../lib/pdfSheet";
 import { plainReason } from "../../lib/refused";
 import { REG_COLUMNS, type WaitlistReg } from "../../lib/waitlist";
 import { displayHeading } from "./contactsUi";
@@ -167,7 +167,6 @@ export default function RegistrationStatusPage() {
     }
   };
 
-  const lossy = !!loaded && pdfLosesLetters(JSON.stringify([header, loaded.status]));
   const noEvents = loaded?.status.events.length === 0;
   const ready = !!loaded && !noEvents;
   const primary = shares ? "Share PDF" : "Download PDF";
@@ -205,11 +204,10 @@ export default function RegistrationStatusPage() {
               Print
             </button>
           </div>
-          {ready && lossy && (
-            <div style={{ ...statusPanelStyle("info"), marginBottom: 12 }}>
-              The PDF can't show some of the letters in these names and puts "?" in their place. Print shows them all,
-              and its Save as PDF makes a file you can email.
-            </div>
+          {ready && (
+            <PdfLettersNotice content={[header, loaded.status]}>
+              Print shows them all, and its Save as PDF makes a file you can email.
+            </PdfLettersNotice>
           )}
           <div aria-live="polite">
             {said && <div style={{ ...statusPanelStyle(said.tone), marginBottom: 16 }}>{said.text}</div>}

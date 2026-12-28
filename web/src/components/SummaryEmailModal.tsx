@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { supabase } from "../supabase";
+import { PdfLettersNotice } from "./PdfLettersNotice";
 import { ConfirmModal } from "./ConfirmModal";
 import { readFnError } from "../pages/admin/contactsUi";
 import {
@@ -121,8 +122,8 @@ export function SummaryEmailModal({
         return;
       }
       setTestMsg(`Test sent to ${(data as { sentTo?: string })?.sentTo ?? "you"} — check your inbox for the PDF.`);
-    } catch (e) {
-      setSendError(e instanceof Error ? e.message : "Couldn't build the PDF.");
+    } catch {
+      setSendError("Couldn't make the PDF.");
     } finally {
       setTesting(false);
     }
@@ -171,8 +172,8 @@ export function SummaryEmailModal({
           : `Your summary is on its way to ${sent} attendee${sent === 1 ? "" : "s"}. Track delivery on Email → History.`,
       );
       setConsent(false);
-    } catch (e) {
-      setSendError(e instanceof Error ? e.message : "Couldn't build the PDF.");
+    } catch {
+      setSendError("Couldn't make the PDF.");
     } finally {
       setSending(false);
     }
@@ -212,6 +213,10 @@ export function SummaryEmailModal({
           )}
         </div>
 
+        <PdfLettersNotice content={[header, summary, note]} style={{ fontSize: 13, marginBottom: 14 }}>
+          Attendees will get it that way.
+        </PdfLettersNotice>
+
         <label style={labelStyle} htmlFor="summary-email-subject">Subject</label>
         <input
           id="summary-email-subject"
@@ -236,7 +241,7 @@ export function SummaryEmailModal({
         </p>
 
         {!done && (
-          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13, lineHeight: 1.5, marginBottom: 14 }}>
+          <label style={{ display: "flex", gap: 10, alignItems: "flex-start", minHeight: 44, fontSize: 13, lineHeight: 1.5, marginBottom: 14 }}>
             <input
               type="checkbox"
               checked={consent}

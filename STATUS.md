@@ -12,7 +12,9 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - PDF drawing moved out of `summaryPdf.ts` into `lib/pdfSheet.ts`; masthead, sheet styles and paged loading are shared with the summary report.
 - If any part fails to load, no sheet shows. Free tournaments say "Not confirmed yet" rather than "Not paid yet".
 - Left out: sending from the app to typed addresses. The PDF is attached by hand (or in Email).
-- Mock spec: `mock-admin-registration-status.spec.ts`. Docker was down, so it was not run against a local database.
+- The design review also had older faults fixed on the two pages it touches: Attendees By Event stacks on phones (Edit was off screen), failed loads on Attendees and Summary can be retried, 44px targets, visible control edges, and no browser prompt when copying a link is refused.
+- PDFs never drop a letter silently: Ł prints as L, letters the font lacks print as "?" and the page says to use Print.
+- Mock specs: `mock-admin-registration-status.spec.ts`, `mock-admin-report-pages.spec.ts`. Docker was down, so it was not run against a local database.
 
 ## 2026-12-27 — Email drafts: the screen (#1438)
 

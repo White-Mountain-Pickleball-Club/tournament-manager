@@ -15,8 +15,11 @@ import {
 } from "../../lib/tournamentSummary";
 import { TournamentSummaryReport } from "../../components/TournamentSummaryReport";
 import { SummaryEmailModal } from "../../components/SummaryEmailModal";
+import { LoadRetry } from "../../components/LoadRetry";
+import { PdfLettersNotice } from "../../components/PdfLettersNotice";
 import { PublicPageLink } from "../../components/PublicPageLink";
 import { renderSummaryPdf, summaryPdfFilename } from "../../lib/summaryPdf";
+import { plainReason } from "../../lib/refused";
 import { downloadFile } from "../../lib/downloadFile";
 import { fetchHomeClubPlayerIds } from "../../lib/clubAffiliations";
 import { displayHeading, fieldLabel } from "./contactsUi";
@@ -50,6 +53,8 @@ export default function TournamentSummaryPage() {
   const [matches, setMatches] = useState<Match[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [pdfFailed, setPdfFailed] = useState(false);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [emailing, setEmailing] = useState(false);
@@ -59,8 +64,8 @@ export default function TournamentSummaryPage() {
     if (!org || !tournamentSlug) return;
     let cancelled = false;
     (async () => {
+      // A failure stays up while a retry runs; LoadRetry shows it is trying.
       setLoading(true);
-      setError(null);
       const { data: t, error: tErr } = await supabase
         .from("tournaments")
         .select(TOURNAMENT_WITH_VENUE)
@@ -154,6 +159,7 @@ export default function TournamentSummaryPage() {
         else clubIds = club.ids;
       }
 
+      setError(null);
       setTournament(tRow);
       setEvents(eventRows);
       setRegs(regRows);
@@ -165,7 +171,7 @@ export default function TournamentSummaryPage() {
     return () => {
       cancelled = true;
     };
-  }, [org, tournamentSlug]);
+  }, [org, tournamentSlug, attempt]);
 
   const summary = useMemo<TournamentSummary | null>(
     () =>
@@ -203,12 +209,12 @@ export default function TournamentSummaryPage() {
   const downloadPdf = async () => {
     if (!summary || !header || downloading) return;
     setDownloading(true);
+    setPdfFailed(false);
     try {
       const bytes = await renderSummaryPdf({ header, summary, note });
       downloadFile(summaryPdfFilename(header), new Blob([bytes], { type: "application/pdf" }));
-    } catch (e) {
-      setCopied(e instanceof Error ? `Couldn't build the PDF: ${e.message}` : "Couldn't build the PDF.");
-      window.setTimeout(() => setCopied(null), 6000);
+    } catch {
+      setPdfFailed(true);
     } finally {
       setDownloading(false);
     }
@@ -219,7 +225,12 @@ export default function TournamentSummaryPage() {
   if (error) {
     return (
       <div style={{ fontFamily: bodyFontStack, color: ink }}>
-        <div style={statusPanelStyle("danger")} role="alert">{error}</div>
+        <h1 style={displayHeading}>Summary report</h1>
+        <LoadRetry
+          text={`Couldn't load the results: ${plainReason(error)}`}
+          onRetry={() => setAttempt((n) => n + 1)}
+          retrying={loading}
+        />
       </div>
     );
   }
@@ -291,6 +302,14 @@ export default function TournamentSummaryPage() {
           </p>
         </div>
 
+        <PdfLettersNotice content={[header, summary, note]}>
+          Print shows them all, and its Save as PDF makes a file you can email.
+        </PdfLettersNotice>
+        {pdfFailed && (
+          <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">
+            Couldn't make the PDF. Try again, or use Print and choose Save as PDF.
+          </div>
+        )}
         <div style={actionRow}>
           <button type="button" onClick={() => setEmailing(true)} style={ctaPrimaryStyle}>
             Email to attendees

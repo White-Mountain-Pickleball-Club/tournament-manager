@@ -136,7 +136,7 @@ export function pad2(n: number): string {
 // page say so.
 
 // Latin letters Unicode doesn't decompose.
-const LATIN: Record<string, string> = { Ł: "L", ł: "l", Đ: "D", đ: "d", ı: "i", Ħ: "H", ħ: "h", Ŧ: "T", ŧ: "t", Ŋ: "N", ŋ: "n", ẞ: "SS", Ə: "E", ə: "e" };
+const LATIN: Record<string, string> = { Ł: "L", ł: "l", Đ: "D", đ: "d", ı: "i", Ħ: "H", ħ: "h", Ŧ: "T", ŧ: "t", Ŋ: "N", ŋ: "n", ẞ: "SS", Ə: "E", ə: "e", ʻ: "'", ʼ: "'" };
 
 export function pdfLosesLetters(s: string): boolean {
   return [...s].some((ch) => /\p{L}/u.test(ch) && clean(ch) === "?");

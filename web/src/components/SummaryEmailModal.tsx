@@ -196,12 +196,14 @@ export function SummaryEmailModal({
     // whose reply is lost can be carried on later.
     const alreadyBefore = resume ? resume.sent : 0;
     setProgress({ sent: alreadyBefore, failed: 0, total });
+    let began = false; // true once a send request may have gone out in this session
     try {
       // Built first: if the PDF can't be made, nothing has started and nothing is locked.
       const attachment = await buildPdf();
       const broadcastId = broadcastRef.current ?? crypto.randomUUID();
       broadcastRef.current = broadcastId;
       setStarted(true);
+      began = true;
       writeSaved(tournamentId, broadcastId);
       const failedEmails: string[] = [];
       let remaining = 1;
@@ -271,9 +273,11 @@ export function SummaryEmailModal({
     } catch (e) {
       const why = e instanceof Error ? e.message : "the PDF couldn't be built";
       setSendError(
-        broadcastRef.current
-          ? `The send stopped: ${why}. Press “Carry on sending”; anyone already reached is skipped.`
-          : `The send didn't start: ${why}. Nothing went to attendees; try again.`,
+        began
+          ? `The send stopped: ${why}. Press “${resume ? "Finish sending" : "Carry on sending"}”; anyone already reached is skipped.`
+          : resume
+            ? `The PDF couldn't be built (${why}), so nothing new was sent. Press “Finish sending” to try again.`
+            : `The send didn't start: ${why}. Nothing went to attendees; try again.`,
       );
     } finally {
       setSending(false);

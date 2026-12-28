@@ -5,6 +5,12 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-28 — Registration status sheet: phone and email for every player (#1469)
+
+- Ron: the sheet is for organizers, to coordinate where everyone stands. Every player on every list now has their phone and email, on the page, the printout and the PDF; "No phone or email" when neither is on file. This replaces #1459's no-contact rule. No amounts still.
+- Each player has their own line, so a note such as "Not paid yet" sits beside the person it is about. An invited partner gets a line with their details too, even before they register.
+- Phone and email are links on screen, plain text on paper. The page and the sheet both say it is for organizers.
+
 ## 2026-12-28 — Registration status sheet, to print or email (#1459)
 
 - New organizer page, All tools > Sign-ups > Registration status: totals, one line per event, who to follow up with, teams by event, waitlist in order. Download PDF (Share PDF on phones) and Print. Names players; no emails, phone numbers or prices.

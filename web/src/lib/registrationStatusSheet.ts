@@ -1,11 +1,11 @@
 import type { Database } from "../types/supabase";
 import { deriveRegistrationStatus, type PricingTier } from "./pricingTiers";
 import { holdsSpot, isPayable } from "./registrationStatus";
-import { entryName, playerName, splitQueue, type WaitlistReg } from "./waitlist";
+import { playerName, splitQueue, type WaitlistReg } from "./waitlist";
 
 // "How are sign-ups going?" on one sheet. One builder feeds the screen, the
-// printout and the PDF, so they can't disagree. The sheet gets forwarded, so
-// nothing here carries an email address, phone number or amount.
+// printout and the PDF, so they can't disagree. It is for organizers, who use it
+// to reach people, so every player carries a phone and email. No amounts.
 
 type Tables = Database["public"]["Tables"];
 
@@ -24,11 +24,15 @@ export type SheetInvite = {
   event_id: string;
   inviter_player_id: string;
   invitee_player_id: string;
-  invitee: { first_name: string | null; last_name: string | null } | null;
+  invitee_email: string | null;
+  invitee: { first_name: string | null; last_name: string | null; email: string | null; phone: string | null } | null;
 };
 
+/** Somebody on the sheet, how to reach them, and what is still open for them. */
+export type Person = { name: string; phone: string | null; email: string | null; note: string };
+
 /** One team (or one person still forming a team) holding a spot. */
-export type TeamLine = { key: string; name: string; notes: string[] };
+export type TeamLine = { key: string; people: Person[] };
 
 export type EventLine = {
   id: string;
@@ -43,13 +47,13 @@ export type EventLine = {
   unpaid: number;
   /** Players in line, not places in line: a waiting pair is two. */
   waitlist: number;
-  line: string[];
+  line: Person[][];
 };
 
 export type FollowUp = {
   key: "unpaid" | "partner" | "answer";
   title: string;
-  rows: { key: string; name: string; detail: string }[];
+  rows: { key: string; people: Person[] }[];
   empty: string;
 };
 
@@ -98,7 +102,19 @@ function isFree(tiers: PricingTier[], events: SheetEvent[]): boolean {
 const lastFirst = (r: WaitlistReg) =>
   `${r.players?.last_name ?? ""} ${r.players?.first_name ?? ""}`.trim().toLowerCase();
 
-type Group = { regs: WaitlistReg[]; waitingOn: string | null; needsPartner: boolean; missing: string | null };
+function fmtPhone(raw: string): string {
+  const d = raw.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : raw.trim();
+}
+
+const reach = (p: { phone?: string | null; email?: string | null } | null | undefined) => ({
+  phone: p?.phone?.trim() ? fmtPhone(p.phone) : null,
+  email: p?.email?.trim() || null,
+});
+
+const person = (r: WaitlistReg, note = ""): Person => ({ name: playerName(r), ...reach(r.players), note });
+
+type Group = { regs: WaitlistReg[]; waitingOn: Person | null; needsPartner: boolean; missing: string | null };
 
 // The rows a full bracket is counted by, matching the database's
 // is_event_full(): a confirmed pair is one team, anyone else is a team still
@@ -145,7 +161,9 @@ function groupTeams(event: SheetEvent, regs: WaitlistReg[], invites: SheetInvite
     const invitee = `${i.invitee?.first_name ?? ""} ${i.invitee?.last_name ?? ""}`.trim();
     out.push({
       regs: joins ? [from, to] : [from],
-      waitingOn: (to && playerName(to)) || invitee || "the person they invited",
+      waitingOn: to
+        ? person(to)
+        : { name: invitee, ...reach({ phone: i.invitee?.phone, email: i.invitee?.email || i.invitee_email }), note: "" },
       needsPartner: false,
       missing: null,
     });
@@ -156,7 +174,7 @@ function groupTeams(event: SheetEvent, regs: WaitlistReg[], invites: SheetInvite
     const pending = r.partner_status === "pending";
     out.push({
       regs: [r],
-      waitingOn: pending ? "the person they invited" : null,
+      waitingOn: pending ? { name: "", phone: null, email: null, note: "" } : null,
       needsPartner: !pending,
       missing: null,
     });
@@ -184,15 +202,18 @@ export function buildStatusSheet(input: {
   const players = new Set<string>();
   const waiting = new Set<string>();
   // One row per person per list, however many events put them there.
+  type Listed = { reg: WaitlistReg; people: Person[] };
   const lists = {
-    unpaid: new Map<string, { reg: WaitlistReg; details: string[] }>(),
-    partner: new Map<string, { reg: WaitlistReg; details: string[] }>(),
-    answer: new Map<string, { reg: WaitlistReg; details: string[] }>(),
+    unpaid: new Map<string, Listed>(),
+    partner: new Map<string, Listed>(),
+    answer: new Map<string, Listed>(),
   };
-  const note = (list: keyof typeof lists, reg: WaitlistReg, detail: string) => {
+  const note = (list: keyof typeof lists, reg: WaitlistReg, p: Person) => {
     const had = lists[list].get(reg.player_id);
-    if (had) had.details.push(detail);
-    else lists[list].set(reg.player_id, { reg, details: [detail] });
+    const same = had?.people.find((x) => x.name === p.name && x.phone === p.phone && x.email === p.email);
+    if (same) same.note = [same.note, p.note].filter(Boolean).join(", ");
+    else if (had) had.people.push(p);
+    else lists[list].set(reg.player_id, { reg, people: [p] });
   };
 
   let holdingCount = 0;
@@ -205,32 +226,38 @@ export function buildStatusSheet(input: {
     let needPartner = 0;
     let unpaid = 0;
     const teams = groups.map((g): TeamLine => {
-      const notes: string[] = [];
+      const people = g.regs.map((r) => person(r));
+      const say = (i: number, words: string) => {
+        people[i].note = [people[i].note, words].filter(Boolean).join(", ");
+      };
+      const first = g.regs[0];
       if (g.needsPartner) {
         needPartner++;
-        notes.push("Needs a partner");
-        note("partner", g.regs[0], e.name);
+        say(0, "Needs a partner");
+        note("partner", first, person(first, e.name));
       }
       if (g.waitingOn) {
-        notes.push(`Waiting on ${g.waitingOn} to accept`);
-        note("answer", g.regs[0], `${g.waitingOn}, ${e.name}`);
+        say(0, `Waiting on ${g.waitingOn.name || "the person they invited"} to accept`);
+        note("answer", first, person(first));
+        note("answer", first, {
+          ...g.waitingOn,
+          name: `Invited: ${g.waitingOn.name || "no name given"}`,
+          note: e.name,
+        });
       }
-      if (g.missing) notes.push(g.missing);
+      if (g.missing) say(0, g.missing);
 
-      const owes = g.regs.filter((r) => isPayable(r.status));
-      unpaid += owes.length;
-      const word = (r: WaitlistReg) =>
-        r.status === "waitlisted_pending_payment" ? `Offered a spot, ${unpaidLabel.toLowerCase()}` : unpaidLabel;
-      for (const r of owes) {
-        note("unpaid", r, r.status === "waitlisted_pending_payment" ? `${e.name} (offered a spot)` : e.name);
-      }
-      if (owes.length === g.regs.length && new Set(owes.map(word)).size === 1) notes.push(word(owes[0]));
-      else for (const r of owes) notes.push(`${playerName(r)}: ${word(r).toLowerCase()}`);
-      for (const r of g.regs) {
+      g.regs.forEach((r, i) => {
         players.add(r.player_id);
         holdingCount++;
-      }
-      return { key: g.regs[0].id, name: g.regs.map(playerName).join(" & "), notes };
+        if (!isPayable(r.status)) return;
+        unpaid++;
+        const offered = r.status === "waitlisted_pending_payment";
+        const owes = unpaidLabel.toLowerCase();
+        say(i, offered ? `Offered a spot, ${owes}` : people[i].note ? owes : unpaidLabel);
+        note("unpaid", r, person(r, offered ? `${e.name} (offered a spot)` : e.name));
+      });
+      return { key: first.id, people };
     });
 
     const { line } = splitQueue(own);
@@ -247,14 +274,14 @@ export function buildStatusSheet(input: {
       needPartner,
       unpaid,
       waitlist: inLine.length,
-      line: line.map(entryName),
+      line: line.map((entry) => entry.regs.map((r) => person(r))),
     };
   });
 
-  const rows = (list: keyof typeof lists, detail: (d: string[]) => string) =>
+  const rows = (list: keyof typeof lists) =>
     [...lists[list].values()]
       .sort((a, b) => lastFirst(a.reg).localeCompare(lastFirst(b.reg)))
-      .map(({ reg, details }) => ({ key: reg.player_id, name: playerName(reg), detail: detail(details) }));
+      .map(({ reg, people }) => ({ key: reg.player_id, people }));
 
   return {
     asOf: now,
@@ -274,19 +301,19 @@ export function buildStatusSheet(input: {
       {
         key: "unpaid",
         title: unpaidLabel,
-        rows: rows("unpaid", (d) => d.join(", ")),
+        rows: rows("unpaid"),
         empty: unpaidLabel === "Not paid yet" ? "Everyone has paid." : "Everyone has confirmed.",
       },
       {
         key: "partner",
         title: "Need a partner",
-        rows: rows("partner", (d) => d.join(", ")),
+        rows: rows("partner"),
         empty: "Nobody needs a partner.",
       },
       {
         key: "answer",
         title: "Waiting for a partner to accept",
-        rows: rows("answer", (d) => `Invited ${d.join("; ")}`),
+        rows: rows("answer"),
         empty: "Nobody is waiting on an answer.",
       },
     ],
@@ -300,6 +327,15 @@ export function whosInTitle(s: StatusSheet): string {
   const players = plural(s.totals.players, "player");
   return `Who's in · ${s.events.every((e) => e.singles) ? players : `${players} in ${plural(s.totals.teams, "team")}`}`;
 }
+
+export const NO_CONTACT = "No phone or email";
+
+/** On the page, the printout and the PDF: who may be handed this. */
+export const FOR_ORGANIZERS = "For organizers: includes players' phone numbers and emails.";
+
+/** A place in line, with its number on the first name. */
+export const numbered = (people: Person[], i: number): Person[] =>
+  people.map((p, n) => (n === 0 ? { ...p, name: `${i + 1}. ${p.name}` } : p));
 
 /** An event's line, titled so it can't be mistaken for its list of teams. */
 export const waitlistName = (e: EventLine) => `${e.name}: waitlist`;

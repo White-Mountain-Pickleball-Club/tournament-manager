@@ -125,7 +125,7 @@ test("an empty history points to writing one", async ({ page }) => {
 
 test("an email that only reached some people says so", async ({ page }) => {
   await open(page, { sends: [{ ...send("p1", "broadcast", "Part way", [recip("1", "Ann", "One")]), recipient_count: 3 }] });
-  await expect(page.getByText("Went to 1 of 3 people")).toBeVisible();
+  await expect(page.getByText("Confirmed for 1 of 3 people")).toBeVisible();
 });
 
 test("an email that was never confirmed says so; an old untracked one doesn't", async ({ page }) => {

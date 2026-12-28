@@ -261,7 +261,7 @@ function SendCard({
           <span style={{ flex: "1 1 260px", minWidth: 0, overflowWrap: "anywhere" }}>
             <span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{broadcast.subject}</span>
             <span style={{ display: "block", fontSize: 14, marginTop: 2 }}>
-              {broadcast.unconfirmed ? "Not confirmed. May have gone to" : broadcast.partlySent ? `Went to ${broadcast.partlySent} of` : "To"} {only ? only.playerName || only.email : `${sent} ${sent === 1 ? "person" : "people"}`}
+              {broadcast.unconfirmed ? "Not confirmed. May have gone to" : broadcast.partlySent ? `Confirmed for ${broadcast.partlySent} of` : "To"} {only ? only.playerName || only.email : `${sent} ${sent === 1 ? "person" : "people"}`}
             </span>
             <span style={{ display: "block", fontSize: 12, color: inkSoft, marginTop: 2 }}>
               <span style={{ fontWeight: 600 }}>{emailKindLabel(broadcast.kind)}</span> ·{" "}
@@ -271,7 +271,7 @@ function SendCard({
           <span style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             {only ? (
               <Delivery r={only} />
-            ) : (
+            ) : broadcast.unconfirmed ? null : (
               <>
                 <Stat label="Delivered" value={c.delivered} total={sent} color={successFg} />
                 <Stat label="Opened" value={c.opened} total={sent} color={infoFg} />

@@ -5,13 +5,13 @@ import { ConfirmModal } from "../../components/ConfirmModal";
 import { LoadRetry } from "../../components/LoadRetry";
 import { SectionTabs } from "../../components/SectionTabs";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
-import { useEmailDraft } from "../../hooks/useEmailDraft";
+import { useEmailDraft, type Leftover } from "../../hooks/useEmailDraft";
 import { useLeaveGuard } from "../../hooks/useLeaveGuard";
 import { draftTime } from "../../lib/emailDraftRules";
-import { bodyFontStack, ink, inkSoft, inlineActionStyle, statusPanelStyle } from "../../lib/publicTheme";
+import { bodyFontStack, dangerFg, ink, inkSoft, inlineActionStyle, statusPanelStyle } from "../../lib/publicTheme";
 import { displayHeading } from "./contactsUi";
 import { EmailCompose } from "./EmailCompose";
-import { EmailDrafts } from "./EmailDrafts";
+import { DeleteDraftModal, EmailDrafts } from "./EmailDrafts";
 import { EmailEmptyBox } from "./EmailEmptyBox";
 import { EmailHistory } from "./EmailHistory";
 
@@ -81,6 +81,7 @@ function EmailWorkspace({
   });
 
   const [asking, setAsking] = useState<Next | null>(null);
+  const [deleting, setDeleting] = useState<Leftover | null>(null);
   const unsaved = email.canSave;
   const proceed = (next: Next) => {
     setAsking(null);
@@ -144,28 +145,29 @@ function EmailWorkspace({
         {leftovers.map((leftover) => (
           <div key={leftover.draft.id} role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16, overflowWrap: "anywhere" }}>
             “{leftover.draft.content.subject.trim()}” was sent to {leftover.count} contact{leftover.count === 1 ? "" : "s"}, but its draft is still listed. Don't send it again.
-            {leftover.state === "failed" && <strong> Couldn't remove it. Try again.</strong>}
-            {leftover.state === "changed" ? (
-              <>
-                <strong> Someone changed it since, so it was kept. Look at it before deleting it.</strong>
-                {tab !== "drafts" && (
-                  <button type="button" onClick={() => go("drafts")} style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}>
-                    Open Drafts
-                  </button>
-                )}
-              </>
-            ) : (
+            {leftover.state === "failed" && <strong> Couldn't delete it. Try again.</strong>}
+            {leftover.state === "changed" && <strong> Someone changed it since, so it was kept. Look at it before deleting it.</strong>}
+            <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20 }}>
+              {leftover.state === "changed" && (
+                <button
+                  type="button"
+                  disabled={email.saving}
+                  onClick={() => request({ kind: "open", id: leftover.draft.id })}
+                  style={{ ...inlineActionStyle, color: "inherit" }}
+                >
+                  Open draft
+                </button>
+              )}
               <button
                 type="button"
-                aria-disabled={leftover.state === "removing"}
-                onClick={() => {
-                  if (leftover.state !== "removing") void email.removeLeftover(leftover.draft, leftover.count);
-                }}
-                style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}
+                disabled={email.saving}
+                aria-label={`Delete draft: ${leftover.draft.content.subject.trim()}`}
+                onClick={() => setDeleting(leftover)}
+                style={{ ...inlineActionStyle, minWidth: 44, color: dangerFg }}
               >
-                {leftover.state === "removing" ? "Removing…" : "Remove draft"}
+                Delete
               </button>
-            )}
+            </div>
           </div>
         ))}
       </div>
@@ -256,6 +258,17 @@ function EmailWorkspace({
               setAsking(null);
               go("compose");
             }
+          }}
+        />
+      )}
+      {deleting && (
+        <DeleteDraftModal
+          draft={deleting.draft}
+          returnTo={result}
+          onCancel={() => setDeleting(null)}
+          onConfirm={async () => {
+            await email.removeLeftover(deleting.draft, deleting.count);
+            setDeleting(null);
           }}
         />
       )}

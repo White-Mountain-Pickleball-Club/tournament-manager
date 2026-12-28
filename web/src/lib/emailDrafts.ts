@@ -108,12 +108,13 @@ function storedEnded(): number[] {
 // A send with PDFs to the most people allowed takes about 25 minutes, so a mark
 // this recent may still be going out.
 const MAY_RUN_MS = 60 * 60 * 1000;
-/** When a send started elsewhere is surely over; null when it is by now. */
+/** When a send started elsewhere is surely over, to the next full minute; null
+ *  when it is by now. */
 export function sendingUntil(mark: string | null | undefined): string | null {
   if (!mark) return null;
   const at = Date.parse(mark);
   if (ended.has(at) || storedEnded().includes(at) || Date.now() - at >= MAY_RUN_MS) return null;
-  return new Date(at + MAY_RUN_MS).toISOString();
+  return new Date(Math.ceil((at + MAY_RUN_MS) / 60_000) * 60_000).toISOString();
 }
 
 /** Why a write matched nothing. */

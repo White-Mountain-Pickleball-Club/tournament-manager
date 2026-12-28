@@ -166,16 +166,24 @@ export function EmailDrafts({
         </>
       )}
       {asking && (
-        <ConfirmModal
-          title="Delete this draft?"
-          body={<>“{asking.content.subject.trim() || "No subject"}” will be removed for all staff. This can't be undone.</>}
-          cancelLabel="Keep draft"
-          confirmLabel="Delete draft"
-          onCancel={() => setAsking(null)}
-          onConfirm={() => remove(asking)}
-        />
+        <DeleteDraftModal draft={asking} onCancel={() => setAsking(null)} onConfirm={() => remove(asking)} />
       )}
     </div>
+  );
+}
+
+export function DeleteDraftModal({
+  draft,
+  ...rest
+}: { draft: EmailDraft } & Pick<Parameters<typeof ConfirmModal>[0], "onCancel" | "onConfirm" | "returnTo">) {
+  return (
+    <ConfirmModal
+      title="Delete this draft?"
+      body={<>“{draft.content.subject.trim() || "No subject"}” will be removed for all staff. This can't be undone.</>}
+      cancelLabel="Keep draft"
+      confirmLabel="Delete draft"
+      {...rest}
+    />
   );
 }
 

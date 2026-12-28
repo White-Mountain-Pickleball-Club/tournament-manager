@@ -90,6 +90,12 @@ const subject = (p: Page) => p.getByLabel("Subject");
 const message = (p: Page) => p.getByLabel("Message", { exact: true });
 const btn = (p: Page, name: string | RegExp) => p.getByRole("button", { name });
 const tab = (p: Page, name: string) => p.getByRole("tab", { name, exact: true });
+const askDeleteSent = (p: Page) =>
+  p.getByRole("alert").filter({ hasText: "still listed" }).getByRole("button", { name: /^Delete/ }).click();
+const deleteSent = async (p: Page) => {
+  await askDeleteSent(p);
+  await p.getByRole("dialog").getByRole("button", { name: "Delete draft" }).click();
+};
 const confirmSend = async (p: Page) => {
   await p.getByLabel(/I have permission/).check();
   await btn(p, /^Send to/).click();
@@ -260,11 +266,11 @@ test("sent, but the draft could not be removed", async ({ page }) => {
   await confirmSend(page);
   await expect(page.getByText(/was sent to 2 contacts, but its draft is still listed/)).toBeVisible();
   m.failNext = { method: "DELETE" };
-  await btn(page, "Remove draft").click();
-  await expect(page.getByText("Couldn't remove it. Try again.")).toBeVisible();
+  await deleteSent(page);
+  await expect(page.getByText("Couldn't delete it. Try again.")).toBeVisible();
   await tab(page, "Drafts").click();
   await expect(btn(page, /^Race team reminder/)).toBeVisible();
-  await btn(page, "Remove draft").click();
+  await deleteSent(page);
   await expect(page.getByText(/still listed/)).toHaveCount(0);
   await expect(page.getByText(/^No drafts yet\./)).toBeVisible();
   expect(m.drafts).toHaveLength(0);
@@ -438,8 +444,8 @@ for (const failed of [0, 1]) {
     await confirmSend(page);
     await expect(page.getByText(failed ? /1 of 2 emails failed/ : /being sent to 2 contacts/)).toBeInViewport();
     await expect(leftover).toBeVisible();
-    await btn(page, "Remove draft").click();
-    await expect(page.getByText(/^Draft “.*” removed\.$/)).toBeVisible();
+    await deleteSent(page);
+    await expect(page.getByText(/^Draft “.*” deleted\.$/)).toBeVisible();
     await expect(leftover).toHaveCount(0);
   });
 }
@@ -487,8 +493,8 @@ test("removing a leftover draft that is open clears the form; a changed one is k
   await tab(page, "Drafts").click();
   await btn(page, /^Race team reminder/).click();
   await expect(subject(page)).toHaveValue("Race team reminder");
-  await btn(page, "Remove draft").click();
-  await expect(page.getByText(/^Draft “.*” removed\.$/)).toBeVisible();
+  await deleteSent(page);
+  await expect(page.getByText(/^Draft “.*” deleted\.$/)).toBeVisible();
   await expect(subject(page)).toHaveValue("");
   await expect(page).not.toHaveURL(/draft=/);
 
@@ -499,10 +505,10 @@ test("removing a leftover draft that is open clears the form; a changed one is k
   await confirmSend(page);
   await expect(leftover).toBeVisible();
   m.drafts[0].updated_at = "2026-12-28T10:00:00.000001+00:00";
-  await btn(page, "Remove draft").click();
+  await deleteSent(page);
   await expect(page.getByText(/Someone changed it since/)).toBeVisible();
-  await btn(page, "Open Drafts").click();
-  await btn(page, /^Another/).click();
+  await btn(page, "Open draft").click();
+  await expect(subject(page)).toHaveValue("Another");
   await subject(page).fill("Another, edited");
   await btn(page, "Save draft").click();
   await expect(page.getByText("Draft saved.")).toBeVisible();
@@ -610,14 +616,12 @@ const held = (m: Mock, when: (method: string, id: string | null) => boolean) => 
   return { state, release: () => release() };
 };
 
-for (const op of ["save new", "save again", "open", "remove leftover", "remove leftover that is open"] as const) {
+for (const op of ["save new", "save again", "open"] as const) {
   for (const fails of [false, true]) {
     for (const way of LEAVE) {
       // The list is locked while a save runs; a draft that is opening has no form yet.
       if (op.startsWith("save") && way === "open another draft") continue;
       if (op === "open" && (way === "stay and type" || way === "New email")) continue;
-      // The form is already a blank new email.
-      if (op === "remove leftover" && way === "New email") continue;
       test(`late result: ${op}${fails ? " (fails)" : ""}, ${way}`, async ({ page }) => {
         const other = draft("d2", { subject: "Other", body: "Other body" });
         const m = await open(page, op === "save new" ? [other] : [draft("d1", { subject: "First" }), other], op === "save new" ? "" : "?draft=d1");
@@ -628,23 +632,11 @@ for (const op of ["save new", "save again", "open", "remove leftover", "remove l
           hold = held(m, (method) => method === "POST" || method === "PATCH");
           if (fails) m.failNext = { method: op === "save new" ? "POST" : "PATCH" };
           await btn(page, "Save draft").click();
-        } else if (op === "open") {
+        } else {
           await tab(page, "Drafts").click();
           await expect(btn(page, /^First/)).toBeVisible();
           hold = held(m, (method, id) => method === "GET" && id === "d1");
           await btn(page, /^First/).click();
-        } else {
-          m.failNext = { method: "DELETE" };
-          await confirmSend(page);
-          await expect(page.getByText(/its draft is still listed/)).toBeVisible();
-          if (op.endsWith("open")) {
-            await tab(page, "Drafts").click();
-            await btn(page, /^First/).click();
-          }
-          await expect(subject(page)).toHaveValue(op.endsWith("open") ? "First" : "");
-          hold = held(m, (method) => method === "DELETE");
-          if (fails) m.failNext = { method: "DELETE" };
-          await btn(page, "Remove draft").click();
         }
         await expect.poll(() => hold.state.started).toBe(true);
         await leave(page, way);
@@ -658,7 +650,6 @@ for (const op of ["save new", "save again", "open", "remove leftover", "remove l
 
         const kept = m.drafts.map((d) => d.subject);
         if (op.startsWith("save")) expect(kept.includes("First, saved")).toBe(!fails);
-        if (op.startsWith("remove")) expect(kept.includes("First")).toBe(fails);
         expect(row("Other")).toHaveLength(1);
         if (way === "menu: Contacts") return expect(page).toHaveURL(/\/contacts/);
 
@@ -679,7 +670,6 @@ for (const op of ["save new", "save again", "open", "remove leftover", "remove l
           : way === "open another draft" ? "Other"
           : !tabbed ? ""
           : op.startsWith("save") ? "First, saved"
-          : op.endsWith("open") && fails ? "First"
           : "";
         await expect(subject(page)).toHaveValue(shown);
         if (!tabbed && way !== "stay and type") await expect(page.getByText(/Couldn't (save|open)/)).toHaveCount(0);
@@ -692,7 +682,6 @@ for (const op of ["save new", "save again", "open", "remove leftover", "remove l
         const own =
           way === "open another draft" ? "Other"
           : (way === "stay and type" || tabbed) && op.startsWith("save") ? (fails ? (op === "save new" ? null : "First") : "First, saved")
-          : (way === "stay and type" || tabbed) && op.endsWith("open") && fails ? "First"
           : null;
         expect(m.drafts.map((d) => d.subject).sort()).toEqual(
           [...before.map((d) => d.subject).filter((x) => x !== own), "Afterwards"].sort(),
@@ -702,7 +691,7 @@ for (const op of ["save new", "save again", "open", "remove leftover", "remove l
   }
 }
 
-for (const op of ["send", "delete"] as const) {
+for (const op of ["send", "delete", "delete a sent draft"] as const) {
   test(`nothing can be left while a ${op} runs`, async ({ page }) => {
     const m = await open(page, [draft("d1"), draft("d2", { subject: "Other" })], "?draft=d1");
     let release = () => {};
@@ -710,6 +699,12 @@ for (const op of ["send", "delete"] as const) {
     if (op === "send") {
       m.onSend = () => gate;
       await confirmSend(page);
+    } else if (op === "delete a sent draft") {
+      m.failNext = { method: "DELETE" };
+      await confirmSend(page);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      m.onCall = (method) => (method === "DELETE" ? gate : undefined);
+      await deleteSent(page);
     } else {
       m.onCall = (method) => (method === "DELETE" ? gate : undefined);
       await tab(page, "Drafts").click();
@@ -723,7 +718,7 @@ for (const op of ["send", "delete"] as const) {
     }
     release();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByText(op === "send" ? /being sent to 2 contacts/ : "Draft deleted.")).toBeVisible();
+    await expect(page.getByText(op === "send" ? /being sent to 2 contacts/ : op === "delete" ? "Draft deleted." : /^Draft “.*” deleted\.$/)).toBeVisible();
   });
 }
 
@@ -859,7 +854,8 @@ test("each sent draft still listed keeps its own notice", async ({ page }) => {
   await expect(notice("First")).toBeVisible();
   await expect(notice("Second")).toBeVisible();
   await expect(page.getByText(/still listed/)).toHaveCount(2);
-  await notice("First").getByRole("button", { name: "Remove draft" }).click();
+  await notice("First").getByRole("button", { name: "Delete draft: First" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete draft" }).click();
   await expect(notice("First")).toHaveCount(0);
   await expect(notice("Second")).toBeVisible();
   expect(m.drafts.map((d) => d.subject)).toEqual(["Second"]);
@@ -926,3 +922,27 @@ test("someone new stays asked about when the draft is saved while a filter hides
   await expect(page.getByText(/being sent to 1 contact/)).toBeVisible();
   expect(m.sends[0].playerIds).toEqual(["p-1"]);
 });
+
+// Only a production build shows this: in development the focus effect runs twice.
+for (const from of ["leaving", "sending"] as const) {
+  test(`a conflict found while ${from} is the only dialog, by keyboard too`, async ({ page }) => {
+    const m = await open(page, [draft("d1")], "?draft=d1");
+    await subject(page).fill("Mine");
+    m.drafts[0].updated_at = "2026-12-21T10:00:00+00:00";
+    const opener = from === "leaving" ? btn(page, "New email") : btn(page, /^Send to/);
+    if (from === "leaving") {
+      await opener.click();
+      await page.getByRole("dialog").getByRole("button", { name: "Save draft" }).click();
+    } else await confirmSend(page);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toContainText("Someone changed this draft");
+    await expect(dialog).toHaveCount(1);
+    await page.waitForTimeout(100);
+    expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(1);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(opener).toBeFocused();
+  });
+}

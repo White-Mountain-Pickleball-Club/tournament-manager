@@ -22,7 +22,7 @@ type SendReply = {
 };
 
 export type SendProgress = { sent: number; failed: number; total: number };
-export type Leftover = { draft: EmailDraft; count: number; state: "listed" | "removing" | "failed" | "changed" };
+export type Leftover = { draft: EmailDraft; count: number; state: "listed" | "failed" | "changed" };
 export type SaveOutcome = "saved" | "failed" | "missed";
 
 // The email being written on the Email page: its words, the saved draft behind
@@ -270,27 +270,31 @@ export function useEmailDraft({
   const removeLeftover = async (d: EmailDraft, count: number, first = false) => {
     // By the time this is back the draft may have been sent again or opened and
     // saved; then its notice is gone, and stays gone.
-    const say = (state: Leftover["state"]) =>
-      setLeftovers((all) => all.map((l) => (l.draft.id === d.id && l.draft.version === d.version ? { draft: d, count, state } : l)));
-    if (!first) {
-      setSentMsg(null);
-      say("removing");
-    }
+    const say = (now: Leftover) =>
+      setLeftovers((all) => all.map((l) => (l.draft.id === d.id && l.draft.version === d.version ? now : l)));
+    if (!first) setSentMsg(null);
     let gone = false;
+    let version = d.version;
     let state: "listed" | "failed" | "changed" = first ? "listed" : "failed";
     try {
       gone = await deleteDraft(orgId, d);
-      if (!gone) state = "changed"; // trying again can't work
+      if (!gone) {
+        // Deleting it from here on means the draft as it is now.
+        const now = await fetchDraft(orgId, d.id);
+        gone = !now;
+        if (now) version = now.version;
+        state = "changed";
+      }
     } catch {
       /* said by the notice */
     }
     if (gone) dropLeftover(d.id);
-    else if (first) setLeftovers((all) => [...all.filter((l) => l.draft.id !== d.id), { draft: d, count, state }]);
-    else say(state);
+    else if (first) setLeftovers((all) => [...all.filter((l) => l.draft.id !== d.id), { draft: { ...d, version }, count, state }]);
+    else say({ draft: { ...d, version }, count, state });
     if (gone && !first && mounted.current) {
       latest.current.forget(d.id);
       // Not over the result of a send that finished meanwhile.
-      setSentMsg((m) => m ?? `Draft “${d.content.subject.trim()}” removed.`);
+      setSentMsg((m) => m ?? `Draft “${d.content.subject.trim()}” deleted.`);
     }
     setListVersion((n) => n + 1);
     return gone;

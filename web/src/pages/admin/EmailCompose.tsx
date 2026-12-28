@@ -219,7 +219,7 @@ export function EmailCompose({
               </div>
             </div>
 
-            {email.draft && known === null && (
+            {email.draft?.content.known === null && (
               <div style={{ ...statusPanelStyle("warn"), marginTop: 12 }} role="status">
                 Your contacts hadn't loaded when this draft was saved, so anyone new since then is included. Check the recipients before sending.
               </div>

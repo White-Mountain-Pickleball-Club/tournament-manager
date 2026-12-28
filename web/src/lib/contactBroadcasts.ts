@@ -45,6 +45,10 @@ export type BroadcastSummary = {
   subject: string;
   sentAt: string;
   recipientCount: number;
+  /** How many it went out to, when that is known to be fewer. */
+  partlySent: number | null;
+  /** The mail service never confirmed any of it. */
+  unconfirmed: boolean;
   counts: BroadcastCounts;
   /** Set when it went to exactly one person. */
   only: BroadcastRecipient | null;
@@ -91,6 +95,10 @@ function toRecipient(r: RecipientRow): BroadcastRecipient {
   };
 }
 
+// From here on, a send without a single recipient row is one that got no clear
+// answer: refused sends are removed, accepted ones have rows.
+const UNCONFIRMED_SINCE = Date.parse("2026-12-28T00:00:00Z");
+
 // One page of sends, newest first, with delivery counts aggregated from the
 // per-recipient event timestamps (race-free, no rollup columns). Recipients are
 // embedded so the API's row cap applies per send, not across the whole page.
@@ -130,6 +138,11 @@ export async function fetchBroadcasts(
       subject: b.subject,
       sentAt: b.sent_at,
       recipientCount: b.recipient_count,
+      // Only accepted emails get a row. The API returns at most 1000 of them.
+      partlySent:
+        recipients.length > 0 && recipients.length < Math.min(b.recipient_count, 1000) ? recipients.length : null,
+      // Older sends without rows were never tracked.
+      unconfirmed: recipients.length === 0 && Date.parse(b.sent_at) >= UNCONFIRMED_SINCE,
       counts: {
         delivered: count("deliveredAt"),
         opened: count("openedAt"),

@@ -5,6 +5,25 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-27 — Email drafts: the screen (#1438)
+
+- Email has a Drafts tab: save, reopen (the draft is in the address, so a refresh keeps it), delete, send. Drafts are the club's, not one person's.
+- Sending claims the draft first, so two people can't send it twice. A send whose result is unclear leaves the draft marked "may already have been sent".
+- Changing tab no longer erases what was typed, and leaving unsaved words asks first. Gap: the browser's Back button isn't covered.
+- Anyone who joins the contacts after a draft is saved is named on reopening and left out until added.
+- A slow save, open or removal belongs to the email it started from. The mock spec runs each one (landing and failing) against each way of leaving, with held replies.
+- `email_drafts.known_player_ids` holds who the draft's filters matched when it was saved (the migration's comment says who could be emailed), so a contact who registers later is asked about too. Everyone the filters left out is kept beside them, in `recipient_filters.others`; anyone in neither list is new.
+- An independent review found two ways to send twice, now fixed. Left as follow-ups: a merge can undo an unsubscribe (`merge_players`); a lost reply to the send claim blames someone else; browser Back doesn't ask about unsaved words.
+- Seen, not from this change: `mock-new-partner-phone` (centered question) and `mock-admin-same-header` (bar's numbers) each have one test that fails on `main` too.
+- PDFs aren't saved; the page names the ones to attach again.
+- A contact-list send where some batches failed now says how many failed (it used to report everyone as sent). The email and its draft stay, marked as maybe sent. History says "Confirmed for 1 of 3 people", or "Not confirmed" when the mail service never answered.
+- The send dialog stays open until the result is in, so nobody can leave or change anything mid-send (`ConfirmModal` gains an optional `returnTo` for focus). A dialog that replaces another keeps focus (`useDialogKeys`); only a production build shows that fault. One dialog shows at a time: a save that ends under "Save your changes first?" either puts the conflict in its place or, once saved, goes where it was asked to.
+- Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
+- The table (#1439) is merged and live on TEST; columns, policies and grants read back there.
+- Ten design verdicts were fails (all findings fixed); the eleventh passed.
+- The first approval was withdrawn because "Fork pull request alert" was red. That workflow fails to start on every PR (its last 100 runs, back to 2026-12-14, `main` included; 0 jobs run), so it says nothing about this change. Already tracked in #1419, not fixed here.
+- ⏳ In review. 🔜 After merge, try save, reopen, edit and delete on TEST (no real send), then the production release. Small follow-ups are in the PR.
+
 ## 2026-12-27 — Club email send: right people, honest result (#1445)
 
 - `send-contact-broadcast` narrows to the people picked, then keeps one per address. It did it the other way round, so removing one of two people sharing an address could skip the other. An empty `playerIds` is now refused instead of meaning everyone.

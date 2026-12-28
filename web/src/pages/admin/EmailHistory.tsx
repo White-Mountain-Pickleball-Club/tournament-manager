@@ -28,18 +28,28 @@ import {
   statusPanelStyle,
 } from "../../lib/publicTheme";
 import { PlayerLink } from "../../components/PlayerLink";
+import { quietBtn } from "./contactsUi";
+import { EmailEmptyBox } from "./EmailEmptyBox";
 
 // Every email sent for a club and how it landed (see lib/contactBroadcasts).
 // Rendered as the "History" tab of the Email page — the page supplies the
 // heading/tab chrome, so this component is just the filter, loader + list.
-export function EmailHistory() {
+export function EmailHistory({ onCompose }: { onCompose: () => void }) {
   const { org } = useCurrentOrg();
   const [params, setParams] = useSearchParams();
   const kind = EMAIL_KINDS.find((k) => k.value === params.get("type"))?.value ?? null;
   const [filtered, setFiltered] = useState(false);
   const setKind = (k: string | null) => {
     setFiltered(true);
-    setParams(k ? { tab: "history", type: k } : { tab: "history" }, { replace: true });
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev); // keeps the draft being written
+        if (k) next.set("type", k);
+        else next.delete("type");
+        return next;
+      },
+      { replace: true },
+    );
   };
 
   if (!org) return null;
@@ -50,7 +60,7 @@ export function EmailHistory() {
       kind={kind}
       focusFilter={filtered}
       onKind={setKind}
-      onCompose={() => setParams({}, { replace: true })}
+      onCompose={onCompose}
     />
   );
 }
@@ -156,30 +166,14 @@ function EmailList({
           Loading…
         </div>
       ) : sends.length === 0 ? (
-        <div
-          style={{
-            border: `1px dashed ${rule}`,
-            borderRadius: 10,
-            padding: 28,
-            textAlign: "center",
-            color: inkSoft,
-            background: cream,
-            lineHeight: 1.5,
-          }}
+        <EmailEmptyBox
+          action={kind ? "Show all emails" : "Write an email"}
+          onAction={() => (kind ? onKind(null) : onCompose())}
         >
           {kind
             ? "No emails of this type yet."
             : "No emails yet. Anything sent for your club shows here, including partner invites and waitlist offers."}
-          <div style={{ marginTop: 14 }}>
-            <button
-              type="button"
-              onClick={() => (kind ? onKind(null) : onCompose())}
-              style={quietBtn}
-            >
-              {kind ? "Show all emails" : "Write an email"}
-            </button>
-          </div>
-        </div>
+        </EmailEmptyBox>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {sends.map((b) => (
@@ -267,7 +261,7 @@ function SendCard({
           <span style={{ flex: "1 1 260px", minWidth: 0, overflowWrap: "anywhere" }}>
             <span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{broadcast.subject}</span>
             <span style={{ display: "block", fontSize: 14, marginTop: 2 }}>
-              To {only ? only.playerName || only.email : `${sent} ${sent === 1 ? "person" : "people"}`}
+              {broadcast.unconfirmed ? "Not confirmed. May have gone to" : broadcast.partlySent ? `Confirmed for ${broadcast.partlySent} of` : "To"} {only ? only.playerName || only.email : `${sent} ${sent === 1 ? "person" : "people"}`}
             </span>
             <span style={{ display: "block", fontSize: 12, color: inkSoft, marginTop: 2 }}>
               <span style={{ fontWeight: 600 }}>{emailKindLabel(broadcast.kind)}</span> ·{" "}
@@ -277,7 +271,7 @@ function SendCard({
           <span style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
             {only ? (
               <Delivery r={only} />
-            ) : (
+            ) : broadcast.unconfirmed ? null : (
               <>
                 <Stat label="Delivered" value={c.delivered} total={sent} color={successFg} />
                 <Stat label="Opened" value={c.opened} total={sent} color={infoFg} />
@@ -432,18 +426,6 @@ function fmtDateTime(iso: string | null): string {
   });
 }
 
-const quietBtn: CSSProperties = {
-  minHeight: 44,
-  padding: "8px 18px",
-  borderRadius: 8,
-  border: `1px solid ${inkMuted}`,
-  background: "#fff",
-  color: ink,
-  fontSize: 14,
-  fontWeight: 600,
-  fontFamily: bodyFontStack,
-  cursor: "pointer",
-};
 const thStyle: CSSProperties = {
   textAlign: "left",
   padding: "8px 12px",

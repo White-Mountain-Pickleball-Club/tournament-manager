@@ -102,15 +102,30 @@ function isFree(tiers: PricingTier[], events: SheetEvent[]): boolean {
 const lastFirst = (r: WaitlistReg) =>
   `${r.players?.last_name ?? ""} ${r.players?.first_name ?? ""}`.trim().toLowerCase();
 
+const tidy = (s: string | null | undefined) => s?.replace(/\s+/g, " ").trim() || null;
+
+// Only a plain US or Canadian number is respelled. An international number, an
+// extension or anything typed by hand stays as it was given.
 function fmtPhone(raw: string): string {
-  const d = raw.replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
-  return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : raw.trim();
+  if (!/^(\+1)?[\d\s().-]*$/.test(raw)) return raw;
+  const m = raw.replace(/\D/g, "").match(/^1?([2-9]\d{2})(\d{3})(\d{4})$/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : raw;
 }
 
-const reach = (p: { phone?: string | null; email?: string | null } | null | undefined) => ({
-  phone: p?.phone?.trim() ? fmtPhone(p.phone) : null,
-  email: p?.email?.trim() || null,
-});
+/** What to dial, or null when the text isn't clearly one number. */
+export function telHref(phone: string): string | null {
+  const [, main, ext] = phone.match(/^(.*?)(?:\s*(?:ext\.?|x)\s*(\d+))?$/i)!;
+  const plain = main.replace("(0)", "");
+  if (!/^\+?[\d\s().-]+$/.test(plain)) return null;
+  const digits = plain.replace(/\D/g, "");
+  if (digits.length < 7 || digits.length > 15) return null;
+  return `tel:${plain.trim().startsWith("+") ? "+" : ""}${digits}${ext ? `;ext=${ext}` : ""}`;
+}
+
+const reach = (p: { phone?: string | null; email?: string | null } | null | undefined) => {
+  const phone = tidy(p?.phone);
+  return { phone: phone && fmtPhone(phone), email: tidy(p?.email) };
+};
 
 const person = (r: WaitlistReg, note = ""): Person => ({ name: playerName(r), ...reach(r.players), note });
 

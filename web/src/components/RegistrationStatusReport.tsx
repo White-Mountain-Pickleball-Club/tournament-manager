@@ -15,6 +15,7 @@ import {
   LINE_ORDER,
   NO_CONTACT,
   numbered,
+  telHref,
   REPEATS,
   type Person,
   type StatusSheet,
@@ -242,6 +243,12 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
   );
 }
 
+function Phone({ phone }: { phone: string }) {
+  const href = telHref(phone);
+  if (!href) return <span>{phone}</span>;
+  return <a href={href} style={{ ...plainLink, whiteSpace: "nowrap" }}>{phone}</a>;
+}
+
 // One team, or one person: each on their own line, with how to reach them.
 function PeopleRow({ people, strong = false }: { people: Person[]; strong?: boolean }) {
   return (
@@ -250,9 +257,7 @@ function PeopleRow({ people, strong = false }: { people: Person[]; strong?: bool
         <div key={i} className="status-person">
           <span>{p.name}</span>
           <span className="status-contact" style={{ fontSize: 13, lineHeight: "20px", color: inkSoft }}>
-            {p.phone && (
-              <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} style={{ ...plainLink, whiteSpace: "nowrap" }}>{p.phone}</a>
-            )}
+            {p.phone && <Phone phone={p.phone} />}
             {p.email && (
               <a href={`mailto:${p.email}`} style={plainLink}>
                 {p.email.slice(0, p.email.indexOf("@") + 1)}<wbr />{p.email.slice(p.email.indexOf("@") + 1)}

@@ -250,6 +250,6 @@ function contactLines(p: Person, font: PDFFont, width: number): string[] {
   const both = p.phone ? `${p.phone}    ${p.email}` : p.email;
   if (fits(both)) return [both];
   const at = p.email.indexOf("@") + 1;
-  const email = fits(p.email) ? [p.email] : [p.email.slice(0, at), p.email.slice(at)].flatMap((x) => wrap(x, font, SMALL.size, width));
-  return p.phone ? [p.phone, ...email] : email;
+  const email = fits(p.email) ? [p.email] : [p.email.slice(0, at), p.email.slice(at)].filter(Boolean).flatMap((x) => wrap(x, font, SMALL.size, width));
+  return p.phone ? [...wrap(p.phone, font, SMALL.size, width), ...email] : email;
 }

@@ -154,9 +154,10 @@ export function useEmailDraft({
   const open = (id: string) => {
     setSentMsg(null);
     setLoadProblem(null);
-    // Read it again; someone may have changed it. Its old words go now, so
-    // leaving before it opens doesn't show them as a new email.
-    if (id === draft?.id) show(emptyContent(defaultReplyTo), null);
+    // The old email goes now, not when the new one arrives, so nothing that
+    // finishes in between acts on it. The same draft is read again; someone may
+    // have changed it.
+    show(emptyContent(defaultReplyTo), null);
     onDraftId(id);
   };
 

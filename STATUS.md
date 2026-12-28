@@ -11,6 +11,10 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Mock spec: `mock-admin-change-requests.spec.ts` (320, 390, 1280, undo, reopen, note, a save that changed nothing).
 - Design review: first pass failed (closing one request dropped a note typed on another; taps during a save were ignored); passed after both were fixed and tested.
 - Code review: a stale page could overwrite another organizer's decision, so the save now needs the status it loaded; each row keeps its own error.
+## 2026-12-27 — Recorded emails get a type; past partner invites added (#1429)
+
+- Migration `20261227210000_email_log_kind.sql`: `contact_broadcasts.kind` (default `broadcast`), briefings labelled, partner invites with a real last-sent time added as sent (28 rows on PROD when counted today). Additive.
+- 🔜 The functions that record each send (#1430), then the History screen (#1427).
 
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 

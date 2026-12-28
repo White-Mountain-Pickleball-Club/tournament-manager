@@ -33,8 +33,9 @@
 //                                     required for test/send; .pdf, <= 5 MB decoded
 //   consent?: boolean,                send: must be true
 //   limit?: number,                   send: window size, default 25, 1..50
-//   broadcastId?: string              send: omit to start a new send; pass the id
-//                                     to carry on a send that stopped partway
+//   broadcastId?: string              send: omit to start a new send (or pick a new
+//                                     UUID to name it up front); pass the id to
+//                                     carry on a send that stopped partway
 //   skip?: string[]                   send: addresses that failed earlier in THIS
 //                                     run, so the loop does not retry them forever
 //   cursor?: number                   legacy (older clients); ignored
@@ -89,6 +90,7 @@ const ID_CHUNK = 300; // .in(...) chunk size for player lookups.
 // Same set web/src/lib/registrationStatus.ts calls SPOT_HOLDING — the summary page
 // counts these players, so they are the ones who get the report.
 const SPOT_HOLDING_STATUSES = ["paid", "pending_payment", "waitlisted_pending_payment"];
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SUBJECT_CHARS = 200;
 const MAX_ATTACHMENT_BYTES = 5 * 1024 * 1024;
 const DEFAULT_LIMIT = 25;
@@ -239,8 +241,10 @@ Deno.serve(async (req: Request) => {
         .maybeSingle();
       if (bcLookupErr) throw new Error(`broadcast lookup: ${bcLookupErr.message}`);
       bcRow = data as typeof bcRow;
-      // A preview just reports "nothing to carry on"; a send must not guess.
-      if (!bcRow && mode === "send") return json({ error: "broadcast_not_found" }, 404);
+      // A preview just reports "nothing to carry on". A send may bring its own id
+      // (a UUID the client picked before the first window), so a first window
+      // whose reply was lost can still be carried on; any other id is refused.
+      if (!bcRow && mode === "send" && !UUID_RE.test(broadcastIdIn)) return json({ error: "broadcast_not_found" }, 404);
     }
 
     // ── 4. Recipients: one per player, deterministic order ───────────
@@ -299,6 +303,7 @@ Deno.serve(async (req: Request) => {
       const { data: bc, error: bcErr } = await admin
         .from("contact_broadcasts")
         .insert({
+          ...(broadcastIdIn ? { id: broadcastIdIn } : {}),
           kind: "summary",
           organization_id: org.id,
           subject,

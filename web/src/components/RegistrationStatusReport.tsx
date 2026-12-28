@@ -11,15 +11,19 @@ import {
   waitlistName,
   waitlistTitle,
   whosInTitle,
+  FOR_ORGANIZERS,
   LINE_ORDER,
+  NO_CONTACT,
+  numbered,
   REPEATS,
+  type Person,
   type StatusSheet,
 } from "../lib/registrationStatusSheet";
 import { SheetMasthead } from "./SheetMasthead";
 
 // The registration status sheet itself: what prints, and what the PDF
-// (lib/registrationStatusPdf) mirrors. No controls beyond jump links, no
-// colour that carries meaning, no contact details.
+// (lib/registrationStatusPdf) mirrors. No controls beyond jump links and ways
+// to reach somebody, and no colour that carries meaning.
 
 export function RegistrationStatusReport({ header, status }: { header: ReportHeader; status: StatusSheet }) {
   const t = status.totals;
@@ -38,6 +42,7 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
         <p style={{ margin: "10px 0 0", fontSize: 15, fontWeight: 700 }}>{status.statusLine}</p>
         <p style={{ margin: "2px 0 0", fontSize: 14, color: inkSoft }}>As of {fmtWhen(status.asOf)}</p>
         <p style={{ margin: "2px 0 0", fontSize: 13, color: inkSoft, overflowWrap: "anywhere" }}>Prepared by {header.orgName}</p>
+        <p style={{ margin: "2px 0 0", fontSize: 13, color: inkSoft }}>{FOR_ORGANIZERS}</p>
       </SheetMasthead>
 
       <section style={section}>
@@ -129,10 +134,7 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
             ) : (
               <ul style={list}>
                 {f.rows.map((r) => (
-                  <li key={r.key} className="status-row status-line" style={line}>
-                    <span style={half}>{r.name}</span>
-                    <span style={half}>{r.detail}</span>
-                  </li>
+                  <PeopleRow key={r.key} people={r.people} />
                 ))}
               </ul>
             )}
@@ -154,12 +156,7 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
               ) : (
                 <ul style={list}>
                   {e.teams.map((team) => (
-                    <li key={team.key} className="status-row status-line" style={line}>
-                      <span style={half}>{team.name}</span>
-                      {team.notes.length > 0 && (
-                        <span style={{ ...half, fontWeight: 700 }}>{team.notes.join(" · ")}</span>
-                      )}
-                    </li>
+                    <PeopleRow key={team.key} people={team.people} strong />
                   ))}
                 </ul>
               )}
@@ -176,10 +173,8 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
             <div key={e.id} className="status-list" style={{ marginBottom: 16 }}>
               <div className="status-list-title"><h3 style={h3}>{waitlistName(e)}</h3></div>
               <ol style={list}>
-                {e.line.map((name, i) => (
-                  <li key={`${i}-${name}`} className="status-row" style={{ ...line, padding: "7px 0", overflowWrap: "anywhere" }}>
-                    {i + 1}. {name}
-                  </li>
+                {e.line.map((people, i) => (
+                  <PeopleRow key={i} people={numbered(people, i)} />
                 ))}
               </ol>
             </div>
@@ -195,11 +190,16 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
         .status-sheet a:focus-visible { outline: 3px solid ${ink}; outline-offset: 2px; }
         .status-sheet [id] { scroll-margin-top: 80px; outline: none; }
         .status-cards { display: none; gap: 8px; }
-        .status-line { display: flex; gap: 12px; padding: 7px 0; }
+        .status-person { display: grid; grid-template-columns: 28fr 44fr 28fr; column-gap: 12px; }
+        .status-person + .status-person { margin-top: 4px; }
+        .status-person > * { min-width: 0; overflow-wrap: anywhere; }
+        .status-contact { display: flex; flex-wrap: wrap; column-gap: 12px; }
+        .status-contact > * { min-width: 0; }
         @media (max-width: 599px) {
           .status-table { display: none; }
           .status-cards { display: grid; }
-          .status-line { flex-direction: column; gap: 2px; }
+          .status-person { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
+          .status-person + .status-person { margin-top: 8px; }
         }
         @media print {
           body *:not(:has(.status-sheet)):not(.status-sheet):not(.status-sheet *) { display: none !important; }
@@ -221,7 +221,8 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
           .status-table { display: table !important; }
           .status-table thead { display: table-header-group; }
           .status-cards { display: none !important; }
-          .status-line { flex-direction: row; gap: 12px; }
+          .status-person { grid-template-columns: 28fr 44fr 28fr; column-gap: 12px; row-gap: 0; }
+          .status-person + .status-person { margin-top: 4px; }
           .status-sheet a { text-decoration: none !important; }
           .status-row { break-inside: avoid; }
           /* Laid out as a table so a list's title repeats on every page it runs to. */
@@ -241,6 +242,31 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
   );
 }
 
+// One team, or one person: each on their own line, with how to reach them.
+function PeopleRow({ people, strong = false }: { people: Person[]; strong?: boolean }) {
+  return (
+    <li className="status-row" style={{ ...line, padding: "7px 0" }}>
+      {people.map((p, i) => (
+        <div key={i} className="status-person">
+          <span>{p.name}</span>
+          <span className="status-contact" style={{ fontSize: 13, lineHeight: "20px", color: inkSoft }}>
+            {p.phone && (
+              <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} style={{ ...plainLink, whiteSpace: "nowrap" }}>{p.phone}</a>
+            )}
+            {p.email && (
+              <a href={`mailto:${p.email}`} style={plainLink}>
+                {p.email.slice(0, p.email.indexOf("@") + 1)}<wbr />{p.email.slice(p.email.indexOf("@") + 1)}
+              </a>
+            )}
+            {!p.phone && !p.email && NO_CONTACT}
+          </span>
+          {p.note && <span style={{ fontWeight: strong ? 700 : 400 }}>{p.note}</span>}
+        </div>
+      ))}
+    </li>
+  );
+}
+
 // Scroll without putting the jump in the address: Back should leave the page.
 function jump(e: MouseEvent<HTMLAnchorElement>) {
   const to = document.getElementById(e.currentTarget.hash.slice(1));
@@ -253,7 +279,6 @@ function jump(e: MouseEvent<HTMLAnchorElement>) {
 const section: CSSProperties = { marginBottom: 26 };
 const line: CSSProperties = { borderBottom: `1px solid ${inkMuted}` };
 const list: CSSProperties = { listStyle: "none", margin: 0, padding: 0, fontSize: 14, lineHeight: 1.45 };
-const half: CSSProperties = { flex: "1 1 0", minWidth: 0, overflowWrap: "anywhere" };
 const quiet: CSSProperties = { margin: 0, fontSize: 14, color: inkSoft, lineHeight: 1.5 };
 const h3: CSSProperties = { margin: 0, fontSize: 15, fontWeight: 700, overflowWrap: "anywhere" };
 const thNum: CSSProperties = { ...th, textAlign: "right", verticalAlign: "bottom" };

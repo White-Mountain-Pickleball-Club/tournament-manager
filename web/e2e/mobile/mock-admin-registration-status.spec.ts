@@ -47,7 +47,7 @@ async function open(page: Page, o: { regs?: Reg[]; events?: unknown[]; status?: 
     return r.fulfill(json(o.regs ?? REGS));
   });
   await page.route("**/rest/v1/partner_invites*", (r) =>
-    r.fulfill(json([{ event_id: "e-1", inviter_player_id: "e-1-p21", invitee_player_id: "x", invitee: { first_name: "Pat", last_name: "Lee" } }])),
+    r.fulfill(json([{ event_id: "e-1", inviter_player_id: "e-1-p21", invitee_player_id: "x", invitee_email: "pat@example.com", invitee: { first_name: "Pat", last_name: "Lee", email: "pat@example.com", phone: null } }])),
   );
   await page.goto(url);
 }
@@ -68,7 +68,11 @@ for (const [w, h] of [[320, 700], [390, 844], [1280, 900]] as const) {
     await expect(page.locator("#status-unpaid li")).toHaveCount(3);
     await expect(page.locator("#status-teams li")).toHaveCount(9);
     await expect(page.getByText("Waiting on Pat Lee to accept")).toBeVisible();
-    await expect(page.locator(".status-sheet")).not.toContainText(/@|603|\$/);
+    await expect(page.locator(".status-sheet")).not.toContainText("$");
+    // Every player on a list can be reached, and so can the invited partner.
+    const people = page.locator(".status-person");
+    await expect(people.filter({ hasNotText: /603-555-0100|No phone or email|Invited:/ })).toHaveCount(0);
+    await expect(page.locator("#status-answer a[href='mailto:pat@example.com']")).toBeVisible();
     await expect(page.locator(w < 600 ? ".status-cards" : ".status-table")).toBeVisible();
     await expect(page.locator(w < 600 ? ".status-table" : ".status-cards")).toBeHidden();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);

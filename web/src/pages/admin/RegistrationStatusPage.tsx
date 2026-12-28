@@ -76,7 +76,7 @@ async function load(orgId: string, slug: string): Promise<{ tournament: Tourname
         supabase
           .from("partner_invites")
           .select(
-            "event_id, inviter_player_id, invitee_player_id, invitee:players!partner_invites_invitee_player_id_fkey(first_name, last_name)",
+            "event_id, inviter_player_id, invitee_player_id, invitee_email, invitee:players!partner_invites_invitee_player_id_fkey(first_name, last_name, email, phone)",
           )
           .in("event_id", ids)
           .eq("status", "pending")
@@ -179,7 +179,7 @@ export default function RegistrationStatusPage() {
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
       <h1 style={displayHeading}>Registration status</h1>
       <p style={{ color: inkSoft, fontSize: 15, margin: "0 0 14px", maxWidth: 620, lineHeight: 1.5 }}>
-        How sign-ups are going, to print or email. It names players but leaves out emails, phone numbers and prices.
+        Where everyone stands and how to reach them, to print or email. It includes players&rsquo; phone numbers and emails, so share it with organizers only.
       </p>
 
       {failed ? (

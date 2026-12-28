@@ -1,5 +1,7 @@
+import type { PDFFont } from "pdf-lib";
 import type { ReportHeader } from "./tournamentSummary";
 import {
+  clean,
   createSheet,
   drawMasthead,
   drawPageFooters,
@@ -21,12 +23,16 @@ import {
   fmtWhen,
   spotsText,
   teamsText,
+  numbered,
   waitlistName,
   waitlistTitle,
   whosInTitle,
   LINE_ORDER,
   REPEATS,
+  FOR_ORGANIZERS,
+  NO_CONTACT,
   type EventLine,
+  type Person,
   type StatusSheet,
 } from "./registrationStatusSheet";
 
@@ -48,6 +54,7 @@ export async function renderStatusPdf(header: ReportHeader, status: StatusSheet)
   drawMasthead(s, header, "Registration status");
   s.flow(wrap(status.statusLine, bold, 11.5, CONTENT_W), MARGIN, 11.5, 15, bold, s.c.ink);
   s.flow([`As of ${fmtWhen(status.asOf)}`], MARGIN, BODY.size, BODY.lh, regular, s.c.inkSoft);
+  s.flow(wrap(FOR_ORGANIZERS, regular, SMALL.size, CONTENT_W), MARGIN, SMALL.size, SMALL.lh, regular, s.c.inkSoft);
   s.space(12);
 
   const t = status.totals;
@@ -68,8 +75,7 @@ export async function renderStatusPdf(header: ReportHeader, status: StatusSheet)
 
   if (t.players > 0) {
     for (const f of status.followUps) {
-      const rows = f.rows.map((r) => ({ name: r.name, detail: r.detail }));
-      drawRows(s, `${f.title} · ${f.rows.length}`, rows, f.empty);
+      drawRows(s, `${f.title} · ${f.rows.length}`, f.rows, f.empty);
     }
   }
 
@@ -81,7 +87,7 @@ export async function renderStatusPdf(header: ReportHeader, status: StatusSheet)
     drawRows(
       s,
       e.name,
-      e.teams.map((team) => ({ name: team.name, detail: team.notes.join(" · ") })),
+      e.teams,
       "Nobody has signed up yet.",
       eventHeadline(e),
     );
@@ -96,7 +102,7 @@ export async function renderStatusPdf(header: ReportHeader, status: StatusSheet)
     drawRows(
       s,
       waitlistName(e),
-      e.line.map((name, i) => ({ name: `${i + 1}. ${name}`, detail: "" })),
+      e.line.map((people, i) => ({ people: numbered(people, i) })),
       "",
     );
   }
@@ -169,23 +175,32 @@ function drawEvents(s: Sheet, status: StatusSheet): void {
   s.space(18);
 }
 
-// A titled list: a name on the left, what it needs on the right. Neither side
+// A titled list: each person and how to reach them, then what the row needs. No part
 // is ever cut short; long ones wrap, and a row never splits across pages.
 function drawRows(
   s: Sheet,
   title: string,
-  rows: { name: string; detail: string }[],
+  rows: { people: Person[] }[],
   empty: string,
   sub?: string,
 ): void {
   const { regular, bold } = s.fonts;
-  const nameW = CONTENT_W * 0.52;
-  const detailW = CONTENT_W - nameW - 10;
+  // One set of columns for every list, so they line up all the way down.
+  const nameW = CONTENT_W * 0.28 - 10;
+  const contactX = MARGIN + CONTENT_W * 0.28;
+  const contactW = CONTENT_W * 0.44 - 10;
+  const noteX = MARGIN + CONTENT_W * 0.72;
+  const noteW = CONTENT_W * 0.28;
+  // Only what stops a team being complete is bold; an event name isn't.
+  const noteFont = sub ? bold : regular;
   const laid = rows.map((r) => {
-    const wide = !r.detail;
-    const name = wrap(r.name, regular, ROW.size, wide ? CONTENT_W : nameW);
-    const detail = r.detail ? wrap(r.detail, bold, SMALL.size, detailW) : [];
-    return { name, detail, h: Math.max(name.length, detail.length) * ROW.lh + PAD * 2 };
+    const people = r.people.map((p) => {
+      const name = wrap(p.name, regular, ROW.size, nameW);
+      const contact = contactLines(p, regular, contactW);
+      const note = p.note ? wrap(p.note, noteFont, SMALL.size, noteW) : [];
+      return { name, contact, note, h: Math.max(name.length, contact.length, note.length) * ROW.lh };
+    });
+    return { people, h: people.reduce((sum, p) => sum + p.h, 0) + PAD * 2 };
   });
 
   // Titles wrap here (event names can be long), unlike the kit's one-liner.
@@ -213,10 +228,28 @@ function drawRows(
     }
     s.ensure(r.h);
     const top = s.y - PAD;
-    s.lines(r.name, MARGIN, top, ROW.size, ROW.lh, regular, s.c.ink);
-    s.lines(r.detail, MARGIN + nameW + 10, top, SMALL.size, ROW.lh, bold, s.c.ink);
+    let at = top;
+    for (const p of r.people) {
+      s.lines(p.name, MARGIN, at, ROW.size, ROW.lh, regular, s.c.ink);
+      s.lines(p.contact, contactX, at, SMALL.size, ROW.lh, regular, s.c.inkSoft);
+      s.lines(p.note, noteX, at, SMALL.size, ROW.lh, noteFont, s.c.ink);
+      at -= p.h;
+    }
     s.y -= r.h;
     s.hr(s.y, 0.5, s.c.inkMuted);
   });
   s.space(18);
+}
+
+// Phone and email side by side when they fit. An email that doesn't goes whole
+// to the next line, and is only broken (after the @ first) when it must be.
+function contactLines(p: Person, font: PDFFont, width: number): string[] {
+  const fits = (t: string) => font.widthOfTextAtSize(clean(t), SMALL.size) <= width;
+  if (!p.phone && !p.email) return [NO_CONTACT];
+  if (!p.email) return wrap(p.phone!, font, SMALL.size, width);
+  const both = p.phone ? `${p.phone}    ${p.email}` : p.email;
+  if (fits(both)) return [both];
+  const at = p.email.indexOf("@") + 1;
+  const email = fits(p.email) ? [p.email] : [p.email.slice(0, at), p.email.slice(at)].flatMap((x) => wrap(x, font, SMALL.size, width));
+  return p.phone ? [p.phone, ...email] : email;
 }

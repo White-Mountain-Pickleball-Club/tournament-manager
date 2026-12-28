@@ -9,6 +9,7 @@ import {
   whosInTitle,
   registrationLine,
   spotsText,
+  type Person,
   type SheetEvent,
   type SheetInvite,
   type SheetTournament,
@@ -43,8 +44,11 @@ const pair = (a: string, b: string, o: Partial<WaitlistReg> = {}) => [
   reg(b, { partner_registration_id: a, ...o }),
 ];
 const invite = (from: string, to: string): SheetInvite => ({
-  event_id: "e", inviter_player_id: from, invitee_player_id: to, invitee: { first_name: to, last_name: "Test" },
+  event_id: "e", inviter_player_id: from, invitee_player_id: to, invitee_email: null,
+  invitee: { first_name: to, last_name: "Test", email: `${to}@invited.example`, phone: null },
 });
+const names = (p: Person[]) => p.map((x) => x.name).join(" & ");
+const notes = (t: { people: Person[] }) => t.people.map((x) => x.note);
 const build = (regs: WaitlistReg[], o: Partial<Parameters<typeof buildStatusSheet>[0]> = {}) =>
   buildStatusSheet({ tournament: T, tiers: [tier(2500)], events: [event("e")], regs, invites: [], now, ...o });
 
@@ -56,9 +60,9 @@ describe("teams, counted the way the bracket fills", () => {
       reg("Di", { partner_status: "pending", status: "pending_payment" }),
     ], { invites: [invite("Di", "Flo")] });
     const e = s.events[0];
-    expect(e.teams.map((t) => [t.name, t.notes])).toEqual([
-      ["Ann Test & Bo Test", []],
-      ["Di Test", ["Waiting on Flo Test to accept", "Not paid yet"]],
+    expect(e.teams.map((t) => [names(t.people), notes(t)])).toEqual([
+      ["Ann Test & Bo Test", ["", ""]],
+      ["Di Test", ["Waiting on Flo Test to accept, not paid yet"]],
       ["Cy Test", ["Needs a partner"]],
     ]);
     expect(e.spotsLeft).toBe(5);
@@ -94,17 +98,17 @@ describe("teams, counted the way the bracket fills", () => {
       ...pair("C", "D", { status: "waitlisted", waitlist_position: 2 }),
     ], { events: [event("e", { max_teams: 1 })] });
     const e = s.events[0];
-    expect(e.teams[0].notes).toEqual(["Offered a spot, not paid yet"]);
+    expect(notes(e.teams[0])).toEqual(["Offered a spot, not paid yet", "Offered a spot, not paid yet"]);
     expect([e.full, spotsText(e), e.waitlist]).toEqual([true, "Full", 4]);
-    expect(e.line).toEqual(["C Test & D Test", "E Test & F Test"]);
+    expect(e.line.map(names)).toEqual(["C Test & D Test", "E Test & F Test"]);
     expect(s.totals).toMatchObject({ players: 2, teams: 1, unpaid: 2, waitlist: 4 });
   });
 
-  it("names the one who owes, and a partner still on the waitlist", () => {
+  it("puts what is owed beside the one who owes, and a partner still on the waitlist", () => {
     const [a, b] = pair("A", "B");
     const [c, d] = pair("C", "D");
     const s = build([a, { ...b, status: "pending_payment" }, c, { ...d, status: "waitlisted" }]);
-    expect(s.events[0].teams.map((t) => t.notes)).toEqual([["B Test: not paid yet"], ["D Test is on the waitlist"]]);
+    expect(s.events[0].teams.map(notes)).toEqual([["", "Not paid yet"], ["D Test is on the waitlist"]]);
   });
 
   it("lists a person once however many events they owe for", () => {
@@ -113,7 +117,9 @@ describe("teams, counted the way the bracket fills", () => {
       { events: ["e", "f"].map((id) => event(id, { format: "singles" })) },
     );
     expect(s.totals).toMatchObject({ players: 1, teams: 2, unpaid: 1 });
-    expect(s.followUps[0].rows).toEqual([{ key: "Ann", name: "Ann Test", detail: "Event e, Event f" }]);
+    expect(s.followUps[0].rows).toEqual([
+      { key: "Ann", people: [{ name: "Ann Test", phone: "603-555-0100", email: "Ann@secret.example", note: "Event e, Event f" }] },
+    ]);
     expect(s.overlap).toBe(true);
   });
 });
@@ -152,8 +158,27 @@ describe("words", () => {
     expect(line({ status: "cancelled" })).toMatch(/^CANCELLED/);
   });
 
-  it("carries no contact details", () => {
-    expect(JSON.stringify(build(pair("A", "B")))).not.toMatch(/secret|603/);
+  it("says how to reach each player, and the partner they are waiting on", () => {
+    const contact = (phone: string | null, email: string | null) => {
+      const r = reg("A");
+      const p = build([{ ...r, players: { ...r.players!, phone, email } }]).events[0].teams[0].people[0];
+      return [p.phone, p.email];
+    };
+    expect(contact("(774) 259-4204", null)).toEqual(["774-259-4204", null]);
+    expect(contact("+17742594204", "a@x.com")).toEqual(["774-259-4204", "a@x.com"]);
+    expect(contact("+44 20 7946 0000", null)).toEqual(["+44 20 7946 0000", null]);
+    expect(contact(" ", "")).toEqual([null, null]);
+    const asked = (i: SheetInvite) =>
+      build([reg("Di", { partner_status: "pending" })], { invites: [i] }).followUps[2].rows[0].people;
+    expect(names(asked(invite("Di", "Flo")))).toBe("Di Test & Invited: Flo Test");
+    expect(asked(invite("Di", "Flo"))[1]).toMatchObject({ email: "Flo@invited.example", note: "Event e" });
+    expect(asked({ ...invite("Di", "Flo"), invitee: null, invitee_email: "new@x.com" })[1]).toEqual({
+      name: "Invited: no name given", phone: null, email: "new@x.com", note: "Event e",
+    });
+  });
+
+  it("carries no amounts", () => {
+    expect(JSON.stringify(build(pair("A", "B")))).not.toMatch(/\$|2500/);
   });
 });
 

@@ -11,6 +11,9 @@ on 2026-08-27 to keep this lean; nothing was lost.
   "Looking for a partner". One set of words (`lib/partnerLine.ts`), so the lists cannot disagree.
 - `loadWaitlists` used to swallow a failed invite lookup; it now says so, with Try again. Nothing reads as "looking" on a guess.
 - Frontend only: no migration, variable or function change.
+- Design review: first pass failed on the failed-lookup state (no panel on the Waitlist page, a retry that looked dead);
+  passed after one shared `LoadRetry` panel. An invite sent by hand reads as invited before payment.
+- 🔜 With two pools on a phone the Team column is about 70px wide, so a partner line runs six lines; move it under the row.
 
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 

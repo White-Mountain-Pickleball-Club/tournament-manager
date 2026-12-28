@@ -14,6 +14,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - A contact-list send where some batches failed now says how many failed (it used to report everyone as sent).
 - Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
 - ⏳ Stacked on the table (#1439), which merges first.
+- ⏳ `feature/email-drafts` is committed but not pushed: the push guard waits for the design critic's verdict, which is running.
 
 ## 2026-12-27 — Email drafts: the table (#1439)
 
@@ -21,7 +22,8 @@ on 2026-08-27 to keep this lean; nothing was lost.
   recipient filters (a filtered draft would otherwise reopen addressed to everyone) and attached file names, not the files.
 - `merge_players` gains one step, so someone removed from a draft stays removed after their duplicate is merged. Rest unchanged.
 - Types: `email_drafts` plus the missing `contact_broadcasts.kind`, spliced from a scratch database; regenerate from TEST after merge.
-- ⏳ Not merged: waits for release #1435. 🔜 The Drafts screen (#1438) is stacked on this.
+- ⏳ In review. 🔜 The Drafts screen (#1438) is stacked on this.
+
 ## 2026-12-27 — Emails use the logo that is in the asset library
 
 - Every template asked for `/n/email-logo-bert-erne.png`, which is 404; the library holds the 480 x 74 wordmark as `/n/bert-erne-logo-480.png` (200). All eight references now use that name.

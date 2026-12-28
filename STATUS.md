@@ -5,6 +5,12 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-28 — One server function for player search and partner names (#1476)
+
+- New `player-directory` function (signed-in only): search by name or one complete email, or look up known ids. What it returns is decided in `_shared/playerDirectory.ts`, tested by `web/src/lib/playerDirectory.test.ts`.
+- An invite's address is filled in by the database from the invited player's record. `get_invite_context` now says whether the invite is addressed to the reader and who sent it.
+- Next: the player screens switch to it. Organizer screens keep reading the players table.
+
 ## 2026-12-28 — Named roles on two database policies
 
 - Migration `20261228230000_players_organizations_policies.sql`: the players select policy names its role; organizations are created only by the `create-organization` function. No screen changes.

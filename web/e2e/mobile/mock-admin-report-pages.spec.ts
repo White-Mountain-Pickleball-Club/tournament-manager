@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import { ev, setupMock } from "./admin-stage-helpers";
 
-// Attendees and the Summary report: a load that fails can be retried, names
-// the PDF can't print are called out, and By Event fits a phone.
+// The Summary report: a load that fails can be retried, names the PDF can't
+// print are called out, and a send that stops partway picks up where it was.
 
 const base = "/admin/demo/tournaments/winter-open";
 const json = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
@@ -28,7 +28,6 @@ async function mock(page: Page, down: () => boolean = () => false) {
 }
 
 for (const [path, heading, shown] of [
-  ["attendees", "Attendees", "across all"],
   ["summary", "Summary report", "A note to the client"],
 ] as const) {
   test(`${path}: a failed load keeps its title and can be tried again`, async ({ page }) => {
@@ -41,21 +40,6 @@ for (const [path, heading, shown] of [
     await page.getByRole("button", { name: "Try again" }).click();
     await expect(page.getByText(shown)).toBeVisible();
     await expect(page.getByRole("alert")).toHaveCount(0);
-  });
-}
-
-for (const width of [320, 390]) {
-  test(`By Event fits a phone at ${width}`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await mock(page);
-    await page.goto(`${base}/attendees?view=events`);
-    const edit = page.getByRole("button", { name: "Edit Ann Petrov" });
-    const box = (await edit.boundingBox())!;
-    expect(box.x + box.width).toBeLessThanOrEqual(width);
-    expect(box.height).toBeGreaterThanOrEqual(44);
-    expect(await page.locator("main").evaluate((m) => m.scrollWidth - m.clientWidth)).toBeLessThanOrEqual(1);
-    await edit.click();
-    await expect(page.getByRole("dialog")).toBeVisible();
   });
 }
 
@@ -73,4 +57,41 @@ test("summary: says the PDF will lose letters, and shows the link when copying i
   await expect(page.getByLabel(/Copy this address/)).toHaveValue(/\/t\/demo\/winter-open\/recap$/);
   await page.getByRole("button", { name: "Email to attendees" }).click();
   await expect(page.getByRole("dialog").getByText("Attendees will get it that way.")).toBeVisible();
+});
+
+test("summary email: a send that stops carries on without emailing anybody twice", async ({ page }) => {
+  await mock(page);
+  const cursors: number[] = [];
+  let countDown = true;
+  let sendDown = true;
+  await page.route("**/functions/v1/send-tournament-summary*", (r) => {
+    const body = r.request().postDataJSON() as { mode: string; cursor?: number; broadcastId?: string };
+    const fail = () => r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"internal_error"}' });
+    if (body.mode === "preview") return countDown ? fail() : r.fulfill(json({ total: 60, missingEmail: 0, sample: [], fromAddress: "a@example.com" }));
+    cursors.push(body.cursor!);
+    if (body.cursor === 25 && sendDown) return fail();
+    const end = Math.min(60, body.cursor! + 25);
+    return r.fulfill(json({ total: 60, sent: end - body.cursor!, failed: 0, nextCursor: end < 60 ? end : null, broadcastId: "b1" }));
+  });
+  await page.goto(`${base}/summary`);
+  const open = page.getByRole("button", { name: "Email to attendees" });
+  const dialog = page.getByRole("dialog").first();
+  await open.click();
+  await expect(dialog.getByRole("button", { name: "Send to attendees" })).toBeDisabled();
+  await expect(dialog.getByRole("alert")).toContainText("Couldn't count");
+  countDown = false;
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Send to 60 attendees" }).click();
+  await page.getByRole("button", { name: "Send now" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("stopped after 25 of 60");
+  sendDown = false;
+  // Closing and reopening must not start over.
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await open.click();
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByRole("button", { name: "Send to the remaining 35" }).click();
+  await page.getByRole("button", { name: "Send now" }).click();
+  await expect(dialog.getByText("on its way to 60 attendees")).toBeVisible();
+  expect(cursors).toEqual([0, 25, 25, 50]);
 });

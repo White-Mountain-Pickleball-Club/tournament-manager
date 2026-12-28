@@ -222,7 +222,7 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
           .status-line { flex-direction: row; gap: 12px; }
           .status-sheet a { text-decoration: none !important; }
           .status-row { break-inside: avoid; }
-          .status-sheet h2, .status-sheet h3, .status-sheet h3 + p { break-after: avoid; }
+          .status-sheet h2, .status-sheet h3, .status-sheet h2 + p, .status-sheet h3 + p { break-after: avoid; }
           @page {
             size: letter;
             margin: 0.5in 0.5in 0.7in;

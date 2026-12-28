@@ -7,12 +7,13 @@ on 2026-08-27 to keep this lean; nothing was lost.
 
 ## 2026-12-28 — Registration status sheet, to print or email (#1459)
 
-- New organizer page, All tools > Sign-ups > Registration status (also linked from Attendees): totals, one line per event, who to follow up with, teams by event, waitlist in order. Download PDF (Share PDF on phones) and Print. Names players; no emails, phone numbers or prices.
+- New organizer page, All tools > Sign-ups > Registration status: totals, one line per event, who to follow up with, teams by event, waitlist in order. Download PDF (Share PDF on phones) and Print. Names players; no emails, phone numbers or prices.
 - One builder (`lib/registrationStatusSheet.ts`) feeds screen, paper and PDF. Teams are counted as `is_event_full()` counts them: a seeker already invited by somebody in the event joins that person's team, which `teamCountFor` does not do.
 - PDF drawing moved out of `summaryPdf.ts` into `lib/pdfSheet.ts`; masthead, sheet styles and paged loading are shared with the summary report.
 - If any part fails to load, no sheet shows. Free tournaments say "Not confirmed yet" rather than "Not paid yet".
 - Left out: sending from the app to typed addresses. The PDF is attached by hand (or in Email).
-- The design review also had older faults fixed on the two pages it touches: Attendees By Event stacks on phones (Edit was off screen), failed loads on Attendees and Summary can be retried, 44px targets, visible control edges, and no browser prompt when copying a link is refused.
+- The design review also had older faults fixed on the Summary report: a failed load can be retried, a send that stops partway carries on from where it was instead of emailing the first people twice, 44px targets, and no browser prompt when copying a link is refused.
+- Attendees fixes (By Event stacks on phones, its link to this sheet, and the review's other findings there) are on `feature/attendees-phone-fixes`, to land on their own.
 - PDFs never drop a letter silently: Ł prints as L, letters the font lacks print as "?" and the page says to use Print.
 - Mock specs: `mock-admin-registration-status.spec.ts`, `mock-admin-report-pages.spec.ts`. Docker was down, so it was not run against a local database.
 

@@ -130,12 +130,9 @@ test("no events, no sign-ups, cancelled", async ({ page }) => {
   await expect(page.locator(".status-sheet")).not.toContainText(/left ·|Everyone has paid/);
 });
 
-test("is in All tools and linked from Attendees", async ({ page }) => {
+test("is in All tools", async ({ page }) => {
   await open(page);
   await page.locator("#stage-home").getByRole("button", { name: "All tools" }).click();
-  await (await reveal(page.getByRole("region", { name: "All tools" }), "Attendees")).click();
-  const link = page.getByRole("link", { name: "Registration status sheet" });
-  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  await link.click();
+  await (await reveal(page.getByRole("region", { name: "All tools" }), "Registration status")).click();
   await expect(page).toHaveURL(new RegExp(`${url}$`));
 });

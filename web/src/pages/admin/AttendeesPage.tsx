@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import PendingPartnerInvitesPanel from "./PendingPartnerInvitesPanel";
@@ -24,6 +24,7 @@ import {
   bg,
   rule,
   courtBlue,
+  courtRed,
   bodyFontStack,
   displayFontStack,
   headingFontStack,
@@ -37,10 +38,7 @@ import {
   infoBorder,
   infoFg,
   ctaSecondaryStyle,
-  tapTarget,
 } from "../../lib/publicTheme";
-import { LoadRetry } from "../../components/LoadRetry";
-import { plainReason } from "../../lib/refused";
 import { PlayerLink } from "../../components/PlayerLink";
 import { playerManagePath } from "../../lib/playerReturn";
 import { rememberPlace, useReturnPlace } from "../../hooks/useReturnPlace";
@@ -169,7 +167,12 @@ function playerFullName(p: Player) {
 // Secondary detail under a player's name: their age, and the guardian who
 // registered them when it wasn't themselves (#1169).
 //
-// Used by the By Player view only; By Event keeps to name, contact and status.
+// Used by the By Player view only, in both its layouts — the stacked cards on
+// a phone and the table above 700px. Deliberately NOT in By Event: that table
+// doesn't stack, and at 390px neither of its cells is wide enough to hold
+// these two lines (the Name cell measured 85px, the Contact cell 60.6px, and
+// both shred the text). Carrying them there means stacking that table too,
+// which is its own change; until then the facts live one tab away.
 function PlayerSubLines({
   dob,
   registeredByName,
@@ -250,8 +253,8 @@ export default function AttendeesPage() {
     if (!org || !tournamentSlug) return;
     let cancelled = false;
     (async () => {
-      // A failure stays up while a retry runs; LoadRetry shows it is trying.
       setLoading(true);
+      setError(null);
 
       const { data: t, error: tErr } = await supabase
         .from("tournaments")
@@ -417,7 +420,6 @@ export default function AttendeesPage() {
         });
       }
       setEventGroups(groups);
-      setError(null);
 
       setLoading(false);
     })();
@@ -445,24 +447,29 @@ export default function AttendeesPage() {
 
 
   if (!org) return null;
-  if (error) {
-    return (
-      <div style={{ fontFamily: bodyFontStack, color: ink }}>
-        <h1 style={pageTitle}>Attendees</h1>
-        <LoadRetry
-          text={`Couldn't load the attendees: ${plainReason(error)}`}
-          onRetry={() => setReloadKey((k) => k + 1)}
-          retrying={loading}
-        />
-      </div>
-    );
-  }
   if (loading)
     return (
       <div style={{ color: inkMuted, fontSize: 14, fontFamily: bodyFontStack }}>
         Loading…
       </div>
     );
+  if (error) {
+    return (
+      <div
+        style={{
+          padding: 12,
+          background: dangerBg,
+          border: `1px solid ${courtRed}`,
+          borderRadius: 6,
+          color: dangerFg,
+          fontSize: 13,
+          fontFamily: bodyFontStack,
+        }}
+      >
+        {error}
+      </div>
+    );
+  }
   if (!tournament) return null;
 
   return (
@@ -480,7 +487,16 @@ export default function AttendeesPage() {
         }}
       >
         <div>
-          <h1 style={pageTitle}>Attendees</h1>
+          <h1
+            style={{
+              margin: 0,
+              fontSize: 22,
+              fontFamily: displayFontStack,
+              color: ink,
+            }}
+          >
+            Attendees
+          </h1>
           <p style={{ color: inkMuted, margin: "4px 0 0", fontSize: 13 }}>
             {rows.length} {rows.length === 1 ? "player" : "players"} across all
             events
@@ -495,56 +511,45 @@ export default function AttendeesPage() {
               RosterExportModal for why this previews before it prints. */}
           <button
             onClick={() => setExporting(true)}
-            style={{ ...ctaSecondaryStyle, ...tapTarget, fontSize: 13, padding: "8px 14px" }}
+            style={{ ...ctaSecondaryStyle, fontSize: 13, padding: "8px 14px" }}
           >
             Download list
           </button>
-          <Link
-            to={`/admin/${org.slug}/tournaments/${tournament.slug}/registration-status`}
-            style={{ ...ctaSecondaryStyle, ...tapTarget, fontSize: 13, padding: "8px 14px" }}
-          >
-            Registration status sheet
-          </Link>
           {view === "players" && (
             <input
               type="search"
-              aria-label="Filter attendees"
               placeholder="Filter by name, email, phone, or event…"
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
               style={{
                 padding: "6px 12px",
-                border: `1px solid ${inkMuted}`,
+                border: `1px solid ${rule}`,
                 borderRadius: 6,
                 fontSize: 13,
                 fontFamily: bodyFontStack,
                 minWidth: 240,
-                minHeight: 44,
-                boxSizing: "border-box",
               }}
             />
           )}
           <div
             style={{
               display: "flex",
-              border: `1px solid ${inkMuted}`,
+              border: `1px solid ${rule}`,
               borderRadius: 6,
               overflow: "hidden",
             }}
           >
             <button
               onClick={() => setView("players")}
-              aria-pressed={view === "players"}
               style={viewTabStyle(view === "players")}
             >
               By Player
             </button>
             <button
               onClick={() => setView("events")}
-              aria-pressed={view === "events"}
               style={{
                 ...viewTabStyle(view === "events"),
-                borderLeft: `1px solid ${inkMuted}`,
+                borderLeft: `1px solid ${rule}`,
               }}
             >
               By Event
@@ -937,20 +942,6 @@ function EventRosterSection({
 
       {teams.length === 0 ? (
         <div style={{ color: inkMuted, fontSize: 13 }}>No registrations.</div>
-      ) : isNarrowViewport ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {teams.map(({ primary, partner }) => (
-            <div key={primary.id} style={attendeeCardStyle}>
-              {partner && <div style={{ marginBottom: 8 }}>{confirmedTeamBadge}</div>}
-              <EntryOnPhone reg={primary} onEdit={() => onEdit(toEditable(primary))} />
-              {partner && (
-                <div style={{ borderTop: `1px solid ${rule}`, marginTop: 10, paddingTop: 10 }}>
-                  <EntryOnPhone reg={partner} onEdit={() => onEdit(toEditable(partner))} />
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
       ) : (
         <table
           style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}
@@ -998,42 +989,6 @@ function EventRosterSection({
   );
 }
 
-const confirmedTeamBadge = (
-  <span
-    style={{
-      padding: "2px 7px",
-      background: successBg,
-      color: successFg,
-      borderRadius: 4,
-      fontSize: 11,
-      fontWeight: 500,
-    }}
-  >
-    Confirmed team
-  </span>
-);
-
-// One person's entry, stacked: the table's five columns don't fit a phone.
-function EntryOnPhone({ reg, onEdit }: { reg: RegData; onEdit: () => void }) {
-  return (
-    <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-      <div style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
-        <div style={{ fontSize: 14, fontWeight: 500 }}>
-          <PlayerLink playerId={reg.player.id} name={playerFullName(reg.player)} tap />
-        </div>
-        <ContactCell player={reg.player} />
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-          {paymentBadge(reg.status)}
-          {partnerBadge(reg.partner_status)}
-        </div>
-      </div>
-      <button style={editBtnStyle} onClick={onEdit} aria-label={`Edit ${playerFullName(reg.player)}`}>
-        Edit
-      </button>
-    </div>
-  );
-}
-
 // Two-row block for a confirmed doubles pair, connected by a courtBlue left bar.
 function ConfirmedPairRows({
   primary,
@@ -1049,6 +1004,20 @@ function ConfirmedPairRows({
   onEditPartner: () => void;
 }) {
   const rowBg = stripe ? "#fff" : bg;
+  const confirmedBadge = (
+    <span
+      style={{
+        padding: "2px 7px",
+        background: successBg,
+        color: successFg,
+        borderRadius: 4,
+        fontSize: 11,
+        fontWeight: 500,
+      }}
+    >
+      Confirmed team
+    </span>
+  );
 
   return (
     <>
@@ -1074,7 +1043,7 @@ function ConfirmedPairRows({
         <td style={{ ...tdStyle, paddingBottom: 3 }}>
           {paymentBadge(primary.status)}
         </td>
-        <td style={{ ...tdStyle, paddingBottom: 3 }}>{confirmedTeamBadge}</td>
+        <td style={{ ...tdStyle, paddingBottom: 3 }}>{confirmedBadge}</td>
         <td style={{ ...tdStyle, paddingBottom: 3, textAlign: "right" }}>
           <button style={editBtnStyle} onClick={onEditPrimary}>
             Edit
@@ -1150,7 +1119,6 @@ function SingleEntryRow({
 function viewTabStyle(active: boolean): CSSProperties {
   return {
     padding: "6px 14px",
-    minHeight: 44,
     fontSize: 13,
     fontFamily: bodyFontStack,
     fontWeight: active ? 600 : 400,
@@ -1452,8 +1420,6 @@ const isNarrowViewport =
   typeof window !== "undefined" &&
   window.matchMedia("(max-width: 699px)").matches;
 
-const pageTitle: CSSProperties = { margin: 0, fontSize: 22, fontFamily: displayFontStack, color: ink };
-
 const attendeeCardStyle: CSSProperties = {
   border: `1px solid ${rule}`,
   borderRadius: 8,
@@ -1461,15 +1427,11 @@ const attendeeCardStyle: CSSProperties = {
   background: "#fff",
 };
 
-// Phones get thumb-sized buttons; the desktop table keeps its dense rows.
-const phoneTap: CSSProperties = isNarrowViewport ? { minHeight: 44, minWidth: 44 } : {};
-
 const eventChipStyle: CSSProperties = {
-  ...phoneTap,
   padding: "2px 8px",
   background: infoBg,
   color: infoFg,
-  border: `1px solid ${inkMuted}`,
+  border: `1px solid ${infoBg}`,
   borderRadius: 4,
   fontSize: 11,
   fontWeight: 500,
@@ -1482,7 +1444,7 @@ const manageButtonStyle: CSSProperties = {
   fontWeight: 600,
   color: courtBlue,
   background: "none",
-  border: `1px solid ${inkMuted}`,
+  border: `1px solid ${rule}`,
   borderRadius: 6,
   padding: "4px 10px",
   cursor: "pointer",
@@ -1504,7 +1466,6 @@ const tdStyle: CSSProperties = {
 };
 
 const editBtnStyle: CSSProperties = {
-  ...phoneTap,
   padding: "4px 12px",
   background: "#fff",
   color: courtBlue,

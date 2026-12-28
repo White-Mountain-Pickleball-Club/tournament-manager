@@ -14,7 +14,7 @@ import {
   type TournamentSummary,
 } from "../../lib/tournamentSummary";
 import { TournamentSummaryReport } from "../../components/TournamentSummaryReport";
-import { SummaryEmailModal } from "../../components/SummaryEmailModal";
+import { SummaryEmailModal, type UnfinishedSend } from "../../components/SummaryEmailModal";
 import { LoadRetry } from "../../components/LoadRetry";
 import { PdfLettersNotice } from "../../components/PdfLettersNotice";
 import { PublicPageLink } from "../../components/PublicPageLink";
@@ -54,7 +54,9 @@ export default function TournamentSummaryPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [pdfFailed, setPdfFailed] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  // Outlives the dialog: closing it must not make the next send start over.
+  const [unfinished, setUnfinished] = useState<UnfinishedSend | null>(null);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState<string | null>(null);
   const [emailing, setEmailing] = useState(false);
@@ -195,13 +197,14 @@ export default function TournamentSummaryPage() {
   const copyText = async () => {
     if (!summary || !header) return;
     const text = summaryAsText(header, summary, note);
+    setFailure(null);
     try {
       await navigator.clipboard.writeText(text);
       setCopied("Copied — paste it into your email.");
+      window.setTimeout(() => setCopied(null), 4000);
     } catch {
-      setCopied("Couldn't access the clipboard. Use Print / Save as PDF instead.");
+      setFailure("Your browser didn't allow copying. Use Download PDF instead.");
     }
-    window.setTimeout(() => setCopied(null), 4000);
   };
 
   // Same PDF the email attaches — so what the organizer downloads is exactly
@@ -209,12 +212,12 @@ export default function TournamentSummaryPage() {
   const downloadPdf = async () => {
     if (!summary || !header || downloading) return;
     setDownloading(true);
-    setPdfFailed(false);
+    setFailure(null);
     try {
       const bytes = await renderSummaryPdf({ header, summary, note });
       downloadFile(summaryPdfFilename(header), new Blob([bytes], { type: "application/pdf" }));
     } catch {
-      setPdfFailed(true);
+      setFailure("Couldn't make the PDF. Try again, or use Print and choose Save as PDF.");
     } finally {
       setDownloading(false);
     }
@@ -305,10 +308,8 @@ export default function TournamentSummaryPage() {
         <PdfLettersNotice content={[header, summary, note]}>
           Print shows them all, and its Save as PDF makes a file you can email.
         </PdfLettersNotice>
-        {pdfFailed && (
-          <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">
-            Couldn't make the PDF. Try again, or use Print and choose Save as PDF.
-          </div>
+        {failure && (
+          <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">{failure}</div>
         )}
         <div style={actionRow}>
           <button type="button" onClick={() => setEmailing(true)} style={ctaPrimaryStyle}>
@@ -350,6 +351,8 @@ export default function TournamentSummaryPage() {
           header={header}
           summary={summary}
           note={note}
+          unfinished={unfinished}
+          onUnfinished={setUnfinished}
           onClose={() => setEmailing(false)}
         />
       )}

@@ -9,6 +9,7 @@ import {
   ctaPrimaryDisabledStyle,
   ctaSecondaryStyle,
   inputStyle,
+  inlineActionStyle,
   statusPanelStyle,
 } from "../lib/publicTheme";
 import type { ReportHeader, TournamentSummary } from "../lib/tournamentSummary";
@@ -217,13 +218,25 @@ export function SummaryEmailModal({
           },
         });
         if (error) {
-          // Ask what actually went out, so the button can say how many are left.
-          const known = await refreshResume(broadcastId);
-          setSendError(
-            `${await readFnError(error)} — the send stopped. ${
-              known ? "Nothing already sent will be sent again." : "Press the button to carry on; anyone already reached is skipped."
-            }`,
-          );
+          // Ask what actually went out, so the dialog can say who is left.
+          const place = await refreshResume(broadcastId);
+          const why = await readFnError(error);
+          if (place === "none") {
+            // Nothing reached anyone: unlock, so a bad subject can be fixed and retried.
+            forgetSaved(tournamentId);
+            broadcastRef.current = null;
+            setStarted(false);
+            setResume(null);
+            setSendError(`${why} — nothing was sent. You can change the subject or message and try again.`);
+          } else {
+            setSendError(
+              `${why} — the send stopped. ${
+                place === "found"
+                  ? "Nothing already sent will be sent again."
+                  : "Press “Carry on sending”; anyone already reached is skipped."
+              }`,
+            );
+          }
           return;
         }
         const r = data as SendResult;
@@ -253,11 +266,13 @@ export function SummaryEmailModal({
   };
 
   // After a stop: re-read the send's place from the log.
-  const refreshResume = async (broadcastId: string) => {
-    const { data } = await supabase.functions.invoke(FN, { body: { tournamentId, mode: "preview", broadcastId } });
+  const refreshResume = async (broadcastId: string): Promise<"found" | "none" | "unknown"> => {
+    const { data, error } = await supabase.functions.invoke(FN, { body: { tournamentId, mode: "preview", broadcastId } });
+    if (error) return "unknown";
     const r = (data as Preview | null)?.resume;
-    if (r) setResume(r);
-    return !!r;
+    if (!r || r.sent === 0) return "none";
+    setResume(r);
+    return "found";
   };
 
   return (
@@ -358,11 +373,13 @@ export function SummaryEmailModal({
         )}
         {done && (
           <div style={{ ...statusPanelStyle("success"), fontSize: 13, marginBottom: 12 }} role="status">
-            {done}{" "}
+            {done}
             {orgSlug && (
-              <Link to={`/admin/${orgSlug}/email?tab=history`} style={{ color: "inherit", fontWeight: 600 }}>
-                Track delivery on Email → History
-              </Link>
+              <div>
+                <Link to={`/admin/${orgSlug}/email?tab=history`} style={{ ...inlineActionStyle, color: "inherit", textDecoration: "underline" }}>
+                  Track delivery on Email → History
+                </Link>
+              </div>
             )}
           </div>
         )}

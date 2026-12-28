@@ -5,6 +5,12 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-27 — Email history shows every type (#1427)
+
+- History lists every recorded email with its type, who it went to and how it landed; filter by type (kept in the address), 50 at a time. A failed load no longer reads as an empty history.
+- Partner invites sent before the logging shipped read "Sent · delivery not tracked".
+- Mock spec: `mock-admin-email-history.spec.ts`.
+
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 
 Ron asked for pool + playoff scenarios to absorb the LRT waitlists. Table, method and evidence:

@@ -112,10 +112,10 @@ import {
   warnFg,
   bodyFontStack,
   headingFontStack,
-  ctaSecondaryStyle,
   statusPanelStyle,
 } from "../../lib/publicTheme";
 import { useEventWaitlist, type EventWaitlistState } from "../../hooks/useEventWaitlist";
+import { LoadRetry } from "../../components/LoadRetry";
 import { partnerLine } from "../../lib/partnerLine";
 import { useWaitlistQueue, type ActionPlace } from "../../hooks/useWaitlistQueue";
 import {
@@ -2330,19 +2330,13 @@ function partnerLines(
   };
 }
 
-function InvitesFailed({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div role="alert" style={{ ...statusPanelStyle("danger"), marginBottom: 12 }}>
-      Couldn't load partner invites.
-      <button
-        type="button"
-        onClick={onRetry}
-        style={{ ...ctaSecondaryStyle, display: "block", minHeight: 44, marginTop: 10 }}
-      >
-        Try again
-      </button>
-    </div>
-  );
+// Why the rows can't say who was invited: the invites, or the whole waitlist
+// they load with, failed. Null for singles, which have no partners.
+function InvitesFailed({ event, waitlist }: { event: Event; waitlist: EventWaitlistState }) {
+  const { data, error, retry, retrying } = waitlist;
+  const failed = data ? data.pendingInvites === null : !!error;
+  if (event.format !== "doubles" || !failed) return null;
+  return <LoadRetry text="Couldn't load partner invites." onRetry={retry} retrying={retrying} />;
 }
 
 // The wizard's team step: the same list, without the waitlist below it.
@@ -2357,14 +2351,11 @@ function WizardTeamsStep({
   onChange: () => Promise<void>;
 }) {
   const waitlist = useEventWaitlist(props.event.id, regs);
-  const failed =
-    props.event.format === "doubles" &&
-    (waitlist.data ? waitlist.data.pendingInvites === null : !!waitlist.error);
   return (
     <TeamsSection
       {...props}
       partnerLineFor={partnerLines(props.event, regs, waitlist)}
-      top={failed && <InvitesFailed onRetry={waitlist.retry} />}
+      top={<InvitesFailed event={props.event} waitlist={waitlist} />}
     />
   );
 }
@@ -2393,7 +2384,7 @@ function BracketTeamsTab({
 }) {
   // Refetched with the registrations, so the two lists change together.
   const waitlist = useEventWaitlist(event.id, regs);
-  const { data, error, retry } = waitlist;
+  const { data, error, retry, retrying } = waitlist;
   const [notice, setNotice] = useState<{ at: ActionPlace; text: string } | null>(null);
   const onChanged = (text: string, at: ActionPlace = "queue") => {
     setNotice({ at, text });
@@ -2486,9 +2477,7 @@ function BracketTeamsTab({
                 {topText}
               </div>
             )}
-            {event.format === "doubles" && data?.pendingInvites === null && (
-              <InvitesFailed onRetry={retry} />
-            )}
+            <InvitesFailed event={event} waitlist={waitlist} />
             {head && (
               <div style={{ marginBottom: 12 }}>
                 <OpenSpotCallout queue={queue} head={head} at="teams" />
@@ -2501,16 +2490,7 @@ function BracketTeamsTab({
       />
       <div id={WAITLIST_ID} tabIndex={-1} style={{ marginTop: 28, outline: "none", scrollMarginTop: 16 }}>
         {error && (
-          <div role="alert" style={{ ...statusPanelStyle("danger"), marginBottom: 12 }}>
-            Couldn't load the waitlist.
-            <button
-              type="button"
-              onClick={retry}
-              style={{ ...ctaSecondaryStyle, display: "block", minHeight: 44, marginTop: 10 }}
-            >
-              Try again
-            </button>
-          </div>
+          <LoadRetry text="Couldn't load the waitlist." onRetry={retry} retrying={retrying} />
         )}
         {!data && !error && (
           <>

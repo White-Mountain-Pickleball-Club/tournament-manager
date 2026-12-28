@@ -22,10 +22,12 @@ export function partnerLine(
       ? "Invited a partner · couldn't load who"
       : "Couldn't check for invites";
   }
-  const invitee = invites.get(`${reg.event_id}|${reg.player_id}`);
-  if (invitee) {
-    // Invites are held until the inviter pays (sendDeferredInvites).
-    return reg.status === "paid"
+  const invite = invites.get(`${reg.event_id}|${reg.player_id}`);
+  if (invite) {
+    const invitee = invite.name;
+    // Invites are held until the inviter pays (sendDeferredInvites), unless an
+    // organizer sent one by hand with Resend.
+    return reg.status === "paid" || invite.sent
       ? `Invited ${invitee} · hasn't accepted yet`
       : `Invite to ${invitee} goes out when ${firstName ? `${firstName} pays` : "they pay"}`;
   }

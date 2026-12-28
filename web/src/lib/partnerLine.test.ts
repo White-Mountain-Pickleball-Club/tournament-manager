@@ -8,8 +8,8 @@ const reg = (status: RegistrationStatus, partner_status: PartnerStatus) => ({
   status,
   partner_status,
 });
-const invites = new Map([["e|p", "Rob Bateman"]]);
-const none = new Map<string, string>();
+const invites = new Map([["e|p", { name: "Rob Bateman", sent: false }]]);
+const none = new Map<string, { name: string; sent: boolean }>();
 
 describe("partnerLine", () => {
   it("names who a paid player is waiting on", () => {
@@ -24,6 +24,12 @@ describe("partnerLine", () => {
       );
     }
     expect(partnerLine(reg("waitlisted", "pending"), null, invites)).toContain("they pay");
+  });
+  it("a held invite the organizer sent by hand is out", () => {
+    const sent = new Map([["e|p", { name: "Rob Bateman", sent: true }]]);
+    expect(partnerLine(reg("waitlisted", "pending"), "Dana", sent)).toBe(
+      "Invited Rob Bateman · hasn't accepted yet",
+    );
   });
   it("marks a player with nobody invited", () => {
     expect(partnerLine(reg("paid", "seeking"), "Dana", none)).toBe("Looking for a partner");

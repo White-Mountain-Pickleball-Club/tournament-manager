@@ -10,6 +10,7 @@ import {
   type WaitlistEvent,
   type WaitlistReg,
 } from "../../lib/waitlist";
+import { LoadRetry } from "../../components/LoadRetry";
 import { EventQueue } from "./EventQueue";
 import { displayHeading } from "./contactsUi";
 import {
@@ -50,6 +51,7 @@ export default function TournamentWaitlistPage() {
   const [filter, setFilter] = useState("");
   // Bump to refetch after an add / offer / remove (same pattern as Attendees).
   const [reloadKey, setReloadKey] = useState(0);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     if (!org || !tournamentSlug) return;
@@ -97,6 +99,7 @@ export default function TournamentWaitlistPage() {
       if (cancelled) return;
       setFull(waitlists.full);
       setPendingInvites(waitlists.pendingInvites);
+      setRetrying(false);
       setTournament(t);
       setEvents(evRes.data);
       setRegs(waitlists.regs);
@@ -191,6 +194,17 @@ export default function TournamentWaitlistPage() {
         >
           This tournament has no events yet.
         </div>
+      )}
+
+      {pendingInvites === null && events.some((ev) => ev.format === "doubles") && (
+        <LoadRetry
+          text="Couldn't load partner invites."
+          retrying={retrying}
+          onRetry={() => {
+            setRetrying(true);
+            setReloadKey((k) => k + 1);
+          }}
+        />
       )}
 
       {events.map((ev) => (

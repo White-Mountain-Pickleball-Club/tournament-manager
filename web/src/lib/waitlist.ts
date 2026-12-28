@@ -108,7 +108,8 @@ export async function alreadyInEvent(
   return `${name} is already in this bracket.`;
 }
 
-export type PendingInviteNames = Map<string, string>;
+// `sent` once any invite email went out; the rest are held until they pay.
+export type PendingInviteNames = Map<string, { name: string; sent: boolean }>;
 
 export type WaitlistData = {
   regs: WaitlistReg[];
@@ -120,14 +121,16 @@ export type WaitlistData = {
   full: Map<string, boolean | null>;
 };
 
-function inviteNames(
-  rows: {
-    event_id: string;
-    inviter_player_id: string;
-    invitee_email: string | null;
-    invitee: { first_name: string | null; last_name: string | null; email: string | null } | null;
-  }[],
-): PendingInviteNames {
+// last_sent_at is newer than the generated types; see lib/partnerInvites.
+type InviteNameRow = {
+  event_id: string;
+  inviter_player_id: string;
+  invitee_email: string | null;
+  last_sent_at: string | null;
+  invitee: { first_name: string | null; last_name: string | null; email: string | null } | null;
+};
+
+function inviteNames(rows: InviteNameRow[]): PendingInviteNames {
   const out: PendingInviteNames = new Map();
   for (const i of rows) {
     const key = `${i.event_id}|${i.inviter_player_id}`;
@@ -137,7 +140,10 @@ function inviteNames(
       i.invitee_email ||
       "a partner";
     const had = out.get(key);
-    out.set(key, had ? `${had} and ${name}` : name);
+    out.set(key, {
+      name: had ? `${had.name} and ${name}` : name,
+      sent: !!i.last_sent_at || !!had?.sent,
+    });
   }
   return out;
 }
@@ -159,7 +165,7 @@ export async function loadWaitlists(eventIds: string[]): Promise<WaitlistData> {
     supabase
       .from("partner_invites")
       .select(
-        "event_id, inviter_player_id, invitee_email, invitee:players!partner_invites_invitee_player_id_fkey(first_name, last_name, email)",
+        "event_id, inviter_player_id, invitee_email, last_sent_at, invitee:players!partner_invites_invitee_player_id_fkey(first_name, last_name, email)",
       )
       .eq("status", "pending")
       .in("event_id", eventIds),
@@ -173,7 +179,7 @@ export async function loadWaitlists(eventIds: string[]): Promise<WaitlistData> {
   if (regRes.error) throw new Error(regRes.error.message);
   return {
     regs: (regRes.data ?? []) as unknown as WaitlistReg[],
-    pendingInvites: inviteRes.error ? null : inviteNames(inviteRes.data ?? []),
+    pendingInvites: inviteRes.error ? null : inviteNames((inviteRes.data ?? []) as unknown as InviteNameRow[]),
     full: new Map(fullness),
   };
 }

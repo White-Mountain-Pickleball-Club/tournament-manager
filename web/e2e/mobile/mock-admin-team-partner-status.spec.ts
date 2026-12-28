@@ -29,7 +29,7 @@ const INVITES = [
   invite("f", "Nora", "New"), invite("g", "Chris", "Brinzey"),
 ];
 
-async function open(page: Page, opts: { invitesFail?: () => boolean; format?: string; poolCount?: number } = {}) {
+async function open(page: Page, opts: { invitesFail?: () => boolean; regsFail?: () => boolean; path?: string; delay?: () => number; format?: string; poolCount?: number } = {}) {
   const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   const user = { id: "u-1", aud: "authenticated", role: "authenticated", email: "org@example.com", app_metadata: {}, user_metadata: {}, created_at: T0 };
   const session = { access_token: "mock", refresh_token: "mock", token_type: "bearer", expires_in: 3600, expires_at: 4102444800, user };
@@ -46,11 +46,14 @@ async function open(page: Page, opts: { invitesFail?: () => boolean; format?: st
     if (u.includes("/organization_members")) return pick([{ role: "owner" }]);
     if (u.includes("/tournaments")) return pick([t]);
     if (u.includes("/partner_invites")) {
+      await new Promise((r) => setTimeout(r, opts.delay?.() ?? 0));
       return opts.invitesFail?.() ? route.fulfill(json({ message: "boom" }, 400)) : pick(INVITES);
     }
     if (u.includes("/event_registrations")) {
       // The teams query asks for spot holders only; the waitlist asks for all.
-      return pick(/status=in\.\([^)]*\bwaitlisted\b(?!_)/.test(u) ? REGS : REGS.filter((r) => r.status !== "waitlisted"));
+      const waitlistQuery = /status=in\.\([^)]*\bwaitlisted\b(?!_)/.test(u);
+      if (waitlistQuery && opts.regsFail?.()) return route.fulfill(json({ message: "boom" }, 400));
+      return pick(waitlistQuery ? REGS : REGS.filter((r) => r.status !== "waitlisted"));
     }
     if (u.includes("/players")) return pick(Object.keys(P).map(player));
     if (u.includes("/events")) {
@@ -62,7 +65,7 @@ async function open(page: Page, opts: { invitesFail?: () => boolean; format?: st
     return pick([]);
   });
   await page.route("**/auth/v1/**", (r) => r.fulfill(json({ user })));
-  await page.goto("/admin/demo/tournaments/winter-open/events/e-1?tab=teams");
+  await page.goto(`/admin/demo/tournaments/winter-open/${opts.path ?? "events/e-1?tab=teams"}`);
 }
 
 const row = (page: Page, name: string) => page.getByRole("row").filter({ hasText: name });
@@ -94,6 +97,39 @@ test("a failed invite lookup never reads as looking, and can be retried", async 
   fail = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(row(page, "Leslie Bateman")).toContainText("Invited Rob Bateman");
+  await expect(page.getByText("Couldn't load partner invites.")).toHaveCount(0);
+});
+
+test("Try again shows it was pressed, and a second failure says so", async ({ page }) => {
+  let delay = 0;
+  await open(page, { invitesFail: () => true, delay: () => delay });
+  const again = page.getByRole("button", { name: "Try again" });
+  await expect(again).toBeVisible();
+  delay = 1500;
+  await again.click();
+  await expect(page.getByRole("button", { name: "Trying again…" })).toHaveAttribute("aria-disabled", "true");
+  await expect(again).toBeVisible();
+});
+
+test("a failed waitlist load is explained above the teams", async ({ page }) => {
+  let fail = true;
+  await open(page, { regsFail: () => fail });
+  await expect(page.getByText("Couldn't load partner invites.")).toBeVisible();
+  await expect(page.getByText("Couldn't load the waitlist.")).toBeVisible();
+  fail = false;
+  await page.getByRole("button", { name: "Try again" }).first().click();
+  await expect(row(page, "Leslie Bateman")).toContainText("Invited Rob Bateman");
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
+test("the Waitlist page explains a failed invite lookup too", async ({ page }) => {
+  let fail = true;
+  await open(page, { invitesFail: () => fail, path: "waitlist" });
+  await expect(page.getByText("Couldn't load partner invites.")).toBeVisible();
+  await page.screenshot({ path: "test-results/waitlist-invites-failed.png", fullPage: true });
+  fail = false;
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Invite to Chris Brinzey goes out when Megan pays")).toBeVisible();
   await expect(page.getByText("Couldn't load partner invites.")).toHaveCount(0);
 });
 

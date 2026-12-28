@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  NO_FILTERS, draftPreview, draftTime, emptyContent, hasWords, listNames, nothingWasSent, parseFilters, sameContent,
+  NO_FILTERS, draftPreview, draftTime, emptyContent, hasWords, joinedSince, listNames, nothingWasSent, parseFilters, sameContent,
 } from "./emailDraftRules";
 
 describe("email draft rules", () => {
@@ -16,6 +16,11 @@ describe("email draft rules", () => {
     const a = { ...emptyContent("x@y.co"), excluded: ["1", "2"] };
     expect(sameContent(a, { ...a, excluded: ["2", "1"] })).toBe(true);
     expect(sameContent(a, { ...a, filters: { ...NO_FILTERS, search: "bob" } })).toBe(false);
+  });
+
+  it("finds who joined since the draft was saved", () => {
+    expect(joinedSince({ known: ["1", "2"], excluded: ["2", "9"] }, ["1", "2", "3", "9"])).toEqual(["3"]);
+    expect(joinedSince({ known: null, excluded: [] }, ["1"])).toEqual([]);
   });
 
   it("blank space is not words", () => {

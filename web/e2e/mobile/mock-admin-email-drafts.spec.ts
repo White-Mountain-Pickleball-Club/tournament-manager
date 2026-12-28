@@ -11,12 +11,13 @@ const PEOPLE = [["p-1", "Ann", "One"], ["p-2", "Bob", "Two"], ["p-3", "Cy", "Thr
 type Draft = Record<string, unknown> & { id: string; updated_at: string };
 const draft = (id: string, x: Record<string, unknown> = {}): Draft => ({
   id, organization_id: "org-1", subject: "Race team reminder", body: "Bring water.\nSee you there.", body_is_html: false,
-  reply_to: "ron@example.com", excluded_player_ids: ["p-2"], recipient_filters: { source: "all", addedSince: "", search: "" },
+  reply_to: "ron@example.com", excluded_player_ids: ["p-2"], known_player_ids: ["p-1", "p-2", "p-3"], recipient_filters: { source: "all", addedSince: "", search: "" },
   attachment_names: [], send_started_at: null, created_by: "u-1", created_at: T0, updated_at: "2026-12-20T10:00:00.000001+00:00", ...x,
 });
 type Mock = {
   drafts: Draft[];
   sends: Record<string, unknown>[];
+  people: typeof PEOPLE;
   failNext: { method: string; status?: number } | null;
   failReads?: boolean;
   sendReply: { status: number; body: unknown } | null;
@@ -24,8 +25,8 @@ type Mock = {
   onSend?: () => void | Promise<void>;
 };
 
-async function open(page: Page, drafts: Draft[] = [], query = ""): Promise<Mock> {
-  const m: Mock = { drafts, sends: [], failNext: null, sendReply: null };
+async function open(page: Page, drafts: Draft[] = [], query = "", people = PEOPLE): Promise<Mock> {
+  const m: Mock = { drafts, sends: [], people, failNext: null, sendReply: null };
   let n = 0;
   const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   const user = { id: "u-1", aud: "authenticated", role: "authenticated", email: "org@example.com", app_metadata: {}, user_metadata: {}, created_at: T0 };
@@ -49,8 +50,8 @@ async function open(page: Page, drafts: Draft[] = [], query = ""): Promise<Mock>
     const table = u.pathname.split("/").pop();
     if (table === "organizations") return pick([ORG]);
     if (table === "organization_members") return pick([{ role: "staff" }]);
-    if (table === "organization_contacts") return pick(PEOPLE.map((p) => ({ player_id: p.id, source: "import", unsubscribed_at: null, created_at: T0 })));
-    if (table === "players") return pick(PEOPLE);
+    if (table === "organization_contacts") return pick(m.people.map((p) => ({ player_id: p.id, source: "import", unsubscribed_at: null, created_at: T0 })));
+    if (table === "players") return pick(m.people);
     if (table !== "email_drafts") return pick([]);
     const method = req.method();
     if (m.failNext?.method === method) {
@@ -209,7 +210,7 @@ test("a send that finishes while History is open leaves you there", async ({ pag
   await confirmSend(page);
   await expect.poll(() => m.sends.length).toBe(1);
   await tab(page, "Drafts").click();
-  await expect(page.getByText(/An email is going out/)).toBeVisible();
+  await expect(page.getByText(/An email is being sent or saved/)).toBeVisible();
   await tab(page, "History").click();
   release();
   await expect(page.getByText(/being sent to 2 contacts/)).toBeVisible();
@@ -302,3 +303,59 @@ test("a list or draft that won't load says so, and can be retried", async ({ pag
   await btn(page, "Write an email").click();
   await expect(subject(page)).toHaveValue("");
 });
+
+// The shape of the first real one: a 14.6 KB HTML body with 16 people removed,
+// and someone registering between saving and sending.
+for (const width of [320, 390, 1280]) {
+  test(`a real-size HTML draft keeps its 16 removed people, ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const person = (i: number) => ({ ...PEOPLE[0], id: `r-${i}`, first_name: `Player${i}`, last_name: "Test", email: `player${i}@example.com` });
+    const people = Array.from({ length: 60 }, (_, i) => person(i));
+    const row = '<tr><td style="padding:12px;font-family:Arial">Caf\u00e9 &amp; courts \u2014 "bring water" 100% <a href="https://example.com/?a=1&b=2">map</a></td></tr>\n';
+    const html = `<table width="100%"><!-- <b>x</b> -->${row.repeat(200)}`.slice(0, 14_600 - 8) + "</table>";
+    const m = await open(page, [], "", people);
+    await tab(page, "HTML").click();
+    await subject(page).fill("Loon Race Team reminder");
+    await message(page).fill(html);
+    await btn(page, "Review recipients").click();
+    for (let i = 0; i < 16; i++) await page.getByRole("button", { name: "Remove", exact: true }).first().click();
+    await expect(page.getByText("16 removed")).toBeVisible();
+    await btn(page, "Save draft").click();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    expect(m.drafts[0].body).toBe(html);
+    const removed = m.drafts[0].excluded_player_ids as string[];
+    expect(removed).toHaveLength(16);
+
+    m.people = [...people, person(60), person(61)];
+    await tab(page, "Drafts").click();
+    await btn(page, /^Loon Race Team reminder/).click();
+    await page.reload();
+    await expect(message(page)).toHaveValue(html);
+    await expect(page.getByText("16 removed")).toBeVisible();
+    await expect(page.getByText(/2 new people joined your contacts/)).toContainText("Player60 Test and Player61 Test");
+    await expect(btn(page, "Send to 44 contacts")).toBeVisible();
+    // Saving without deciding doesn't let them in.
+    await subject(page).fill("Loon Race Team reminder!");
+    await btn(page, "Save draft").click();
+    await expect(page.getByText("Draft saved.")).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(/2 new people joined/)).toBeVisible();
+    await btn(page, "Review recipients").click();
+    await page.screenshot({ path: `test-results/email-drafts-new-people-${width}.png`, fullPage: true });
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(over, "no sideways scroll").toBeLessThanOrEqual(0);
+    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await expect(page.getByText(/1 new person joined/)).toBeVisible();
+    await page.getByLabel(/I have permission/).check();
+    await btn(page, "Send to 45 contacts").click();
+    await expect(page.getByRole("dialog")).toContainText("1 new person isn't included.");
+    await btn(page, "Send now").click();
+    await expect(page.getByText(/being sent to 45 contacts/)).toBeVisible();
+    expect(m.sends).toHaveLength(1);
+    expect(m.sends[0]).toMatchObject({ body: html, bodyIsHtml: true });
+    const to = m.sends[0].playerIds as string[];
+    expect(to.filter((id) => removed.includes(id))).toEqual([]);
+    expect(to).toHaveLength(45);
+    expect(m.drafts).toHaveLength(0);
+  });
+}

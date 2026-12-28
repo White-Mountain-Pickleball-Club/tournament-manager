@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import { readFnError } from "../pages/admin/contactsUi";
 import { fileToBase64 } from "../lib/emailAttachments";
@@ -57,7 +57,7 @@ export function useEmailDraft({
   const [progress, setProgress] = useState<SendProgress | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
   const [sentMsg, setSentMsg] = useState<string | null>(null);
-  const [leftover, setLeftover] = useState<{ draft: EmailDraft; count: number; failed: boolean } | null>(null);
+  const [leftover, setLeftover] = useState<{ draft: EmailDraft; count: number; again: boolean } | null>(null);
 
   // A save or send can finish after the person changed tab or left the page:
   // use the address as it is then, and none at all once this is gone.
@@ -71,6 +71,12 @@ export function useEmailDraft({
     return () => {
       mounted.current = false;
     };
+  }, []);
+
+  // Who can be emailed now; null until the contact list has loaded.
+  const listed = useRef<string[] | null>(null);
+  const setListed = useCallback((ids: string[] | null) => {
+    listed.current = ids;
   }, []);
 
   const attached = files.map((f) => f.name);
@@ -136,9 +142,16 @@ export function useEmailDraft({
     onDraftId(id);
   };
 
-  const accept = (d: EmailDraft, c: DraftContent) => {
+  // A draft that doesn't know who was on the list yet records it now. One that
+  // does keeps its own, so people not decided on are still asked about.
+  const toSave = (): DraftContent => ({ ...content, known: content.known ?? listed.current });
+  const settle = (d: EmailDraft, c: DraftContent) => {
     setDraft(d);
     setBaseline(c);
+    setWords((w) => ({ ...w, known: w.known ?? c.known }));
+  };
+  const accept = (d: EmailDraft, c: DraftContent) => {
+    settle(d, c);
     setSavedAt(d.version);
     if (mounted.current) setAddress.current(d.id);
   };
@@ -147,16 +160,17 @@ export function useEmailDraft({
     if (saving) return "failed";
     setSaving(true);
     setSaveFailed(false);
+    const c = toSave();
     try {
       if (draft && !asNew) {
-        const r = await updateDraft(orgId, draft, content);
+        const r = await updateDraft(orgId, draft, c);
         if (!r.ok) {
           setMissed({ why: r.why, onSend: false });
           return "missed";
         }
-        accept(r.draft, content);
+        accept(r.draft, c);
       } else {
-        accept(await createDraft(orgId, content), content);
+        accept(await createDraft(orgId, c), c);
       }
       return "saved";
     } catch {
@@ -167,18 +181,18 @@ export function useEmailDraft({
     }
   };
 
-  const removeLeftover = async (d: EmailDraft, count: number) => {
+  const removeLeftover = async (d: EmailDraft, count: number, again = true) => {
     let gone = false;
     try {
       gone = await deleteDraft(orgId, d);
     } catch {
       /* said below */
     }
-    setLeftover(gone ? null : { draft: d, count, failed: true });
+    setLeftover(gone ? null : { draft: d, count, again });
   };
 
   const send = async (playerIds: string[]) => {
-    const sentContent = content;
+    const sentContent = toSave();
     const replyTo = content.replyTo.trim();
     setSendError(null);
     setSentMsg(null);
@@ -215,8 +229,7 @@ export function useEmailDraft({
             return;
           }
           claimed = r.draft;
-          setDraft(r.draft);
-          setBaseline(sentContent);
+          settle(r.draft, sentContent);
         } catch {
           setSendError("Couldn't reach the server, so nothing was sent. Try again.");
           return;
@@ -264,7 +277,7 @@ export function useEmailDraft({
 
       if (claimed) {
         const d = claimed;
-        await removeLeftover(d, sent);
+        await removeLeftover(d, sent, false);
       }
       const people = `${sent} contact${sent === 1 ? "" : "s"}`;
       setSentMsg(
@@ -304,6 +317,7 @@ export function useEmailDraft({
     },
     open, startNew, forget,
     save, saving, saveFailed, savedAt,
+    setListed,
     missed, clearMissed: () => setMissed(null),
     send, sending, progress, sendError, sentMsg,
     leftover, removeLeftover,

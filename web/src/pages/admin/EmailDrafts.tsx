@@ -21,7 +21,7 @@ export function EmailDrafts({
   orgId: string;
   /** The draft in the form right now. */
   openId: string | null;
-  /** An email is going out; opening another would replace it. */
+  /** An email is being sent or saved; opening another would replace it. */
   busy: boolean;
   onOpen: (id: string) => void;
   onDeleted: (id: string) => void;
@@ -109,7 +109,7 @@ export function EmailDrafts({
         <>
           <p style={{ margin: "0 0 12px", fontSize: 13, color: inkSoft, lineHeight: 1.5 }}>
             {busy
-              ? "An email is going out. You can open or delete drafts when it finishes."
+              ? "An email is being sent or saved. You can open or delete drafts when it finishes."
               : "Drafts are shared with your club's staff. Tap one to open it, or delete it."}
           </p>
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 12 }}>

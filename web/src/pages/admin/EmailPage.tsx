@@ -112,7 +112,9 @@ function EmailWorkspace({
   }, [sentMsg]);
 
   const { missed, leftover } = email;
-  const stateLine = email.changed
+  const stateLine = email.sending
+    ? "Sending…"
+    : email.changed
     ? email.draft ? "Unsaved changes" : "Not saved"
     : email.draft ? `Saved ${draftTime(email.draft.version)}` : "New email";
 
@@ -216,7 +218,7 @@ function EmailWorkspace({
       {asking && (
         <ConfirmModal
           title="Save your changes first?"
-          body="This email has changes that aren't saved."
+          body={`This email has changes that aren't saved.${email.files.length > 0 ? " A draft doesn't keep attached PDFs, so attach them again before sending." : ""}`}
           destructive={false}
           cancelLabel="Keep editing"
           alternate={{ label: "Don't save", onClick: () => proceed(asking) }}

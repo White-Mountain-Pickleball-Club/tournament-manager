@@ -52,6 +52,10 @@ export function sameContent(a: DraftContent, b: DraftContent): boolean {
   return key(a) === key(b);
 }
 
+/** The first few names, then how many more, so a long list stays short. */
+export const firstNames = (names: string[]): string =>
+  listNames(names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names);
+
 /** Who joined the list after the draft was saved and hasn't been decided on. */
 export const joinedSince = (c: Pick<DraftContent, "known" | "excluded">, listed: string[]): string[] => {
   if (!c.known) return [];

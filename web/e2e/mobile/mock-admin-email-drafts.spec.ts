@@ -384,3 +384,31 @@ test("the open list follows a send, and deleting a leftover there clears the not
   await expect(page.getByText("Draft deleted.")).toBeVisible();
   await expect(page.getByText(/still listed/)).toHaveCount(0);
 });
+
+for (const width of [320, 390]) {
+  test(`many new people stay short at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const people = Array.from({ length: 150 }, (_, i) => ({ ...PEOPLE[0], id: `n-${i}`, first_name: `Newperson${i}`, last_name: "Lastname", email: `n${i}@example.com` }));
+    await open(page, [draft("d1")], "?draft=d1", [...PEOPLE, ...people]);
+    const panel = page.getByText(/150 new people joined your contacts/);
+    await expect(panel).toContainText("147 more");
+    await expect(btn(page, "Leave all out")).toBeVisible();
+    // The panel, buttons included, is well under half a phone screen.
+    expect((await panel.boundingBox())!.height).toBeLessThan(300);
+    await page.screenshot({ path: `test-results/email-drafts-many-new-${width}.png` });
+  });
+}
+
+test("a send that stops part-way gives the count once", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  await page.locator('input[type="file"]').setInputFiles({ name: "map.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+  m.onSend = () => {
+    m.sendReply = m.sends.length === 1
+      ? { status: 200, body: { broadcastId: "b", recipientCount: 2, sent: 1, nextCursor: 1 } }
+      : { status: 500, body: { error: "internal_error" } };
+  };
+  await confirmSend(page);
+  await expect(page.getByText(/At least 1 of 2 emails went out\. Check History/)).toBeVisible();
+  await expect(page.getByText(/may have gone out/)).toHaveCount(0);
+  expect(m.drafts[0].send_started_at).toBeTruthy();
+});

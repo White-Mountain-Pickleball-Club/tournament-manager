@@ -206,6 +206,7 @@ export function useEmailDraft({
     let claimed: EmailDraft | null = null;
     let sent = 0;
     let failed = 0;
+    let total = playerIds.length;
 
     // Said after a send that stopped. `clean`: known that nothing went out.
     const stopped = async (message: string, clean: boolean) => {
@@ -220,7 +221,11 @@ export function useEmailDraft({
       setSendError(
         clean
           ? `${message} Nothing was sent.`
-          : `${message} Some of these emails may have gone out. Check History before sending again.`,
+          : `${message} ${
+              sent > 0
+                ? `At least ${sent} of ${total} emails went out.`
+                : "Some of these emails may have gone out."
+            } Check History before sending again.`,
       );
     };
 
@@ -257,7 +262,6 @@ export function useEmailDraft({
       // sends a window at a time until nextCursor is null.
       let cursor: number | null = 0;
       let broadcastId: string | undefined;
-      let total = playerIds.length;
       if (files.length > 0) setProgress({ sent, failed, total });
       while (cursor !== null) {
         const { data, error } = await supabase.functions.invoke(FN, {
@@ -266,9 +270,8 @@ export function useEmailDraft({
         if (error) {
           const reason = await readFnError(error);
           const status = (error as { context?: { status?: number } }).context?.status;
-          const count = sent > 0 ? ` ${sent} of ${total} ${sent === 1 ? "email was" : "emails were"} sent before the error.` : "";
           const clean = broadcastId === undefined && nothingWasSent(status, reason);
-          await stopped(`${sendErrorText(reason)}${count}`, clean);
+          await stopped(sendErrorText(reason), clean);
           return;
         }
         const r = data as SendReply;

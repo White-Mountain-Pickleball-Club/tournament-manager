@@ -7,7 +7,7 @@ import { ConfirmModal } from "../../components/ConfirmModal";
 import { LoadRetry } from "../../components/LoadRetry";
 import { PlayerLink } from "../../components/PlayerLink";
 import { fetchOrgContacts, matchesSource, type OrgContact, type SourceFilter } from "../../lib/orgContacts";
-import { joinedSince, listNames, type DraftContent, type RecipientFilters } from "../../lib/emailDraftRules";
+import { firstNames, joinedSince, listNames, type DraftContent, type RecipientFilters } from "../../lib/emailDraftRules";
 import {
   MAX_ATTACHMENT_FILES,
   MAX_ATTACHMENT_TOTAL_BYTES,
@@ -218,7 +218,7 @@ export function EmailCompose({
             {joined.length > 0 && (
               <div style={{ ...statusPanelStyle("warn"), marginTop: 12, overflowWrap: "anywhere" }} role="status">
                 <strong>{joined.length} new {joinedWord}</strong> joined your contacts since this draft was saved and won't get it unless you add them:{" "}
-                {listNames(joined.map((c) => `${c.firstName} ${c.lastName}`.trim() || c.email || "Unnamed player"))}.
+                {firstNames(joined.map((c) => `${c.firstName} ${c.lastName}`.trim() || c.email || "Unnamed player"))}.
                 <div style={{ display: "flex", flexWrap: "wrap", columnGap: 20 }}>
                   <button
                     type="button"
@@ -643,7 +643,7 @@ function ComposeForm({
         </button>
       </div>
       <div id="email-save-note" role="status" style={{ marginTop: 8, fontSize: 13, color: inkSoft, lineHeight: 1.5 }}>
-        {email.saveFailed ? null : !email.changed && email.savedAt ? (
+        {email.saveFailed || sending ? null : !email.changed && email.savedAt ? (
           attachments.length > 0
             ? `Draft saved without your PDF${attachments.length === 1 ? "" : "s"}. If you leave this page, attach ${attachments.length === 1 ? "it" : "them"} again before sending.`
             : "Draft saved."

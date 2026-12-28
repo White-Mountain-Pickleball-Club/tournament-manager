@@ -82,6 +82,39 @@ export async function createDraft(orgId: string, content: DraftContent, sendStar
   return toDraft(data);
 }
 
+// Sends from this browser tab that have ended. Their marks don't mean someone
+// else is still sending. Kept over a reload; by time, as the database writes
+// the same moment differently.
+const ENDED = "emailSendsEnded";
+const ended = new Set<number>();
+export function noteSendEnded(at: string): void {
+  ended.add(Date.parse(at));
+  try {
+    sessionStorage.setItem(ENDED, JSON.stringify([...storedEnded(), Date.parse(at)]));
+  } catch {
+    /* storage is off: remembered until a reload */
+  }
+}
+function storedEnded(): number[] {
+  try {
+    const v: unknown = JSON.parse(sessionStorage.getItem(ENDED) ?? "[]");
+    return Array.isArray(v) ? v : [];
+  } catch {
+    return [];
+  }
+}
+
+// A send with PDFs to the most people allowed takes about 25 minutes, so a mark
+// this recent may still be going out.
+const MAY_RUN_MS = 60 * 60 * 1000;
+/** When a send started elsewhere is surely over; null when it is by now. */
+export function sendingUntil(mark: string | null | undefined): string | null {
+  if (!mark) return null;
+  const at = Date.parse(mark);
+  if (ended.has(at) || storedEnded().includes(at) || Date.now() - at >= MAY_RUN_MS) return null;
+  return new Date(at + MAY_RUN_MS).toISOString();
+}
+
 /** Why a write matched nothing. */
 async function whyMissed(orgId: string, id: string): Promise<Missed> {
   const now = await fetchDraft(orgId, id);

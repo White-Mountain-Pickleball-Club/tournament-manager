@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  NO_FILTERS, draftPreview, draftTime, emptyContent, firstNames, hasWords, joinedSince, listNames, nothingWasSent, parseFilters, sameContent, sendErrorText,
+  NO_FILTERS, draftPreview, draftTime, emptyContent, firstNames, hasWords, joinedSince, listNames, nothingWasSent, parseFilters, sameContent, sendErrorText, withFilters,
 } from "./emailDraftRules";
 
 describe("email draft rules", () => {
@@ -50,6 +50,15 @@ describe("email draft rules", () => {
   it("lists names", () => {
     expect(listNames(["a"])).toBe("a");
     expect(listNames(["a", "b", "c"])).toBe("a, b and c");
+  });
+
+  it("someone new is still asked about after a filter hides them", () => {
+    const listed = ["1", "2", "new"];
+    const open = { ...emptyContent(""), known: ["1"] };
+    const hidden = withFilters(open, { search: "x" }, listed, ["new"]);
+    const back = withFilters(hidden, { search: "" }, listed, []); // hidden, so not shown as new here
+    expect(back.known).toEqual(["1", "2"]);
+    expect(joinedSince(back, listed)).toEqual(["new"]);
   });
 
   it("never shows a server code", () => {

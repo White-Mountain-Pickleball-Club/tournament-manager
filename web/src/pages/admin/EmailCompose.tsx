@@ -7,7 +7,7 @@ import { ConfirmModal } from "../../components/ConfirmModal";
 import { LoadRetry } from "../../components/LoadRetry";
 import { PlayerLink } from "../../components/PlayerLink";
 import { fetchOrgContacts, matchesSource, type OrgContact, type SourceFilter } from "../../lib/orgContacts";
-import { firstNames, joinedSince, listNames, type DraftContent, type RecipientFilters } from "../../lib/emailDraftRules";
+import { firstNames, joinedSince, listNames, withFilters, type DraftContent, type RecipientFilters } from "../../lib/emailDraftRules";
 import {
   MAX_ATTACHMENT_FILES,
   MAX_ATTACHMENT_TOTAL_BYTES,
@@ -127,12 +127,7 @@ export function EmailCompose({
     setListed(contacts && !loadFailed ? matched.filter((c) => !joined.includes(c)).map((c) => c.playerId) : null);
   }, [contacts, loadFailed, matched, joined, setListed]);
   const setFilter = (f: Partial<RecipientFilters>) =>
-    setWords((w) => ({
-      ...w,
-      filters: { ...w.filters, ...f },
-      // Whoever a different filter brings in was chosen, except people still being asked about.
-      known: w.known && [...new Set([...w.known, ...emailable.map((c) => c.playerId).filter((id) => !joinedIds.includes(id))])],
-    }));
+    setWords((w) => withFilters(w, f, emailable.map((c) => c.playerId), joinedIds));
   const joinedWord = joined.length === 1 ? "person" : "people";
   const recipientIds = useMemo(() => recipients.map((c) => c.playerId), [recipients]);
 

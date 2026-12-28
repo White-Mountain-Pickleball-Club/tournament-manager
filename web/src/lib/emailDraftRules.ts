@@ -15,6 +15,8 @@ export type DraftContent = {
   known: string[] | null;
   /** PDFs that go with it. Only the names are saved, never the files. */
   attachmentNames: string[];
+  /** This visit only, never saved: everyone shown as new so far. */
+  asked?: string[];
 };
 
 export const NO_FILTERS: RecipientFilters = { source: "all", addedSince: "", search: "" };
@@ -62,6 +64,18 @@ export const joinedSince = (c: Pick<DraftContent, "known" | "excluded">, listed:
   const settled = new Set([...c.known, ...c.excluded]);
   return listed.filter((id) => !settled.has(id));
 };
+
+/** Changes the filters. Whoever a different filter brings in was chosen, except
+ *  anyone shown as new, who is still asked about even while a filter hides them. */
+export function withFilters(c: DraftContent, f: Partial<RecipientFilters>, listed: string[], joined: string[]): DraftContent {
+  const asked = [...new Set([...(c.asked ?? []), ...joined])];
+  return {
+    ...c,
+    filters: { ...c.filters, ...f },
+    asked,
+    known: c.known && [...new Set([...c.known, ...listed.filter((id) => !asked.includes(id))])],
+  };
+}
 
 export const hasWords = (c: Pick<DraftContent, "subject" | "body">): boolean =>
   c.subject.trim() !== "" || c.body.trim() !== "";

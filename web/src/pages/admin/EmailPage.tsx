@@ -271,6 +271,7 @@ function EmailWorkspace({
               {missed.onSend && <strong>Nothing was sent just now. </strong>}
               Your words are still here. Save them as a new draft, or keep editing.
               {missed.why !== "changed" && " Check History to see if it went out."}
+              {missed.until && ` If it didn't, you can send it after ${draftTime(missed.until)}.`}
             </>
           }
           destructive={false}

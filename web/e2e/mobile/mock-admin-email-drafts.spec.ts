@@ -732,7 +732,54 @@ test("a draft someone else is still sending can't be sent as well", async ({ pag
   await confirmSend(page);
   await expect(page.getByRole("dialog")).toContainText("Someone started sending this draft");
   await expect(page.getByRole("dialog")).toContainText("Nothing was sent just now.");
+  await expect(page.getByRole("dialog")).toContainText("If it didn't, you can send it after");
+  // Nor can a copy of it, or its words once it is deleted.
+  await btn(page, "Save as new draft").click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await confirmSend(page);
+  await expect(page.getByRole("dialog")).toContainText("Someone started sending this draft");
+  await btn(page, "Keep editing").click();
+  await subject(page).fill("Mine");
+  await tab(page, "Drafts").click();
+  await btn(page, /^Delete draft/).last().click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete draft" }).click();
+  await expect.poll(() => m.drafts.length).toBe(1);
+  await tab(page, "Compose").click();
+  await confirmSend(page);
+  await expect(page.getByRole("dialog")).toContainText("Someone started sending this draft");
   expect(m.sends).toHaveLength(0);
+});
+
+test("your own unclear send can be tried again, after a reload too", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  m.sendReply = { status: 504, body: { error: "timeout" } };
+  await confirmSend(page);
+  await expect(page.getByText(/may have gone out/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/may already have been sent/)).toBeVisible();
+  m.sendReply = null;
+  await confirmSend(page);
+  await expect(page.getByText(/being sent to 2 contacts/)).toBeVisible();
+  expect(m.sends).toHaveLength(2);
+});
+
+test("someone added back stays in a copy, and someone new stays asked about when filters change", async ({ page }) => {
+  const m = await open(page, [draft("d1", { known_player_ids: ["p-1", "p-2"] })], "?draft=d1");
+  const isNew = page.getByText(/1 new person is on this list/);
+  await expect(isNew).toBeVisible();
+  await page.getByLabel("Search recipients").pressSequentially("ann");
+  await expect(isNew).toHaveCount(0);
+  await page.getByLabel("Search recipients").fill("");
+  await expect(isNew).toBeVisible();
+  await expect(page.getByText(/will go to/)).toContainText("1 contact");
+  await btn(page, "Reset removed").click();
+  await expect(page.getByText(/will go to/)).toContainText("2 contacts");
+  m.drafts[0].updated_at = "2026-12-21T10:00:00+00:00";
+  await btn(page, "Save draft").click();
+  await btn(page, "Save as new draft").click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await expect(page.getByText(/will go to/)).toContainText("2 contacts");
+  await expect(isNew).toBeVisible();
 });
 
 test("deleting an open draft that may have gone out keeps the warning with its words", async ({ page }) => {

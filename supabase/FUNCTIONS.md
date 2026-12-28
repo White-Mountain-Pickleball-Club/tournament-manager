@@ -82,8 +82,14 @@ codebase with an attachment, and Resend's `/emails/batch` endpoint does not
 accept attachments. So the function sends one `POST /emails` per recipient,
 paced (~550 ms apart, one 429 retry) to stay under Resend's default 2 req/s.
 To keep each invocation short it processes a **window** of recipients per call
-and the client loops on `nextCursor`. Recipients are sorted by lowercased email
-so windows never overlap or skip. The validation + single-send + pacing helpers
+and the client loops until `remaining` is 0. Each email is written to
+`contact_broadcast_recipients` the moment it is accepted, and a window only mails
+recipients not yet logged for the broadcast — so a send that stops anywhere
+(error, lost connection, closed tab) is carried on by passing its `broadcastId`
+with no one emailed twice. Each POST also carries Resend's `Idempotency-Key`
+(broadcast + player), covering an email whose reply was lost. `preview` with a
+`broadcastId` returns `resume` (subject, message, sent, pending); `failedEmails`
+names who a window missed, and `skip` keeps the loop from retrying them. Recipients are sorted by lowercased email. The validation + single-send + pacing helpers
 live in `_shared/attachments.ts` and are reused by `send-contact-broadcast`.
 
 **Request** (JSON; JWT in `Authorization` via `supabase.functions.invoke`):
@@ -94,25 +100,28 @@ live in `_shared/attachments.ts` and are reused by `send-contact-broadcast`.
   message,                       // plain text, blank line = paragraph
   attachment: { filename, contentBase64 },   // test/send; .pdf, ≤ 5 MB decoded
   consent: true,                 // send
-  cursor: 0, limit: 25,          // send; limit clamped 1..50
-  broadcastId }                  // send; required when cursor > 0
+  limit: 25,                     // send; clamped 1..50
+  broadcastId,                   // send/preview; omit to start, pass to carry on
+  skip: [emails] }               // send; addresses that failed earlier this run
 ```
 
 **Responses (200):**
 
-- `preview` → `{ mode, total, missingEmail, sample: [first 5 emails], fromAddress }`
+- `preview` → `{ mode, total, missingEmail, sample: [first 5 emails], fromAddress, resume }`
+  (`resume` is `{ broadcastId, subject, message, sent, pending }` when a
+  `broadcastId` of this org's summary send was passed, else `null`)
 - `test` → sends the real email (attachment included) to the caller → `{ mode, sentTo }`
-- `send` → cursor 0 creates the `contact_broadcasts` row, then sends
-  `recipients[cursor, cursor+limit)` → `{ mode, total, sent, failed, nextCursor, broadcastId }`
-  (`nextCursor` is `null` on the last window; pass `broadcastId` back on every
-  later call).
+- `send` → no `broadcastId` creates the `contact_broadcasts` row; then mails the next
+  `limit` recipients not yet logged → `{ mode, total, sent, failed, failedEmails,
+  alreadySent, remaining, nextCursor (legacy), broadcastId }`. `remaining` is 0 on
+  the last window; pass `broadcastId` back on every later call.
 
 **Errors** (`{ error, detail? }`): 401 `unauthorized`, 403
 `forbidden_org_staff_only`, 404 `tournament_not_found` / `broadcast_not_found`,
 400 `invalid_mode` / `tournament_id_required` / `subject_required` /
 `subject_too_long` / `attachment_required` / `attachment_invalid` /
-`attachment_too_large` / `consent_required` / `broadcast_id_required` /
-`no_recipients`, 500 `missing_resend_config`, 502 `send_failed` (test send).
+`attachment_too_large` / `consent_required` / `no_recipients`, 500 `missing_resend_config`, 502
+`send_failed` (test send).
 
 ## `send-contact-broadcast` — org-wide admin email, with optional PDF attachments
 

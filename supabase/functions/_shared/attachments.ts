@@ -104,14 +104,21 @@ export type SendResult = { ok: true; id: string | null } | { ok: false; error: s
 
 // One POST /emails. Never throws — a failure inside a window must not lose
 // the sent/failed count. A 429 gets exactly one retry after a pause.
-export async function sendOneEmail(apiKey: string, email: unknown): Promise<SendResult> {
+// `idempotencyKey` (optional) is sent as Resend's Idempotency-Key header, so a
+// repeat of the same key within 24h returns the first result instead of
+// emailing again — the guard for a reply that was lost after the email went out.
+export async function sendOneEmail(apiKey: string, email: unknown, idempotencyKey?: string): Promise<SendResult> {
   for (let attempt = 0; attempt < 2; attempt++) {
     let resp: Response;
     let bodyText: string;
     try {
       resp = await fetch(`${RESEND}/emails`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
+        },
         body: JSON.stringify(email),
       });
       bodyText = await resp.text();

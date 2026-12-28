@@ -182,7 +182,9 @@ export function SummaryEmailModal({
     : done
       ? "This send is finished, so the subject and message are fixed."
     : previewError
-      ? "The subject and message unlock once the attendee count loads."
+      ? PERMANENT_ERRORS.has(previewError)
+        ? "The subject and message are fixed because this can't be sent from here."
+        : "The subject and message unlock once the attendee count loads."
       : !preview
         ? "Loading the attendee count…"
         : nobody
@@ -338,7 +340,9 @@ export function SummaryEmailModal({
           Email the summary to attendees
         </h2>
         <p style={{ margin: "0 0 14px", fontSize: 13, color: inkSoft, lineHeight: 1.5 }}>
-          {!!preview && total === 0 && !resume && !started
+          {!!previewError && PERMANENT_ERRORS.has(previewError)
+            ? "The summary can't be emailed from here."
+            : !!preview && total === 0 && !resume && !started
             ? "There is nobody to email for this tournament yet."
             : missed.length > 0
             ? "The send finished, but some emails did not go through. Anyone already reached is skipped, so nobody gets this twice."
@@ -378,17 +382,18 @@ export function SummaryEmailModal({
         </div>
         )}
         {!previewError && !!preview && total === 0 && (
-          <p style={{ fontSize: 13, color: inkSoft, margin: "0 0 14px", lineHeight: 1.5 }}>
-            {preview.missingEmail > 0
-              ? "Everyone registered is missing an email address, so there is nobody to send to. Add their emails on the "
-              : "No one has registered yet, so there is nobody to send to. Registrations show on the "}
-            {orgSlug && tournamentSlug ? (
-              <Link to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/attendees`} style={{ color: "inherit", fontWeight: 600, textDecoration: "underline" }}>Attendees page</Link>
-            ) : (
-              "Attendees page"
+          <div style={{ margin: "0 0 14px" }}>
+            <p style={{ fontSize: 13, color: inkSoft, margin: 0, lineHeight: 1.5 }}>
+              {preview.missingEmail > 0
+                ? "Everyone registered is missing an email address, so there is nobody to send to."
+                : "No one has registered yet, so there is nobody to send to."}
+            </p>
+            {orgSlug && tournamentSlug && (
+              <Link to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/attendees`} style={{ ...ctaSecondaryStyle, display: "inline-flex", alignItems: "center", minHeight: 44, marginTop: 8 }}>
+                Open the Attendees page
+              </Link>
             )}
-            {"."}
-          </p>
+          </div>
         )}
 
         <PdfLettersNotice content={[header, summary, note]} style={{ fontSize: 13, marginBottom: 14 }}>

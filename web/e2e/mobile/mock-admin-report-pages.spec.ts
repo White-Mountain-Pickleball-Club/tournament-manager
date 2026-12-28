@@ -87,6 +87,12 @@ test("summary: every button is in the first screenful while results are unfinish
     const box = (await page.getByRole("button", { name }).boundingBox())!;
     expect(box.y + box.height, name).toBeLessThanOrEqual(844);
   }
+  // The note is further down, so the intro takes you to it.
+  const add = page.getByRole("button", { name: "Add a note", exact: true });
+  expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await add.click();
+  await expect(page.getByLabel("A note to the client (optional)")).toBeFocused();
+  await expect(page.getByLabel("A note to the client (optional)")).toBeInViewport({ ratio: 1 });
 });
 
 test("summary email: a send that stops says so in plain words", async ({ page }) => {

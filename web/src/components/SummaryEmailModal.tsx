@@ -158,7 +158,9 @@ export function SummaryEmailModal({
           console.error("summary send", await readFnError(error));
           // "At least": the group going out when it stopped may have gone too.
           setSendError(
-            `The send stopped. At least ${sent} of ${total} ${total === 1 ? "email" : "emails"} went out. Sending again starts over from the first person.`,
+            `The send stopped. ${
+              sent > 0 ? `At least ${sent} of ${total} emails went out.` : "Some emails may have gone out."
+            } Sending again starts over from the first person.`,
           );
           return;
         }

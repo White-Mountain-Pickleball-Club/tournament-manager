@@ -196,6 +196,13 @@ export default function TournamentSummaryPage() {
     return tournament && org ? reportHeader(tournament, org.name) : null;
   }, [tournament, org]);
 
+  // The note sits under the buttons, often below the first screenful.
+  const goToNote = () => {
+    const field = document.getElementById("summary-note");
+    field?.scrollIntoView({ block: "center" });
+    field?.focus({ preventScroll: true });
+  };
+
   const copyText = async () => {
     if (!summary || !header) return;
     const text = summaryAsText(header, summary, note);
@@ -258,8 +265,9 @@ export default function TournamentSummaryPage() {
         <h1 style={displayHeading}>Summary report</h1>
         <p style={{ color: inkSoft, fontSize: 15, margin: "0 0 18px", maxWidth: 620, lineHeight: 1.55 }}>
           The end-of-tournament wrap-up for your client: every bracket and its
-          winners, the headline numbers, and the fun facts. Add a note below if
-          you like, then email it to every attendee, download the PDF, print
+          winners, the headline numbers, and the fun facts.{" "}
+          <button type="button" onClick={goToNote} style={noteLink}>Add a note</button>{" "}
+          if you like, then email it to every attendee, download the PDF, print
           it or copy it as text.
         </p>
 
@@ -366,6 +374,22 @@ export default function TournamentSummaryPage() {
     </div>
   );
 }
+
+// Reads as part of the sentence. The padding makes it thumb-sized and the
+// margin gives that height back, so the lines don't spread.
+const noteLink: CSSProperties = {
+  display: "inline-block",
+  font: "inherit",
+  fontWeight: 700,
+  color: ink,
+  background: "none",
+  border: "none",
+  textDecoration: "underline",
+  textUnderlineOffset: 3,
+  cursor: "pointer",
+  padding: "11px 4px",
+  margin: "-11px -4px",
+};
 
 const panelWrap: CSSProperties = {
   border: `1px solid ${rule}`,

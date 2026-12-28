@@ -10,7 +10,7 @@ import {
   rule,
   ruleSoft,
   courtRed,
-  courtGreen,
+  successFg,
   warnBg,
   warnFg,
   dangerBg,
@@ -43,7 +43,7 @@ export type Colors = {
   rule: RGB;
   ruleSoft: RGB;
   courtRed: RGB;
-  courtGreen: RGB;
+  successFg: RGB;
   warnBg: RGB;
   warnFg: RGB;
   dangerBg: RGB;
@@ -82,7 +82,7 @@ export async function createSheet(meta: { title: string; subject: string; author
     rule: hex(rule),
     ruleSoft: hex(ruleSoft),
     courtRed: hex(courtRed),
-    courtGreen: hex(courtGreen),
+    successFg: hex(successFg),
     warnBg: hex(warnBg),
     warnFg: hex(warnFg),
     dangerBg: hex(dangerBg),
@@ -131,7 +131,16 @@ export function pad2(n: number): string {
 // team name, the narrow no-break space Intl puts before "AM") would make
 // pdf-lib throw, so every string passes through here first: keep what
 // WinAnsi has, decompose accented / compatibility characters to a
-// printable base, and drop the rest.
+// printable base, and drop symbols. A letter with no base here (Cyrillic,
+// Chinese) becomes "?", so a name never vanishes; `pdfLosesLetters` lets the
+// page say so.
+
+// Latin letters Unicode doesn't decompose.
+const LATIN: Record<string, string> = { Ł: "L", ł: "l", Đ: "D", đ: "d", ı: "i", Ħ: "H", ħ: "h", Ŧ: "T", ŧ: "t", Ŋ: "N", ŋ: "n", ẞ: "SS", Ə: "E", ə: "e" };
+
+export function pdfLosesLetters(s: string): boolean {
+  return [...s].some((ch) => /\p{L}/u.test(ch) && clean(ch) === "?");
+}
 
 export const WINANSI_EXTRA = new Set(
   "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ".split("").map((c) => c.codePointAt(0) as number),
@@ -166,10 +175,9 @@ export function clean(s: string): string {
       out += "-"; // → (never used by our own copy, but a team name might)
       continue;
     }
-    for (const part of ch.normalize("NFKD")) {
-      const pc = part.codePointAt(0) as number;
-      if (encodable(pc)) out += part;
-    }
+    const base =
+      LATIN[ch] ?? [...ch.normalize("NFKD")].filter((part) => encodable(part.codePointAt(0) as number)).join("");
+    out += base || (/\p{L}/u.test(ch) ? "?" : "");
   }
   return out;
 }
@@ -394,7 +402,7 @@ export function sectionTitle(s: Sheet, title: string, firstBlockHeight: number):
 
 export function drawMasthead(s: Sheet, header: ReportHeader, eyebrow: string): void {
   const { regular, bold } = s.fonts;
-  s.tracked(eyebrow, MARGIN, Sheet.baseline(s.y, EYEBROW.size, EYEBROW.lh), EYEBROW.size, bold, s.c.courtGreen, EYEBROW.tracking);
+  s.tracked(eyebrow, MARGIN, Sheet.baseline(s.y, EYEBROW.size, EYEBROW.lh), EYEBROW.size, bold, s.c.successFg, EYEBROW.tracking);
   s.y -= EYEBROW.lh + 2;
 
   s.flow(wrap(header.tournamentName, bold, TITLE.size, CONTENT_W), MARGIN, TITLE.size, TITLE.lh, bold, s.c.ink);

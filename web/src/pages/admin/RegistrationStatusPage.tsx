@@ -2,12 +2,15 @@ import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
+import { LoadRetry } from "../../components/LoadRetry";
 import { RegistrationStatusReport } from "../../components/RegistrationStatusReport";
 import { downloadFile } from "../../lib/downloadFile";
 import type { PricingTier } from "../../lib/pricingTiers";
 import { SPOT_HOLDING_STATUSES } from "../../lib/registrationStatus";
 import { buildStatusSheet, type SheetEvent, type SheetInvite, type StatusSheet } from "../../lib/registrationStatusSheet";
 import { fetchAll, reportHeader, TOURNAMENT_WITH_VENUE, type TournamentRow } from "../../lib/reportData";
+import { pdfLosesLetters } from "../../lib/pdfSheet";
+import { plainReason } from "../../lib/refused";
 import { REG_COLUMNS, type WaitlistReg } from "../../lib/waitlist";
 import { displayHeading } from "./contactsUi";
 import {
@@ -19,6 +22,7 @@ import {
   inkSoft,
   rule,
   statusPanelStyle,
+  tapTarget,
 } from "../../lib/publicTheme";
 
 // One sheet that answers "how are sign-ups going?", to print or to email as a
@@ -26,7 +30,7 @@ import {
 // numbers missing looks just like a finished one once it is on paper.
 
 type Loaded = { key: string; tournament: TournamentRow; status: StatusSheet };
-type Failed = { key: string; error: string };
+type Failed = { key: string; page: string; error: string };
 
 async function load(orgId: string, slug: string): Promise<{ tournament: TournamentRow; status: StatusSheet }> {
   const { data, error } = await supabase
@@ -112,13 +116,14 @@ export default function RegistrationStatusPage() {
   const [shares] = useState(() => canShare(new File(["%PDF"], "a.pdf", { type: "application/pdf" })));
 
   const orgId = org?.id;
-  const key = `${orgId}/${tournamentSlug}/${attempt}`;
+  const place = `${orgId}/${tournamentSlug}`;
+  const key = `${place}/${attempt}`;
   useEffect(() => {
     if (!orgId || !tournamentSlug) return;
     let cancelled = false;
     load(orgId, tournamentSlug).then(
       (r) => !cancelled && setResult({ key, ...r }),
-      (e: unknown) => !cancelled && setResult({ key, error: e instanceof Error ? e.message : "Unknown error" }),
+      (e: unknown) => !cancelled && setResult({ key, page: place, error: e instanceof Error ? e.message : "Unknown error" }),
     );
     // Fetched ahead: a phone only opens its share sheet right after a tap.
     void import("../../lib/registrationStatusPdf").catch(() => undefined);
@@ -126,10 +131,12 @@ export default function RegistrationStatusPage() {
     return () => {
       cancelled = true;
     };
-  }, [orgId, tournamentSlug, key]);
+  }, [orgId, tournamentSlug, place, key]);
 
   const now = result?.key === key ? result : null;
   const loaded = now && "status" in now ? now : null;
+  // Stays up while a retry runs, so the button can say so and keep focus.
+  const failed = result && "error" in result && result.page === place ? result : null;
   const header = useMemo(() => (loaded && org ? reportHeader(loaded.tournament, org.name) : null), [loaded, org]);
 
   if (!org) return null;
@@ -160,6 +167,7 @@ export default function RegistrationStatusPage() {
     }
   };
 
+  const lossy = !!loaded && pdfLosesLetters(JSON.stringify([header, loaded.status]));
   const noEvents = loaded?.status.events.length === 0;
   const ready = !!loaded && !noEvents;
   const primary = shares ? "Share PDF" : "Download PDF";
@@ -171,13 +179,12 @@ export default function RegistrationStatusPage() {
         How sign-ups are going, to print or email. It names players but leaves out emails, phone numbers and prices.
       </p>
 
-      {now && "error" in now ? (
-        <div style={statusPanelStyle("danger")} role="alert">
-          <p style={{ margin: "0 0 10px" }}>Couldn't load the registrations: {now.error}</p>
-          <button type="button" onClick={() => setAttempt((n) => n + 1)} style={{ ...ctaSecondaryStyle, minHeight: 44 }}>
-            Try again
-          </button>
-        </div>
+      {failed ? (
+        <LoadRetry
+          text={`Couldn't load the registrations: ${plainReason(failed.error)}`}
+          onRetry={() => setAttempt((n) => n + 1)}
+          retrying={!now}
+        />
       ) : (
         <>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
@@ -198,16 +205,29 @@ export default function RegistrationStatusPage() {
               Print
             </button>
           </div>
+          {ready && lossy && (
+            <div style={{ ...statusPanelStyle("info"), marginBottom: 12 }}>
+              The PDF can't show some of the letters in these names and puts "?" in their place. Print shows them all,
+              and its Save as PDF makes a file you can email.
+            </div>
+          )}
           <div aria-live="polite">
             {said && <div style={{ ...statusPanelStyle(said.tone), marginBottom: 16 }}>{said.text}</div>}
           </div>
           {noEvents ? (
             <div style={statusPanelStyle("info")}>
-              There is nothing to print until this tournament has an event.{" "}
+              There is nothing to print until this tournament has an event.
               {/* Only owners and admins can add one. */}
-              {role === "staff" ? "An owner or admin can add one." : <Link to={`/admin/${org.slug}/tournaments/${loaded.tournament.slug}/events/new`} style={{ color: "inherit", fontWeight: 700 }}>
-                Add an event
-              </Link>}
+              {role === "staff" ? (
+                " An owner or admin can add one."
+              ) : (
+                <Link
+                  to={`/admin/${org.slug}/tournaments/${loaded.tournament.slug}/events/new`}
+                  style={{ ...ctaSecondaryStyle, ...tapTarget, display: "flex", width: "fit-content", marginTop: 10 }}
+                >
+                  Add an event
+                </Link>
+              )}
             </div>
           ) : loaded && header ? (
             <RegistrationStatusReport header={header} status={loaded.status} />

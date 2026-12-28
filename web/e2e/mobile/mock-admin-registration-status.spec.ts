@@ -109,6 +109,8 @@ test("a failed load shows no numbers and can be tried again", async ({ page }) =
   await expect(page.getByRole("alert")).toContainText("Couldn't load the registrations");
   await expect(page.locator(".status-sheet")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Print" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
   down = false;
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(total(page, "Players")).toHaveText("16");
@@ -118,6 +120,10 @@ test("no events, no sign-ups, cancelled", async ({ page }) => {
   await open(page, { events: [] });
   await expect(page.getByText("nothing to print until")).toBeVisible();
   await expect(page.getByRole("button", { name: "Print" })).toBeDisabled();
+  expect((await page.getByRole("link", { name: "Add an event" }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await open(page, { status: "cancelled" });
+  await expect(page.getByRole("heading", { name: "On the waitlist · 3 players, 2 places in line" })).toBeVisible();
+  await expect(page.getByText("will be offered a spot")).toHaveCount(0);
   await open(page, { regs: [], status: "cancelled" });
   await expect(page.getByText(/^CANCELLED/)).toBeVisible();
   await expect(page.getByText("Nobody has signed up yet.")).toHaveCount(3);
@@ -128,6 +134,8 @@ test("is in All tools and linked from Attendees", async ({ page }) => {
   await open(page);
   await page.locator("#stage-home").getByRole("button", { name: "All tools" }).click();
   await (await reveal(page.getByRole("region", { name: "All tools" }), "Attendees")).click();
-  await page.getByRole("link", { name: "Registration status sheet" }).click();
+  const link = page.getByRole("link", { name: "Registration status sheet" });
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await link.click();
   await expect(page).toHaveURL(new RegExp(`${url}$`));
 });

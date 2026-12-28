@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { ink, inkSoft, rule, courtGreen, bodyFontStack, displayFontStack, headingFontStack } from "./publicTheme";
+import { ink, inkSoft, rule, successFg, bodyFontStack, displayFontStack, headingFontStack } from "./publicTheme";
 
 // The look of the paper sheets organizers print and send (tournament summary,
 // registration status), so they read as one family.
@@ -19,7 +19,7 @@ export const eyebrow: CSSProperties = {
   fontSize: 12,
   letterSpacing: "0.14em",
   textTransform: "uppercase",
-  color: courtGreen,
+  color: successFg,
   marginBottom: 4,
 };
 

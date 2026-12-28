@@ -70,6 +70,7 @@ export function fmtWhen(d: Date): string {
     weekday: "short",
     month: "short",
     day: "numeric",
+    year: "numeric",
     hour: "numeric",
     minute: "2-digit",
   });
@@ -293,6 +294,22 @@ export function buildStatusSheet(input: {
 }
 
 const plural = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
+
+/** Ties the Players total to a list that has one row per team. */
+export function whosInTitle(s: StatusSheet): string {
+  const players = plural(s.totals.players, "player");
+  return `Who's in · ${s.events.every((e) => e.singles) ? players : `${players} in ${plural(s.totals.teams, "team")}`}`;
+}
+
+/** A waiting pair is two players but one place in line. */
+export function waitlistTitle(s: StatusSheet): string {
+  const places = s.events.reduce((n, e) => n + e.line.length, 0);
+  const players = plural(s.totals.waitlist, "player");
+  return `On the waitlist · ${places === s.totals.waitlist ? players : `${players}, ${plural(places, "place")} in line`}`;
+}
+
+export const REPEATS = "Anyone in more than one event is listed under each.";
+export const LINE_ORDER = "In the order they will be offered a spot.";
 
 /** "12 of 16", or "12, no limit". */
 export function teamsText(e: EventLine): string {

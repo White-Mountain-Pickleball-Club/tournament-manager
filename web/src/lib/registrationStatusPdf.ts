@@ -21,6 +21,10 @@ import {
   fmtWhen,
   spotsText,
   teamsText,
+  waitlistTitle,
+  whosInTitle,
+  LINE_ORDER,
+  REPEATS,
   type EventLine,
   type StatusSheet,
 } from "./registrationStatusSheet";
@@ -68,22 +72,33 @@ export async function renderStatusPdf(header: ReportHeader, status: StatusSheet)
     }
   }
 
+  if (status.events.length > 0) {
+    sectionTitle(s, whosInTitle(status), 60);
+    if (status.overlap) s.flow([REPEATS], MARGIN, SMALL.size, 16, regular, s.c.inkSoft);
+  }
   for (const e of status.events) {
     drawRows(
       s,
-      `Who's in: ${e.name}`,
+      e.name,
       e.teams.map((team) => ({ name: team.name, detail: team.notes.join(" · ") })),
       "Nobody has signed up yet.",
       eventHeadline(e),
     );
   }
-  for (const e of status.events.filter((x) => x.line.length > 0)) {
+  const lines = status.events.filter((x) => x.line.length > 0);
+  if (lines.length > 0) {
+    sectionTitle(s, waitlistTitle(status), 60);
+    // Nobody is offered anything once it is called off.
+    if (!status.cancelled) s.flow([LINE_ORDER], MARGIN, SMALL.size, 16, regular, s.c.inkSoft);
+  }
+  for (const e of lines) {
     drawRows(
       s,
-      `On the waitlist: ${e.name}`,
+      e.name,
       e.line.map((name, i) => ({ name: `${i + 1}. ${name}`, detail: "" })),
       "",
-      "In the order they will be offered a spot",
+      undefined,
+      "waitlist, continued",
     );
   }
 
@@ -163,6 +178,7 @@ function drawRows(
   rows: { name: string; detail: string }[],
   empty: string,
   sub?: string,
+  more = "continued",
 ): void {
   const { regular, bold } = s.fonts;
   const nameW = CONTENT_W * 0.52;
@@ -187,13 +203,22 @@ function drawRows(
     s.space(4);
     s.flow([empty], MARGIN, ROW.size, ROW.lh, regular, s.c.inkSoft);
   }
-  for (const r of laid) {
+  laid.forEach((r, i) => {
+    // The last two rows stay together, and a new page says whose list it is.
+    const need = r.h + (i > 0 && i === laid.length - 2 ? laid[i + 1].h : 0);
+    if (i > 0 && need > s.remaining) {
+      s.newPage();
+      s.flow(wrap(`${title} (${more})`, bold, 12.5, CONTENT_W), MARGIN, 12.5, 16, bold, s.c.ink);
+      s.space(3);
+      s.hr(s.y, 1, s.c.ink);
+      s.space(1);
+    }
     s.ensure(r.h);
     const top = s.y - PAD;
     s.lines(r.name, MARGIN, top, ROW.size, ROW.lh, regular, s.c.ink);
     s.lines(r.detail, MARGIN + nameW + 10, top, SMALL.size, ROW.lh, bold, s.c.ink);
     s.y -= r.h;
     s.hr(s.y, 0.5, s.c.inkMuted);
-  }
+  });
   s.space(18);
 }

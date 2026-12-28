@@ -8,6 +8,10 @@ import {
   fmtWhen,
   spotsText,
   teamsText,
+  waitlistTitle,
+  whosInTitle,
+  LINE_ORDER,
+  REPEATS,
   type StatusSheet,
 } from "../lib/registrationStatusSheet";
 import { SheetMasthead } from "./SheetMasthead";
@@ -135,7 +139,8 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
 
       {status.events.length > 0 && (
         <section id="status-teams" tabIndex={-1} style={section}>
-          <h2 style={h2}>Who's in</h2>
+          <h2 style={h2}>{whosInTitle(status)}</h2>
+          {status.overlap && <p style={{ ...quiet, margin: "0 0 8px" }}>{REPEATS}</p>}
           {status.events.map((e) => (
             <div key={e.id} id={`status-event-${e.id}`} tabIndex={-1} style={{ marginBottom: 20 }}>
               <h3 style={h3}>{e.name}</h3>
@@ -161,8 +166,8 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
 
       {lines.length > 0 && (
         <section id="status-waitlist" tabIndex={-1} style={section}>
-          <h2 style={h2}>On the waitlist · {t.waitlist}</h2>
-          <p style={{ ...quiet, margin: "0 0 8px" }}>In the order they will be offered a spot.</p>
+          <h2 style={h2}>{waitlistTitle(status)}</h2>
+          {!status.cancelled && <p style={{ ...quiet, margin: "0 0 8px" }}>{LINE_ORDER}</p>}
           {lines.map((e) => (
             <div key={e.id} style={{ marginBottom: 16 }}>
               <h3 style={h3}>{e.name}</h3>

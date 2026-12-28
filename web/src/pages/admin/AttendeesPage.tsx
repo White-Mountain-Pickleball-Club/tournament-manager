@@ -38,6 +38,7 @@ import {
   infoBorder,
   infoFg,
   ctaSecondaryStyle,
+  tapTarget,
 } from "../../lib/publicTheme";
 import { PlayerLink } from "../../components/PlayerLink";
 import { playerManagePath } from "../../lib/playerReturn";
@@ -511,13 +512,13 @@ export default function AttendeesPage() {
               RosterExportModal for why this previews before it prints. */}
           <button
             onClick={() => setExporting(true)}
-            style={{ ...ctaSecondaryStyle, fontSize: 13, padding: "8px 14px" }}
+            style={{ ...ctaSecondaryStyle, ...tapTarget, fontSize: 13, padding: "8px 14px" }}
           >
             Download list
           </button>
           <Link
             to={`/admin/${org.slug}/tournaments/${tournament.slug}/registration-status`}
-            style={{ ...ctaSecondaryStyle, fontSize: 13, padding: "8px 14px" }}
+            style={{ ...ctaSecondaryStyle, ...tapTarget, fontSize: 13, padding: "8px 14px" }}
           >
             Registration status sheet
           </Link>
@@ -534,6 +535,8 @@ export default function AttendeesPage() {
                 fontSize: 13,
                 fontFamily: bodyFontStack,
                 minWidth: 240,
+                minHeight: 44,
+                boxSizing: "border-box",
               }}
             />
           )}
@@ -1125,6 +1128,7 @@ function SingleEntryRow({
 function viewTabStyle(active: boolean): CSSProperties {
   return {
     padding: "6px 14px",
+    minHeight: 44,
     fontSize: 13,
     fontFamily: bodyFontStack,
     fontWeight: active ? 600 : 400,
@@ -1433,7 +1437,11 @@ const attendeeCardStyle: CSSProperties = {
   background: "#fff",
 };
 
+// Phones get thumb-sized buttons; the desktop table keeps its dense rows.
+const phoneTap: CSSProperties = isNarrowViewport ? { minHeight: 44, minWidth: 44 } : {};
+
 const eventChipStyle: CSSProperties = {
+  ...phoneTap,
   padding: "2px 8px",
   background: infoBg,
   color: infoFg,
@@ -1472,6 +1480,7 @@ const tdStyle: CSSProperties = {
 };
 
 const editBtnStyle: CSSProperties = {
+  ...phoneTap,
   padding: "4px 12px",
   background: "#fff",
   color: courtBlue,

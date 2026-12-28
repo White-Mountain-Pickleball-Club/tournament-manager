@@ -101,13 +101,13 @@ function drawNote(s: Sheet, note: string): void {
     s.ensure(boxH);
     const top = s.y;
     s.card(MARGIN, top, CONTENT_W, boxH, 6, s.c.cream, s.c.ruleSoft);
-    s.tracked("A note from your tournament director", MARGIN + padX, Sheet.baseline(top - padY, EYEBROW.size, EYEBROW.lh), EYEBROW.size, bold, s.c.courtGreen, EYEBROW.tracking);
+    s.tracked("A note from your tournament director", MARGIN + padX, Sheet.baseline(top - padY, EYEBROW.size, EYEBROW.lh), EYEBROW.size, bold, s.c.successFg, EYEBROW.tracking);
     s.lines(lines, MARGIN + padX, top - padY - EYEBROW.lh - 3, BODY.size, BODY.lh, regular, s.c.ink);
     s.y = top - boxH;
   } else {
     // A note longer than a page can't sit in one card — flow it plain.
     s.ensure(EYEBROW.lh + BODY.lh * 2);
-    s.tracked("A note from your tournament director", MARGIN, Sheet.baseline(s.y, EYEBROW.size, EYEBROW.lh), EYEBROW.size, bold, s.c.courtGreen, EYEBROW.tracking);
+    s.tracked("A note from your tournament director", MARGIN, Sheet.baseline(s.y, EYEBROW.size, EYEBROW.lh), EYEBROW.size, bold, s.c.successFg, EYEBROW.tracking);
     s.y -= EYEBROW.lh + 3;
     s.flow(lines, MARGIN, BODY.size, BODY.lh, regular, s.c.ink);
   }

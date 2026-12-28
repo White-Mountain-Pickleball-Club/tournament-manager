@@ -314,6 +314,7 @@ export default function TournamentSummaryPage() {
               path={`/t/${org.slug}/${tournament.slug}/recap`}
               label="Recap page ↗"
               copyLabel="Copy recap link"
+              tall
             />
           )}
           <span style={{ fontSize: 12.5, color: inkSoft }}>

@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { PDFDocument } from "pdf-lib";
+import { clean, pdfLosesLetters } from "./pdfSheet";
 import { renderStatusPdf, statusPdfFilename } from "./registrationStatusPdf";
 import {
   buildStatusSheet,
   eventHeadline,
+  waitlistTitle,
+  whosInTitle,
   registrationLine,
   spotsText,
   type SheetEvent,
@@ -116,6 +119,13 @@ describe("teams, counted the way the bracket fills", () => {
 });
 
 describe("words", () => {
+  it("titles say how players turn into rows", () => {
+    const s = build([...pair("A", "B"), ...pair("C", "D", { status: "waitlisted" })]);
+    expect(whosInTitle(s)).toBe("Who's in · 2 players in 1 team");
+    expect(waitlistTitle(s)).toBe("On the waitlist · 2 players, 1 place in line");
+    expect(whosInTitle(build([reg("A")], { events: [event("e", { format: "singles" })] }))).toBe("Who's in · 1 player");
+  });
+
   it("never says a free tournament is unpaid", () => {
     const s = build([reg("A", { status: "pending_payment" })], { tiers: [tier(0)] });
     expect(s.unpaidLabel).toBe("Not confirmed yet");
@@ -148,6 +158,12 @@ describe("words", () => {
 });
 
 describe("the PDF", () => {
+  it("never drops a letter silently", () => {
+    expect(clean("Łukasz Wałęsa, Nguyễn, Đỗ, Zoë 🏓")).toBe("Lukasz Walesa, Nguyen, Do, Zoë ");
+    expect(clean("Иван 明")).toBe("???? ?");
+    expect(["Łukasz", "Zoë 🏓", "Who?"].some(pdfLosesLetters)).toBe(false);
+    expect(["Иван", "明 李"].every(pdfLosesLetters)).toBe(true);
+  });
   const header = {
     tournamentName: "Winter Open", orgName: "Demo", startsAt: "2027-01-10T09:00:00", endsAt: "2027-01-10T17:00:00",
     venueName: null, venueAddress: null,

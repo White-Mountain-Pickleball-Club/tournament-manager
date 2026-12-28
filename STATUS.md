@@ -4945,3 +4945,7 @@ Three failures, both in the tests, not the app: the dialog-centering test hardco
 - `SummaryEmailModal`: remembers the send (localStorage id), "Finish sending — N left", names missed addresses with "Send to just the N missed", confirmation is inline (no second dialog), sticky action bar, 44px targets.
 - Two PRs (FN + UX), both base main. Design critic passed on the 12th round (verdicts in `.design/verdicts/`).
 - Next: merge FN first (deploys the function), then UX; validate on the PR preview.
+
+## 2026-12-28 — Builder rework on the summary-email dialog PR (card 1465, PR 1467)
+
+Merged `main` into `feature/issue-1461-summary-resume-ux` (conflict in `SummaryEmailModal.tsx`: kept the finish-a-stopped-send flow, reused `PdfLettersNotice` and `LoadRetry`). Design critic took nine passes; fixes: plain-word errors with the raw code in the console, retry advice only for transient errors, zero-attendee empty state linking to Attendees, one "Finish sending" label, only the buttons are sticky. PASS verdict committed. Next: reviewer re-reviews on push; function PR must deploy before the preview can exercise a real send.

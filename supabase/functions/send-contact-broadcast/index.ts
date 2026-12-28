@@ -30,7 +30,7 @@
 //
 // Body: {
 //   organizationId, subject, body, consent: true,
-//   playerIds?: string[],             restrict to this subset
+//   playerIds?: string[],             restrict to this subset; empty = no_recipients
 //   bodyIsHtml?: boolean, replyTo?: string,
 //   attachments?: { filename, contentBase64 }[],
 //                                     PDF only; max 3 files, 5 MB total decoded
@@ -44,7 +44,9 @@
 //                           — sent/failed are for THIS window; nextCursor null on the last.
 // Errors: { error: code, detail? } — 400 attachment_invalid / attachment_too_large /
 //         too_many_attachments / broadcast_id_required, 404 broadcast_not_found,
-//         502 when Resend accepted nothing (the broadcast row is removed).
+//         502 "… no emails went out …" when Resend refused every email (the broadcast
+//         row is removed); 502 UNCERTAIN_SEND when none is known to have gone out
+//         but some may have (the row stays, and so must the caller's warning).
 //
 // Required secrets (auto-injected): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
 // Required secrets (already set):   RESEND_API_KEY, RESEND_FROM_ADDRESS.
@@ -55,6 +57,8 @@ import { renderEmailHtml, escapeHtml } from "../_shared/email-layout.ts";
 import { makeUnsubToken, unsubscribeUrl } from "../_shared/unsubscribe.ts";
 import { parseAttachments, sendOneEmail, sleep, clampInt, SEND_SPACING_MS } from "../_shared/attachments.ts";
 import type { Attachment } from "../_shared/attachments.ts";
+import { chooseRecipients, sendBatch, UNCERTAIN_SEND } from "../_shared/broadcastDelivery.ts";
+import type { Recipient } from "../_shared/broadcastDelivery.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -63,7 +67,6 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
-const RESEND = "https://api.resend.com";
 const MAX_RECIPIENTS = 3000;
 const BATCH_SIZE = 100; // Resend /emails/batch caps at 100 per call.
 // Anyone whose registration isn't over (cancelled / refunded / withdrawn),
@@ -98,7 +101,6 @@ type Body = {
   limit?: number;
   broadcastId?: string;
 };
-type Recipient = { playerId: string; email: string; first: string; last: string };
 
 // Lightweight email shape check — enough to reject obvious garbage in a
 // user-supplied reply-to without pulling in a validation library.
@@ -149,6 +151,11 @@ Deno.serve(async (req: Request) => {
     if (!subject || !subject.trim()) return json({ error: "subject is required" }, 400);
     if (!body || !body.trim()) return json({ error: "body is required" }, 400);
     if (consent !== true) return json({ error: "consent_required" }, 400);
+    // Only a missing playerIds means everyone. An empty or unreadable one is a
+    // selection that went wrong, and must never reach the whole club.
+    if (playerIds != null && (!Array.isArray(playerIds) || playerIds.length === 0)) {
+      return json({ error: "no_recipients" }, 400);
+    }
     // Per-send reply-to override (optional). Validate its shape if present.
     const replyToOverride = typeof replyTo === "string" ? replyTo.trim() : "";
     if (replyToOverride && !EMAIL_RE.test(replyToOverride)) {
@@ -214,11 +221,7 @@ Deno.serve(async (req: Request) => {
     //     to the selected subset if playerIds was provided. Unsubscribed and
     //     no-email people are already excluded, so a selected-but-unsubscribed
     //     player is dropped here regardless of what the client sent. ─────
-    let recipients = await buildRecipients(admin, organizationId);
-    if (Array.isArray(playerIds) && playerIds.length > 0) {
-      const wanted = new Set(playerIds);
-      recipients = recipients.filter((r) => wanted.has(r.playerId));
-    }
+    const recipients = chooseRecipients(await buildRecipients(admin, organizationId), playerIds ?? undefined);
     if (recipients.length === 0) return json({ error: "no_recipients" }, 400);
     if (recipients.length > MAX_RECIPIENTS) {
       return json({ error: `too_many_recipients (max ${MAX_RECIPIENTS})` }, 400);
@@ -254,11 +257,7 @@ Deno.serve(async (req: Request) => {
     //      call. /emails/batch can't carry files, and per-recipient sends
     //      are rate-limited, so the client loops on nextCursor. ──────────
     if (windowed) {
-      // Deterministic order so every window slices the same list. Emails are
-      // already lowercased and unique per recipient; playerId breaks any tie.
-      recipients.sort((a, b) =>
-        a.email < b.email ? -1 : a.email > b.email ? 1 : a.playerId < b.playerId ? -1 : a.playerId > b.playerId ? 1 : 0,
-      );
+      // chooseRecipients sorts, so every window slices the same list.
       const total = recipients.length;
 
       let broadcastId: string;
@@ -286,6 +285,7 @@ Deno.serve(async (req: Request) => {
 
       let sent = 0;
       let failed = 0;
+      let uncertain = false;
       let firstError: string | null = null;
       const logRows: { broadcast_id: string; player_id: string; email: string; resend_email_id: string | null }[] = [];
       for (let i = 0; i < page.length; i++) {
@@ -300,6 +300,7 @@ Deno.serve(async (req: Request) => {
           // the rest of the window. Recipient rows are only written for
           // accepted sends (a row reads as "sent" forever).
           failed++;
+          if (result.uncertain) uncertain = true;
           if (!firstError) firstError = result.error;
           console.error(`broadcast send failed for ${r.email}: ${result.error}`);
         }
@@ -313,24 +314,19 @@ Deno.serve(async (req: Request) => {
 
       const nextCursor = end < total ? end : null;
 
-      // Nothing accepted across the WHOLE send → surface the error and don't
-      // leave a phantom broadcast on the status page. Only knowable on the last
-      // window (an earlier window sending 0 may still be followed by successes),
-      // and only when no window at all produced a recipient row.
+      // Nothing accepted across the WHOLE send → surface the error. Only knowable
+      // on the last window. A send of one window that was refused outright leaves
+      // no broadcast on the status page; how an earlier window's refusals came
+      // about isn't known here, so a longer send is never called clean.
       if (nextCursor === null && sent === 0) {
         const { count, error: countErr } = await admin
           .from("contact_broadcast_recipients")
           .select("id", { count: "exact", head: true })
           .eq("broadcast_id", broadcastId);
         if (!countErr && count === 0) {
+          if (uncertain || cursor > 0) return json({ error: UNCERTAIN_SEND, detail: firstError }, 502);
           await admin.from("contact_broadcasts").delete().eq("id", broadcastId);
-          return json(
-            {
-              error: `Resend rejected the send — no emails went out. ${firstError ?? ""}`.trim(),
-              detail: firstError,
-            },
-            502,
-          );
+          return json({ error: `Resend rejected the send — no emails went out. ${firstError ?? ""}`.trim(), detail: firstError }, 502);
         }
       }
 
@@ -364,33 +360,29 @@ Deno.serve(async (req: Request) => {
     // masquerading as a successful one (the usual cause is an unverified
     // sending domain or a test-mode API key — both come back verbatim here).
     let firstError: string | null = null;
+    let uncertain = false;
     for (let start = 0; start < recipients.length; start += BATCH_SIZE) {
       const chunk = recipients.slice(start, start + BATCH_SIZE);
 
       // One email object per recipient, each with its own unsubscribe link.
       const emails = await Promise.all(chunk.map((r) => buildEmail(r, broadcastId)));
 
-      let ids: (string | null)[];
-      try {
-        const resp = (await resend(resendApiKey, "POST", "/emails/batch", emails)) as {
-          data?: { id?: string }[];
-        };
-        const returned = resp?.data ?? [];
-        ids = chunk.map((_, i) => returned[i]?.id ?? null);
-        sent += returned.length;
-      } catch (e) {
-        // Resend rejected this batch — nothing was sent for it. Remember the
-        // reason and DON'T write recipient rows (they'd read as "sent" forever).
-        if (!firstError) firstError = String((e as { message?: string })?.message ?? e);
-        console.error("resend batch failed", firstError);
+      const result = await sendBatch(resendApiKey, emails);
+      if (result.outcome !== "accepted") {
+        // Remember the reason and DON'T write recipient rows (they'd read as
+        // "sent" forever).
+        if (!firstError) firstError = result.error;
+        if (result.outcome === "uncertain") uncertain = true;
+        console.error("resend batch failed", result.error);
         continue;
       }
+      sent += chunk.length;
 
       const rows = chunk.map((r, i) => ({
         broadcast_id: broadcastId,
         player_id: r.playerId,
         email: r.email,
-        resend_email_id: ids[i],
+        resend_email_id: result.ids[i],
       }));
       const { error: recErr } = await admin.from("contact_broadcast_recipients").insert(rows);
       if (recErr) console.error("recipient log failed", recErr.message);
@@ -398,6 +390,8 @@ Deno.serve(async (req: Request) => {
 
     // ── 7. Nothing accepted → surface the error, don't log a phantom send ─
     if (sent === 0) {
+      // Without a clear no to every batch, keep the row: some may have gone out.
+      if (uncertain) return json({ error: UNCERTAIN_SEND, detail: firstError }, 502);
       // Remove the broadcast row (cascades to any recipient rows) so it doesn't
       // show up on the status page as if it went out.
       await admin.from("contact_broadcasts").delete().eq("id", broadcastId);
@@ -427,6 +421,7 @@ Deno.serve(async (req: Request) => {
 });
 
 // Contacts ∪ registrants, deduped by player, email-required, unsubscribed removed.
+// People sharing an address are all here; chooseRecipients keeps one.
 async function buildRecipients(admin: Db, organizationId: string): Promise<Recipient[]> {
   const playerIds = new Set<string>();
   const unsubscribed = new Set<string>();
@@ -502,12 +497,9 @@ async function buildRecipients(admin: Db, organizationId: string): Promise<Recip
   }
 
   const out: Recipient[] = [];
-  const seenEmail = new Set<string>();
   for (const p of players) {
     const email = (p.email ?? "").trim().toLowerCase();
     if (!email || !email.includes("@")) continue;
-    if (seenEmail.has(email)) continue; // one send per address
-    seenEmail.add(email);
     out.push({
       playerId: p.id,
       email,
@@ -546,22 +538,6 @@ function normalizeFrom(raw: string): string {
   const name = m[1].trim().replace(/"/g, "").trim();
   const email = m[2].trim();
   return name ? `"${name}" <${email}>` : email;
-}
-
-// Minimal Resend REST helper. Throws on non-2xx.
-async function resend(apiKey: string, method: string, path: string, body: unknown): Promise<unknown> {
-  const resp = await fetch(`${RESEND}${path}`, {
-    method,
-    headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify(body ?? {}),
-  });
-  const text = await resp.text();
-  if (!resp.ok) throw new Error(`resend ${method} ${path} → ${resp.status}: ${text}`);
-  try {
-    return text ? JSON.parse(text) : {};
-  } catch {
-    return {};
-  }
 }
 
 // Plain text → safe HTML paragraphs (blank line = new <p>, single newline = <br>).

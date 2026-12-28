@@ -5,6 +5,16 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-28 — Invited partner landed on the waitlist: the invite went to a starred-out address (diagnosis, no data or code changed)
+
+- Report: a player "accepted" a partner invite for the full Competitive Doubles event (Loon Race Team, 12/29) and ended up waitlisted.
+- PROD rows: invite `0fab3cec` is addressed to a PickleballBrackets-imported duplicate of the invitee (`67b19e57`, no login) whose stored email is literally masked (`j*****2@…`). The mail can't arrive, and the invitee's real account (`bd6f4e19`, same phone) can't see the invite. On a full event the card then offers only "Join waitlist". PROD API logs show `join_waitlist` at 15:22Z and no invite-page or accept call.
+- Not done: pairing the two by hand. Rehearsed on PROD in a rolled-back transaction (pairs correctly, $55 due); the committing run was blocked by the session's permission check, and nothing was written.
+- Way out handed to Ron (card filed): the invitee opens the invite link signed in. The invited record is unclaimed, so `accept_partner_invite`'s link path should accept, lift the waitlist entry and pair them; the unpaid sweep skips partners of a paid player. Read from the live function, not run end to end by link.
+- Scale: 112 PROD players hold a masked email, none with a login. Two invites ever used one; only this one is still pending. `send-partner-invite` stamps these as sent.
+- 🔜 Check the pair completed before play on 12/29.
+- 🔜 Proposed fix, awaiting Ron's yes: treat a masked email as no email (importer, partner picker, invite sender); on a full event, point a player to an invite that looks like theirs before the waitlist.
+
 ## 2026-12-27 — Email drafts: the screen (#1438)
 
 - Email has a Drafts tab: save, reopen (the draft is in the address, so a refresh keeps it), delete, send. Drafts are the club's, not one person's.

@@ -56,6 +56,15 @@ exits green doing nothing (fail-closed, same as `migrations.yml`). They are
 currently set, so the pipeline is live. A failed deploy posts to
 `DISCORD_WEBHOOK`.
 
+## Recording a sent email (`_shared/emailLog.ts`)
+
+Every function that emails someone on a club's behalf calls `logSentEmail`
+after Resend accepts the send, passing the club, a `kind`, the subject and each
+recipient with the id from `resendIdOf(resp)`. That puts it on Email → History
+with delivery tracking. It never throws and stores no body, because these
+emails carry private links. **A new function that sends club email must call
+it**, and a new `kind` needs a label in `web/src/lib/contactBroadcasts.ts`.
+
 ## `send-tournament-summary` — end-of-tournament results email with a PDF
 
 Emails every player who held a spot (`paid` / `pending_payment`

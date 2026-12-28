@@ -6,13 +6,13 @@ import { supabase } from "../supabase";
 
 export type OnboardResult = { ok: true; createdAccount?: boolean } | { ok: false; error: string };
 
-type LoginLinkOpts = { organizationId?: string; next?: string };
+type LoginLinkOpts = { organizationId?: string; orgSlug?: string; next?: string };
 
 export async function sendLoginLink(playerId: string, opts: LoginLinkOpts = {}): Promise<OnboardResult> {
   return invoke({ playerId, action: "login_link", ...opts });
 }
 
-export async function resendWelcome(playerId: string, opts: { organizationId?: string } = {}): Promise<OnboardResult> {
+export async function resendWelcome(playerId: string, opts: { organizationId?: string; orgSlug?: string } = {}): Promise<OnboardResult> {
   return invoke({ playerId, action: "welcome", ...opts });
 }
 

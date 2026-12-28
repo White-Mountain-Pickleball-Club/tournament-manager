@@ -68,10 +68,12 @@ export default function EmailPage() {
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
       <h1 style={displayHeading}>Email</h1>
-      <p style={{ color: inkSoft, fontSize: 15, margin: "0 0 18px", maxWidth: 620, lineHeight: 1.55 }}>
-        Write to your contact list and track how it landed. Use the filters to
-        choose exactly who a message goes to.
-      </p>
+      {tab === "compose" && (
+        <p style={{ color: inkSoft, fontSize: 15, margin: "0 0 18px", maxWidth: 620, lineHeight: 1.55 }}>
+          Write to your contact list and track how it landed. Use the filters to
+          choose exactly who a message goes to.
+        </p>
+      )}
 
       <div role="tablist" aria-label="Email" style={{ display: "flex", gap: 6, marginBottom: 20 }}>
         <button role="tab" aria-selected={tab === "compose"} onClick={() => setTab("compose")} style={modeBtnStyle(tab === "compose")}>

@@ -5,6 +5,43 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-27 — Email history shows every type (#1427)
+- History lists every recorded email with its type, who it went to and how it landed; filter by type (kept in the address), 50 at a time. A failed load no longer reads as an empty history.
+- Partner invites sent before the logging shipped read "Sent · delivery not tracked".
+- Mock spec: `mock-admin-email-history.spec.ts`.
+
+## 2026-12-27 — Every club email is recorded when it goes out (#1427, functions)
+
+- New `_shared/emailLog.ts` writes one `contact_broadcasts` row plus recipients after a successful send; it never throws and stores no body (these emails carry private links). `resend-webhook` then tracks delivery unchanged.
+- Used by: partner invite / cancellation / withdrawal, registration change, both waitlist offers, tournament cancelled, contact form, sign-in link, resent welcome. Briefing and summary now set their `kind`.
+- Left out on purpose: account emails with no club (first welcome, email-address change) and quote notices to the platform inbox.
+- Code review fixes: tournament-cancelled records each person right after their email (the webhook drops events for ids it can't find); the person page passes the club, so resent welcomes and sign-in links are recorded; the welcome's Resend id is stored; a contact-form email to several people stays at "sent" instead of blaming the first.
+- A welcome sent to a login address that differs from the one on file isn't recorded, so the club never sees an address it wasn't given.
+
+## 2026-12-27 — Team list says why a doubles player has no partner (#1425)
+
+- Teams tab, wizard team step and both waitlists: who was invited and whether it is out or held until they pay, or
+  "Looking for a partner". One set of words (`lib/partnerLine.ts`), so the lists cannot disagree.
+- `loadWaitlists` used to swallow a failed invite lookup; it now says so, with Try again. Nothing reads as "looking" on a guess.
+- Frontend only: no migration, variable or function change.
+- Design review: first pass failed on the failed-lookup state (no panel on the Waitlist page, a retry that looked dead);
+  passed after one shared `LoadRetry` panel. An invite sent by hand reads as invited before payment.
+- Code review: a payment an organizer records never sends the held invite, so a paid player whose invite wasn't emailed now
+  reads "Invite to X not emailed yet". 🔜 Recording a payment should send the held invite.
+- 🔜 With two pools on a phone the Team column is about 70px wide, so a partner line runs six lines; move it under the row.
+
+## 2026-12-27 — Change requests can be marked done (#1426)
+
+- One tap marks a request done (stored as the existing `approved`), with Undo where the card was and Reopen under All. "Send"/"Reply to player" now read "Save"/"Note": nothing was ever emailed or shown to the player.
+- Mock spec: `mock-admin-change-requests.spec.ts` (320, 390, 1280, undo, reopen, note, a save that changed nothing).
+- Design review: first pass failed (closing one request dropped a note typed on another; taps during a save were ignored); passed after both were fixed and tested.
+- Code review: a stale page could overwrite another organizer's decision, so the save now needs the status it loaded; each row keeps its own error.
+- 🔜 Reopening a request someone else closed briefly shows it as your own change; keep those rows in their own set.
+## 2026-12-27 — Recorded emails get a type; past partner invites added (#1429)
+
+- Migration `20261227210000_email_log_kind.sql`: `contact_broadcasts.kind` (default `broadcast`), briefings labelled, partner invites with a real last-sent time added as sent (28 rows on PROD when counted today). Additive.
+- 🔜 The functions that record each send (#1430), then the History screen (#1427).
+
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 
 Ron asked for pool + playoff scenarios to absorb the LRT waitlists. Table, method and evidence:

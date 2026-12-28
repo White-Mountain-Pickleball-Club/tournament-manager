@@ -16,6 +16,7 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { logSentEmail, resendIdOf } from "../_shared/emailLog.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -96,7 +97,7 @@ Deno.serve(async (req: Request) => {
         name,
         tournament:tournaments!tournament_id(
           name,
-          organization:organizations!organization_id(name)
+          organization:organizations!organization_id(id, name)
         )
       )
     `,
@@ -127,7 +128,7 @@ Deno.serve(async (req: Request) => {
       name: string;
       tournament: {
         name: string;
-        organization: { name: string } | null;
+        organization: { id: string; name: string } | null;
       } | null;
     } | null;
   };
@@ -213,6 +214,19 @@ Deno.serve(async (req: Request) => {
       502,
     );
   }
+
+  await logSentEmail(admin, {
+    organizationId: inv.event.tournament.organization.id,
+    kind: "partner_withdrawal",
+    subject,
+    recipients: [
+      {
+        email: toEmail,
+        playerId: withdrawingIsInviter ? inv.invitee_player_id : inv.inviter_player_id,
+        resendId: await resendIdOf(resendResp),
+      },
+    ],
+  });
 
   return jsonResp({ ok: true });
 });

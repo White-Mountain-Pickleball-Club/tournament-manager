@@ -11,6 +11,7 @@
 // AuthConfirmPage already verifies).
 
 import { renderEmailHtml, escapeHtml } from "./email-layout.ts";
+import { resendIdOf } from "./emailLog.ts";
 
 export const SITE_URL = "https://bertanderne.com";
 
@@ -75,7 +76,7 @@ export type LoginLinkEmail = {
 export async function sendLoginLinkEmail(
   admin: Db,
   o: LoginLinkEmail,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; resendId: string | null } | { ok: false; error: string }> {
   const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
     type: "magiclink",
     email: o.email,
@@ -118,5 +119,5 @@ export async function sendLoginLinkEmail(
     }),
   });
   if (!resp.ok) return { ok: false, error: `Email send failed: ${await resp.text()}` };
-  return { ok: true };
+  return { ok: true, resendId: await resendIdOf(resp) };
 }

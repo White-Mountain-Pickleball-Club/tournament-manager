@@ -5,6 +5,8 @@ export type EventWaitlistState = {
   data: WaitlistData | null;
   error: string | null;
   retry: () => void;
+  /** A retry was pressed and hasn't answered yet; the last failure stays up. */
+  retrying: boolean;
 };
 
 // One event's waitlist. Refetches whenever `version` changes identity: pass
@@ -16,6 +18,7 @@ export function useEventWaitlist(
   const [data, setData] = useState<WaitlistData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     if (!eventId) return;
@@ -26,9 +29,11 @@ export function useEventWaitlist(
         if (cancelled) return;
         setData(next);
         setError(null);
+        setRetrying(false);
       } catch (e) {
         if (cancelled) return;
         setError((e as { message?: string })?.message || "Unknown error.");
+        setRetrying(false);
       }
     })();
     return () => {
@@ -37,9 +42,9 @@ export function useEventWaitlist(
   }, [eventId, version, attempt]);
 
   const retry = useCallback(() => {
-    setError(null);
+    setRetrying(true);
     setAttempt((n) => n + 1);
   }, []);
 
-  return { data, error, retry };
+  return { data, error, retry, retrying };
 }

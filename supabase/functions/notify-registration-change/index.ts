@@ -26,6 +26,7 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { logSentEmail, resendIdOf } from "../_shared/emailLog.ts";
 import { renderEmailHtml, escapeHtml } from "../_shared/email-layout.ts";
 
 const corsHeaders = {
@@ -272,8 +273,16 @@ Deno.serve(async (req: Request) => {
         headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify({ from: fromAddress, to: [email], subject: m.subject, html, ...(replyTo ? { reply_to: replyTo } : {}) }),
       });
-      if (resp.ok) emailed.push(email);
-      else skipped.push({ who: m.who, reason: `email service: ${(await resp.text()).slice(0, 200)}` });
+      if (resp.ok) {
+        emailed.push(email);
+        await logSentEmail(admin, {
+          organizationId: org.id,
+          kind: "registration_change",
+          subject: m.subject,
+          sentBy: authUserId,
+          recipients: [{ email, playerId: m.to.id, resendId: await resendIdOf(resp) }],
+        });
+      } else skipped.push({ who: m.who, reason: `email service: ${(await resp.text()).slice(0, 200)}` });
     }
     return json({ emailed, skipped });
   } catch (e) {

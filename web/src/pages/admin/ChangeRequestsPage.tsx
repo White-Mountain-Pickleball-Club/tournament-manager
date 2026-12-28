@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -22,6 +22,8 @@ import {
   pageH1Style,
   ctaPrimaryStyle,
   ctaSecondaryStyle,
+  inlineActionStyle,
+  statusPanelStyle,
   bodyFontStack,
 } from "../../lib/publicTheme";
 import { PlayerLink } from "../../components/PlayerLink";
@@ -45,6 +47,14 @@ const KIND_LABELS: Record<ChangeRequestKind, string> = {
   other: "Other",
 };
 
+// `approved` is the database's word for "the organizer dealt with it".
+const STATUS_LABELS: Record<ChangeRequestStatus, string> = {
+  open: "Open",
+  approved: "Done",
+  denied: "Denied",
+  cancelled: "Cancelled",
+};
+
 const STATUS_COLORS: Record<
   ChangeRequestStatus,
   { bg: string; fg: string }
@@ -66,11 +76,10 @@ function StatusBadge({ status }: { status: ChangeRequestStatus }) {
         fontWeight: 600,
         background: c.bg,
         color: c.fg,
-        textTransform: "capitalize",
         whiteSpace: "nowrap",
       }}
     >
-      {status}
+      {STATUS_LABELS[status]}
     </span>
   );
 }
@@ -115,6 +124,40 @@ function extractNote(payload: unknown): string {
   return "";
 }
 
+const rowBtn: CSSProperties = {
+  flex: "1 1 120px",
+  maxWidth: 200,
+  minHeight: 44,
+  padding: "8px 14px",
+  borderRadius: 8,
+  border: `1px solid ${inkMuted}`,
+  background: "#fff",
+  color: inkSoft,
+  fontSize: 14,
+  fontWeight: 500,
+  fontFamily: bodyFontStack,
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+};
+const doneBtn: CSSProperties = { ...rowBtn, border: `1px solid ${ink}`, color: ink, fontWeight: 600 };
+const busyStyle: CSSProperties = { opacity: 0.7, cursor: "not-allowed" };
+const fieldStyle: CSSProperties = {
+  display: "block",
+  width: "100%",
+  minHeight: 44,
+  marginTop: 6,
+  padding: "8px 10px",
+  border: `1px solid ${inkMuted}`,
+  borderRadius: 6,
+  fontSize: 16,
+  fontFamily: bodyFontStack,
+  background: "#fff",
+  color: ink,
+  boxSizing: "border-box",
+};
+
+const TAKEN = "Someone else already changed this request, so yours wasn't saved.";
+
 export default function ChangeRequestsPage() {
   const { org } = useCurrentOrg();
   const { user } = useAuth();
@@ -126,17 +169,35 @@ export default function ChangeRequestsPage() {
   // In the URL so coming back from a player's page keeps the tab.
   const [searchParams, setSearchParams] = useSearchParams();
   const tab = searchParams.get("tab") === "all" ? "all" : "open";
-  const setTab = (t: "open" | "all") =>
+  const setTab = (t: "open" | "all") => {
+    setJustClosed(new Set());
+    setFocusRow(null);
     setSearchParams(t === "all" ? { tab: "all" } : {}, { replace: true });
+  };
 
-  // Expanded row tracking + resolution form state
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [resolution, setResolution] = useState("");
   const [resolutionStatus, setResolutionStatus] = useState<"approved" | "denied">("approved");
-  const [resolving, setResolving] = useState(false);
-  const [resolveError, setResolveError] = useState<string | null>(null);
-  // Increment to trigger a reload after resolve
-  const [loadTick, setLoadTick] = useState(0);
+  // Per row, so one slow save never blocks another request.
+  const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
+  const [rowErrors, setRowErrors] = useState<ReadonlyMap<string, string>>(new Map());
+  const setRowError = (id: string, text: string | null) =>
+    setRowErrors((errs) => {
+      const next = new Map(errs);
+      if (text) next.set(id, text);
+      else next.delete(id);
+      return next;
+    });
+  // Closed since the Open tab was shown: each keeps its place as a line with
+  // Undo, so the answer is where the button was.
+  const [justClosed, setJustClosed] = useState<ReadonlySet<string>>(new Set());
+  // The pressed button is replaced by what comes next, so focus moves there.
+  const nextRef = useRef<(HTMLDivElement & HTMLButtonElement) | null>(null);
+  const [focusRow, setFocusRow] = useState<{ id: string } | null>(null);
+  useEffect(() => {
+    const typing = document.activeElement?.matches("textarea, select, input");
+    if (focusRow && !typing) nextRef.current?.focus();
+  }, [focusRow]);
 
   useEffect(() => {
     if (!org || !tournamentSlug) return;
@@ -169,27 +230,70 @@ export default function ChangeRequestsPage() {
       setLoading(false);
     })();
     return () => { cancelled = true; };
-  }, [org, tournamentSlug, loadTick]);
+  }, [org, tournamentSlug]);
 
-  const resolve = async (req: RequestRow, status: "approved" | "denied") => {
-    if (!user) return;
-    setResolving(true);
-    setResolveError(null);
-    const { error: err } = await supabase
+  // `note` is only passed when the organizer edited it, so closing or reopening
+  // a request in one tap keeps whatever was written before.
+  const save = async (
+    req: RequestRow,
+    status: "open" | "approved" | "denied",
+    note?: string,
+  ) => {
+    if (!user || savingIds.has(req.id)) return;
+    const otherOpen = expandedId !== null && expandedId !== req.id;
+    setSavingIds((ids) => new Set(ids).add(req.id));
+    setRowError(req.id, null);
+    const now = new Date().toISOString();
+    const closing = status !== "open";
+    const { data, error: err } = await supabase
       .from("tournament_change_requests")
       .update({
         status,
-        organizer_resolution: resolution.trim() || null,
-        resolved_by: user.id,
-        resolved_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        ...(note === undefined ? {} : { organizer_resolution: note.trim() || null }),
+        resolved_by: closing ? user.id : null,
+        resolved_at: closing ? now : null,
+        updated_at: now,
       })
-      .eq("id", req.id);
-    setResolving(false);
-    if (err) { setResolveError(err.message); return; }
-    setExpandedId(null);
-    setResolution("");
-    setLoadTick((t) => t + 1);
+      .eq("id", req.id)
+      // Only if nobody else changed it since this page loaded.
+      .eq("status", req.status)
+      .select("*");
+    const { data: current } =
+      !err && !data?.length
+        ? await supabase.from("tournament_change_requests").select("*").eq("id", req.id).maybeSingle()
+        : { data: null };
+    setSavingIds((ids) => {
+      const next = new Set(ids);
+      next.delete(req.id);
+      return next;
+    });
+    // Without permission the update changes nothing and reports no error.
+    const saved = data?.[0];
+    if (current && current.status !== req.status) {
+      setRows((rs) => rs.map((r) => (r.id === req.id ? { ...r, ...current } : r)));
+      setJustClosed((prev) => new Set(prev).add(req.id));
+      setRowError(req.id, TAKEN);
+      return;
+    }
+    if (err || !saved) {
+      setRowError(
+        req.id,
+        closing
+          ? `Couldn't mark this as ${status === "denied" ? "denied" : "done"}. It's still open. Try again.`
+          : "Couldn't reopen this request. It's still closed. Try again.",
+      );
+      return;
+    }
+    setRows((rs) => rs.map((r) => (r.id === req.id ? { ...r, ...saved } : r)));
+    // A note being typed on another row stays open.
+    setExpandedId((id) => (id === req.id ? null : id));
+    setJustClosed((prev) => {
+      const next = new Set(prev);
+      if (closing) next.add(req.id);
+      else next.delete(req.id);
+      return next;
+    });
+    setFocusRow(otherOpen ? null : { id: req.id });
   };
 
   if (!org) return null;
@@ -218,15 +322,18 @@ export default function ChangeRequestsPage() {
   if (!tournament) return null;
 
   const visible =
-    tab === "open" ? rows.filter((r) => r.status === "open") : rows;
+    tab === "open"
+      ? rows.filter((r) => r.status === "open" || justClosed.has(r.id))
+      : rows;
 
   const openCount = rows.filter((r) => r.status === "open").length;
 
-  const tabBtnStyle = (active: boolean): React.CSSProperties => ({
+  const tabBtnStyle = (active: boolean): CSSProperties => ({
+    minHeight: 44,
     padding: "6px 16px",
     borderRadius: 6,
     border: "1px solid",
-    borderColor: active ? ink : rule,
+    borderColor: active ? ink : inkMuted,
     background: active ? ink : "#fff",
     color: active ? bg : inkSoft,
     fontSize: 13,
@@ -243,7 +350,7 @@ export default function ChangeRequestsPage() {
           display: "flex",
           alignItems: "baseline",
           gap: 12,
-          margin: "16px 0 20px",
+          margin: openCount > 0 ? "16px 0 8px" : "16px 0 20px",
           flexWrap: "wrap",
         }}
       >
@@ -266,27 +373,23 @@ export default function ChangeRequestsPage() {
         )}
       </div>
 
+      {openCount > 0 && (
+        <p style={{ margin: "0 0 16px", fontSize: 13, color: inkSoft, lineHeight: 1.5, maxWidth: 620 }}>
+          Tap Mark as done once you've handled a request, or Respond to add a note.
+          Neither changes the player's registration.
+        </p>
+      )}
+
       <div style={{ display: "flex", gap: 8, marginBottom: 20 }}>
-        <button style={tabBtnStyle(tab === "open")} onClick={() => setTab("open")}>
+        <button type="button" aria-pressed={tab === "open"} style={tabBtnStyle(tab === "open")} onClick={() => setTab("open")}>
           Open ({openCount})
         </button>
-        <button style={tabBtnStyle(tab === "all")} onClick={() => setTab("all")}>
+        <button type="button" aria-pressed={tab === "all"} style={tabBtnStyle(tab === "all")} onClick={() => setTab("all")}>
           All ({rows.length})
         </button>
       </div>
 
-      {visible.length === 0 ? (
-        <div
-          style={{
-            padding: "32px 0",
-            textAlign: "center",
-            color: inkMuted,
-            fontSize: 14,
-          }}
-        >
-          {tab === "open" ? "No open requests." : "No requests yet."}
-        </div>
-      ) : (
+      {visible.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {visible.map((req) => {
             const expanded = expandedId === req.id;
@@ -294,6 +397,51 @@ export default function ChangeRequestsPage() {
               ? `${req.player.first_name} ${req.player.last_name}`.trim()
               : "Unknown player";
             const note = extractNote(req.payload);
+            const saving = savingIds.has(req.id);
+            const nextFocus = focusRow?.id === req.id ? nextRef : undefined;
+            const dim = saving ? busyStyle : undefined;
+            const errorLine = rowErrors.has(req.id) && (
+              <div role="alert" style={{ fontSize: 13, color: dangerFg, padding: "0 16px 8px" }}>
+                {rowErrors.get(req.id)}
+              </div>
+            );
+
+            // Closed by someone else: the full card shows what they decided.
+            const mine = rowErrors.get(req.id) !== TAKEN;
+            if (mine && tab === "open" && justClosed.has(req.id) && req.status !== "open") {
+              return (
+                <div key={req.id}>
+                  <div
+                    ref={nextFocus}
+                    tabIndex={-1}
+                    role="status"
+                    style={{
+                      ...statusPanelStyle("success"),
+                      display: "flex",
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 8,
+                      outline: "none",
+                    }}
+                  >
+                    <span style={{ flex: "1 1 200px", minWidth: 0, overflowWrap: "anywhere" }}>
+                      Marked {req.player ? `${playerName}'s` : "this"} request as{" "}
+                      {req.status === "denied" ? "denied" : "done"}.
+                    </span>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void save(req, "open")}
+                      style={{ ...inlineActionStyle, alignSelf: "center", color: successFg, minWidth: 44, ...dim }}
+                    >
+                      {saving ? "Saving…" : "Undo"}
+                    </button>
+                  </div>
+                  {errorLine && <div style={{ marginTop: 8 }}>{errorLine}</div>}
+                </div>
+              );
+            }
 
             return (
               <div
@@ -305,95 +453,88 @@ export default function ChangeRequestsPage() {
                   overflow: "hidden",
                 }}
               >
-                {/* Row header */}
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 10,
-                    padding: "12px 16px",
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div style={{ flexGrow: 1, minWidth: 0 }}>
-                    <div
-                      style={{
-                        fontWeight: 600,
-                        fontSize: 14,
-                        color: ink,
-                        marginBottom: 2,
-                      }}
-                    >
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, padding: "12px 16px" }}>
+                  <div style={{ flex: "1 1 240px", minWidth: 0, overflowWrap: "anywhere" }}>
+                    <div style={{ fontWeight: 600, fontSize: 14, color: ink, marginBottom: 2 }}>
                       <PlayerLink
                         playerId={req.player ? req.player_id : null}
                         name={playerName}
                         tap
-                        // A reply being typed would be lost.
+                        // A note being typed would be lost.
                         newTab={expanded}
                       />
                     </div>
                     {req.player?.email && (
-                      <div style={{ fontSize: 12, color: inkMuted }}>
-                        {req.player.email}
-                      </div>
+                      <div style={{ fontSize: 12, color: inkSoft }}>{req.player.email}</div>
                     )}
                     {note && (
-                      <div
-                        style={{
-                          fontSize: 13,
-                          color: inkSoft,
-                          marginTop: 4,
-                          lineHeight: 1.45,
-                        }}
-                      >
+                      <div style={{ fontSize: 13, color: inkSoft, marginTop: 4, lineHeight: 1.45 }}>
                         {note}
                       </div>
                     )}
                   </div>
-                  <div
-                    style={{
-                      display: "flex",
-                      gap: 6,
-                      alignItems: "center",
-                      flexShrink: 0,
-                    }}
-                  >
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
                     <KindBadge kind={req.kind} />
                     <StatusBadge status={req.status} />
-                    <span
-                      style={{ fontSize: 11, color: inkMuted, whiteSpace: "nowrap" }}
-                    >
+                    <span style={{ fontSize: 11, color: inkSoft, whiteSpace: "nowrap" }}>
                       {fmtDate(req.created_at)}
                     </span>
                   </div>
-
-                  {req.status === "open" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setExpandedId(expanded ? null : req.id);
-                        setResolution("");
-                        setResolutionStatus("approved");
-                        setResolveError(null);
-                      }}
-                      style={{
-                        padding: "6px 14px",
-                        borderRadius: 6,
-                        border: `1px solid ${rule}`,
-                        background: "#fff",
-                        color: inkSoft,
-                        fontSize: 13,
-                        fontWeight: 500,
-                        cursor: "pointer",
-                        fontFamily: bodyFontStack,
-                        whiteSpace: "nowrap",
-                        flexShrink: 0,
-                      }}
-                    >
-                      {expanded ? "Close" : "Respond"}
-                    </button>
-                  )}
                 </div>
+
+                {!(expanded && req.status === "open") && errorLine}
+                {req.status !== "cancelled" && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: 8,
+                      justifyContent: "flex-end",
+                      padding: "0 16px 12px",
+                    }}
+                  >
+                    {req.status !== "open" ? (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        ref={nextFocus}
+                        onClick={() => void save(req, "open")}
+                        style={{ ...rowBtn, ...dim }}
+                      >
+                        {saving ? "Saving…" : "Reopen"}
+                      </button>
+                    ) : expanded ? (
+                      <button type="button" disabled={saving} onClick={() => setExpandedId(null)} style={{ ...rowBtn, ...dim }}>
+                        Close
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => {
+                            setExpandedId(req.id);
+                            setResolution(req.organizer_resolution ?? "");
+                            setResolutionStatus("approved");
+                            setRowError(req.id, null);
+                          }}
+                          style={{ ...rowBtn, ...dim }}
+                        >
+                          Respond
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          ref={nextFocus}
+                          onClick={() => void save(req, "approved")}
+                          style={{ ...doneBtn, ...dim }}
+                        >
+                          {saving ? "Saving…" : "Mark as done"}
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
 
                 {/* Resolution panel */}
                 {req.status !== "open" && req.organizer_resolution && (
@@ -405,7 +546,7 @@ export default function ChangeRequestsPage() {
                     }}
                   >
                     <div style={{ fontSize: 11, fontWeight: 600, color: inkMuted, marginBottom: 2 }}>
-                      Organizer reply
+                      Organizer note
                     </div>
                     <div style={{ fontSize: 13, color: inkSoft }}>
                       {req.organizer_resolution}
@@ -422,34 +563,26 @@ export default function ChangeRequestsPage() {
                     }}
                   >
                     <label
+                      htmlFor={`outcome-${req.id}`}
                       style={{ fontSize: 12, fontWeight: 600, color: inkSoft }}
                     >
-                      Resolution
+                      Outcome
                     </label>
                     <select
+                      id={`outcome-${req.id}`}
                       value={resolutionStatus}
+                      disabled={saving}
                       onChange={(e) =>
                         setResolutionStatus(e.target.value as "approved" | "denied")
                       }
-                      style={{
-                        display: "block",
-                        width: "100%",
-                        marginTop: 6,
-                        padding: "8px 10px",
-                        border: `1px solid ${rule}`,
-                        borderRadius: 6,
-                        fontSize: 13,
-                        fontFamily: bodyFontStack,
-                        background: "#fff",
-                        color: ink,
-                        boxSizing: "border-box",
-                      }}
+                      style={fieldStyle}
                     >
-                      <option value="approved">Approved</option>
+                      <option value="approved">Done</option>
                       <option value="denied">Denied</option>
                     </select>
 
                     <label
+                      htmlFor={`note-${req.id}`}
                       style={{
                         fontSize: 12,
                         fontWeight: 600,
@@ -458,64 +591,39 @@ export default function ChangeRequestsPage() {
                         marginTop: 12,
                       }}
                     >
-                      Reply to player (optional)
+                      Note (optional)
                     </label>
                     <textarea
+                      id={`note-${req.id}`}
+                      aria-describedby={`note-help-${req.id}`}
                       value={resolution}
+                      readOnly={saving}
                       onChange={(e) => setResolution(e.target.value)}
                       rows={3}
-                      placeholder="Explain your decision…"
-                      style={{
-                        display: "block",
-                        width: "100%",
-                        marginTop: 6,
-                        padding: "8px 10px",
-                        border: `1px solid ${rule}`,
-                        borderRadius: 6,
-                        fontSize: 13,
-                        fontFamily: bodyFontStack,
-                        resize: "vertical",
-                        boxSizing: "border-box",
-                        color: ink,
-                      }}
+                      placeholder="What did you decide?"
+                      style={{ ...fieldStyle, resize: "vertical" }}
                     />
-                    {resolveError && (
-                      <div
-                        style={{
-                          marginTop: 8,
-                          fontSize: 13,
-                          color: dangerFg,
-                        }}
-                      >
-                        {resolveError}
-                      </div>
-                    )}
                     <div
-                      style={{
-                        display: "flex",
-                        gap: 8,
-                        marginTop: 12,
-                        flexWrap: "wrap",
-                      }}
+                      id={`note-help-${req.id}`}
+                      style={{ marginTop: 6, fontSize: 12, color: inkSoft }}
                     >
+                      Saved with this request. The player isn't emailed.
+                    </div>
+                    {errorLine && <div style={{ margin: "8px -16px 0" }}>{errorLine}</div>}
+                    <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
                       <button
                         type="button"
-                        disabled={resolving}
-                        onClick={() => void resolve(req, resolutionStatus)}
-                        style={resolving ? { ...ctaPrimaryStyle, opacity: 0.7, cursor: "not-allowed" } : ctaPrimaryStyle}
+                        disabled={saving}
+                        onClick={() => void save(req, resolutionStatus, resolution)}
+                        style={{ ...ctaPrimaryStyle, minHeight: 44, ...(saving && busyStyle) }}
                       >
-                        {resolving ? "Sending…" : "Send"}
+                        {saving ? "Saving…" : "Save"}
                       </button>
                       <button
                         type="button"
-                        disabled={resolving}
-                        onClick={() => {
-                          setExpandedId(null);
-                          setResolution("");
-                          setResolutionStatus("approved");
-                          setResolveError(null);
-                        }}
-                        style={resolving ? { ...ctaSecondaryStyle, opacity: 0.7, cursor: "not-allowed" } : ctaSecondaryStyle}
+                        disabled={saving}
+                        onClick={() => setExpandedId(null)}
+                        style={{ ...ctaSecondaryStyle, minHeight: 44, ...(saving && busyStyle) }}
                       >
                         Cancel
                       </button>
@@ -525,6 +633,18 @@ export default function ChangeRequestsPage() {
               </div>
             );
           })}
+        </div>
+      )}
+      {(tab === "open" ? openCount : rows.length) === 0 && (
+        <div
+          style={{
+            padding: "32px 0",
+            textAlign: "center",
+            color: inkSoft,
+            fontSize: 14,
+          }}
+        >
+          {tab === "open" ? "No open requests." : "No requests yet."}
         </div>
       )}
     </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../supabase";
 import type { EmailDraftState } from "../../hooks/useEmailDraft";
@@ -39,6 +39,7 @@ import {
 export function EmailCompose({
   orgId,
   email,
+  resultRef,
   senderEmail,
   savedDefaultTo,
   onDefaultReplyTo,
@@ -46,6 +47,8 @@ export function EmailCompose({
 }: {
   orgId: string;
   email: EmailDraftState;
+  /** Where the page says how a send went. */
+  resultRef: RefObject<HTMLElement | null>;
   senderEmail: string;
   savedDefaultTo: string | null;
   onDefaultReplyTo: (address: string) => void;
@@ -288,6 +291,7 @@ export function EmailCompose({
         orgId={orgId}
         email={email}
         recipientIds={recipientIds}
+        resultRef={resultRef}
         undecided={joined.length}
         senderEmail={senderEmail}
         savedDefaultTo={savedDefaultTo}
@@ -303,6 +307,7 @@ function ComposeForm({
   orgId,
   email,
   recipientIds,
+  resultRef,
   undecided,
   senderEmail,
   savedDefaultTo,
@@ -312,6 +317,7 @@ function ComposeForm({
   orgId: string;
   email: EmailDraftState;
   recipientIds: string[];
+  resultRef: RefObject<HTMLElement | null>;
   /** People who joined since the draft was saved and aren't included. */
   undecided: number;
   senderEmail: string;
@@ -326,6 +332,7 @@ function ComposeForm({
   const [showPreview, setShowPreview] = useState(false);
   const [consent, setConsent] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const returnTo = useRef<HTMLElement | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // PDF attachments go one recipient at a time (see useEmailDraft).
@@ -609,13 +616,6 @@ function ComposeForm({
           <ActionError message={(error ?? email.sendError)!} />
         </div>
       )}
-      {progress && sending && (
-        <div style={{ ...statusPanelStyle("info"), marginBottom: 12 }} role="status" aria-live="polite">
-          Sending… {progress.sent} of {progress.total}
-          {progress.failed > 0 ? ` (${progress.failed} failed)` : ""}. Keep this page open.
-        </div>
-      )}
-
       <div id="email-actions" style={{ display: "flex", flexWrap: "wrap", gap: 10, scrollMarginBlock: 90 }}>
         <button
           type="button"
@@ -658,9 +658,19 @@ function ComposeForm({
 
       {confirming && (
         <ConfirmModal
-          title="Send this email?"
+          title={sending ? "Sending your email…" : "Send this email?"}
           destructive={false}
-          body={
+          returnTo={returnTo}
+          body={sending ? (
+            <div role="status" aria-live="polite">
+              Keep this page open until it finishes.
+              {progress && (
+                <>
+                  {" "}<strong>{progress.sent} of {progress.total} sent{progress.failed > 0 ? `, ${progress.failed} failed` : ""}.</strong>
+                </>
+              )}
+            </div>
+          ) : (
             <>
               Send “{subject.trim()}”
               {attachments.length > 0 && (
@@ -672,12 +682,14 @@ function ComposeForm({
               {email.maybeSentAt && <> <strong>Some people may already have this email.</strong></>}
               {attachments.length > 0 && <> With attachments, sending takes a while — keep this page open until it finishes.</>}
             </>
-          }
+          )}
           confirmLabel="Send now"
           onCancel={() => setConfirming(false)}
-          onConfirm={() => {
+          // Stays open while it sends, so nobody wanders off before the result.
+          onConfirm={async () => {
+            const resultOnTop = await email.send(recipientIds);
+            returnTo.current = resultOnTop ? resultRef.current : null;
             setConfirming(false);
-            void email.send(recipientIds);
           }}
         />
       )}

@@ -203,21 +203,6 @@ test("sending a draft claims it, sends once, and removes it", async ({ page }) =
   await expect(page).not.toHaveURL(/draft=/);
 });
 
-test("a send that finishes while History is open leaves you there", async ({ page }) => {
-  const m = await open(page, [draft("d1")], "?draft=d1");
-  let release = () => {};
-  m.onSend = () => new Promise<void>((r) => (release = r));
-  await confirmSend(page);
-  await expect.poll(() => m.sends.length).toBe(1);
-  await tab(page, "Drafts").click();
-  await expect(page.getByText(/An email is being sent or saved/)).toBeVisible();
-  await tab(page, "History").click();
-  release();
-  await expect(page.getByText(/being sent to 2 contacts/)).toBeVisible();
-  await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true");
-  expect(m.drafts).toHaveLength(0);
-});
-
 test("a draft someone else changed or sent is not sent or overwritten", async ({ page }) => {
   const m = await open(page, [draft("d1")], "?draft=d1");
   await subject(page).fill("Mine");
@@ -374,24 +359,6 @@ for (const width of [320, 390, 1280]) {
   });
 }
 
-test("the open list follows a send, and deleting a leftover there clears the notice", async ({ page }) => {
-  const m = await open(page, [draft("d1")], "?draft=d1");
-  let release = () => {};
-  m.onSend = () => new Promise<void>((r) => (release = r));
-  await confirmSend(page);
-  await expect.poll(() => m.sends.length).toBe(1);
-  await tab(page, "Drafts").click();
-  await expect(btn(page, /^Race team reminder/)).toContainText("Sending now");
-  m.failNext = { method: "DELETE" };
-  release();
-  await expect(page.getByText(/but the draft is still listed/)).toBeVisible();
-  await expect(page.getByText(/May already have been sent/)).toBeVisible();
-  await btn(page, "Delete draft: Race team reminder").click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete draft" }).click();
-  await expect(page.getByText("Draft deleted.")).toBeVisible();
-  await expect(page.getByText(/still listed/)).toHaveCount(0);
-});
-
 for (const width of [320, 390]) {
   test(`many new people stay short at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
@@ -447,27 +414,6 @@ for (const saved of [true, false]) {
   });
 }
 
-test("a failed send's notice goes when the form moves on, and shows on other tabs", async ({ page }) => {
-  const m = await open(page, [draft("d1")], "?draft=d1");
-  let release = () => {};
-  m.onSend = () => new Promise<void>((r) => (release = r));
-  m.sendReply = { status: 200, body: { broadcastId: "b", recipientCount: 3, sent: 1, failed: 2 } };
-  await confirmSend(page);
-  await expect.poll(() => m.sends.length).toBe(1);
-  await tab(page, "History").click();
-  release();
-  const notice = page.getByText(/2 of 3 emails failed/).filter({ visible: true });
-  await expect(notice).toBeInViewport();
-  await btn(page, "Open the email").click();
-  await expect(tab(page, "Compose")).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByText(/Your email is still here/)).toBeVisible();
-  await btn(page, "New email").click();
-  await expect(subject(page)).toHaveValue("");
-  await expect(notice).toHaveCount(0);
-  await tab(page, "Drafts").click();
-  await expect(notice).toHaveCount(0);
-});
-
 for (const failed of [0, 1]) {
   test(`a second send says how it went while an earlier draft is still listed (${failed} failed)`, async ({ page }) => {
     const m = await open(page, [draft("d1")], "?draft=d1");
@@ -487,3 +433,83 @@ for (const failed of [0, 1]) {
     await expect(leftover).toHaveCount(0);
   });
 }
+
+test("nothing can be left or changed while an email is sending", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  let release = () => {};
+  m.onSend = () => new Promise<void>((r) => (release = r));
+  m.sendReply = { status: 200, body: { broadcastId: "b", recipientCount: 3, sent: 1, failed: 2 } };
+  await confirmSend(page);
+  await expect.poll(() => m.sends.length).toBe(1);
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Keep this page open until it finishes.");
+  await page.screenshot({ path: "test-results/email-drafts-sending.png" });
+  for (const key of ["Escape", "Tab", "Enter"]) await page.keyboard.press(key);
+  await page.mouse.click(5, 300);
+  await expect(tab(page, "Drafts").click({ timeout: 700 })).rejects.toThrow();
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(dialog).toHaveCount(0);
+  const notice = page.getByText(/2 of 3 emails failed/);
+  await expect(notice).toBeInViewport();
+  // The same result a second time is shown again; a refusal replaces it.
+  m.onSend = undefined;
+  await btn(page, /^Send to/).click();
+  await btn(page, "Send now").click();
+  await expect.poll(() => m.sends.length).toBe(2);
+  await expect(dialog).toHaveCount(0);
+  await expect(notice).toBeInViewport();
+  m.sendReply = { status: 400, body: { error: "no_recipients" } };
+  await btn(page, /^Send to/).click();
+  await btn(page, "Send now").click();
+  await expect(page.getByText(/Nothing was sent\./)).toBeInViewport();
+  await expect(notice).toHaveCount(0);
+  await btn(page, "New email").click();
+  await expect(subject(page)).toHaveValue("");
+  await expect(page.getByText(/may already have been sent/i)).toHaveCount(0);
+});
+
+test("removing a leftover draft that is open clears the form; a changed one is kept", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  const leftover = page.getByText(/still listed/);
+  m.failNext = { method: "DELETE" };
+  await confirmSend(page);
+  await tab(page, "Drafts").click();
+  await btn(page, /^Race team reminder/).click();
+  await expect(subject(page)).toHaveValue("Race team reminder");
+  await btn(page, "Remove draft").click();
+  await expect(page.getByText("Draft removed.")).toBeVisible();
+  await expect(subject(page)).toHaveValue("");
+  await expect(page).not.toHaveURL(/draft=/);
+
+  m.drafts.push(draft("d2", { subject: "Another" }));
+  await tab(page, "Drafts").click();
+  await btn(page, /^Another/).click();
+  m.failNext = { method: "DELETE" };
+  await confirmSend(page);
+  await expect(leftover).toBeVisible();
+  m.drafts[0].updated_at = "2026-12-28T10:00:00.000001+00:00";
+  await btn(page, "Remove draft").click();
+  await expect(page.getByText(/Someone changed it since/)).toBeVisible();
+  await btn(page, "Open Drafts").click();
+  await btn(page, /^Another/).click();
+  await subject(page).fill("Another, edited");
+  await btn(page, "Save draft").click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await expect(leftover).toHaveCount(0);
+});
+
+test("saving as new from the Drafts tab opens the new draft", async ({ page }) => {
+  const m = await open(page, [draft("d1"), draft("d2", { subject: "Other" })], "?draft=d1");
+  await subject(page).fill("Mine");
+  await tab(page, "Drafts").click();
+  await expect(btn(page, /^Other/)).toBeVisible();
+  m.drafts.splice(0, 1);
+  await btn(page, /^Other/).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Save draft" }).click();
+  await btn(page, "Save as new draft").click();
+  await expect(tab(page, "Compose")).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await expect(subject(page)).toHaveValue("Mine");
+  await expect(page).toHaveURL(/draft=new-/);
+});

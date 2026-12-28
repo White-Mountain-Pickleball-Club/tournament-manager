@@ -122,3 +122,8 @@ test("an empty history points to writing one", async ({ page }) => {
   await page.getByRole("button", { name: "Write an email" }).click();
   await expect(page.getByRole("tab", { name: "Compose" })).toHaveAttribute("aria-selected", "true");
 });
+
+test("an email that only reached some people says so", async ({ page }) => {
+  await open(page, { sends: [{ ...send("p1", "broadcast", "Part way", [recip("1", "Ann", "One")]), recipient_count: 3 }] });
+  await expect(page.getByText("Went to 1 of 3 people")).toBeVisible();
+});

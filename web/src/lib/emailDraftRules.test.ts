@@ -65,6 +65,8 @@ describe("email draft rules", () => {
 
   it("only a clean refusal counts as nothing sent", () => {
     expect(nothingWasSent(400, "no_recipients")).toBe(true);
+    expect(nothingWasSent(400, "bad", true)).toBe(false);
+    expect(nothingWasSent(502, "Resend rejected the send — no emails went out.", true)).toBe(true);
     expect(nothingWasSent(502, "Resend rejected the send — no emails went out.")).toBe(true);
     expect(nothingWasSent(500, "internal_error")).toBe(false);
     expect(nothingWasSent(504, "timeout")).toBe(false);

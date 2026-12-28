@@ -60,8 +60,8 @@ export function useEmailDraft({
   // The email in the form, saved or not, may already have reached someone.
   // `text` says what failed, when that is known. Goes when the form is replaced.
   const [doubt, setDoubt] = useState<{ at: string; text: string | null } | null>(null);
-  const [leftover, setLeftover] = useState<{ draft: EmailDraft; count: number; state: "listed" | "removing" | "failed" } | null>(null);
-  // Goes up when a send changes which drafts exist, so an open list reads again.
+  const [leftover, setLeftover] = useState<{ draft: EmailDraft; count: number; state: "listed" | "removing" | "failed" | "changed" } | null>(null);
+  // Goes up when a leftover draft is removed, so an open list reads again.
   const [listVersion, setListVersion] = useState(0);
 
   // A save or send can finish after the person changed tab or left the page:
@@ -109,7 +109,7 @@ export function useEmailDraft({
 
   // The address lost its draft (the sidebar's Email link): start a new one.
   const [lastId, setLastId] = useState(draftId);
-  if (lastId !== draftId) {
+  if (lastId !== draftId && !sending) {
     setLastId(draftId);
     if (draftId === null && draft) show(emptyContent(defaultReplyTo), null);
   }
@@ -153,6 +153,7 @@ export function useEmailDraft({
   const toSave = (): DraftContent => ({ ...content, known: content.known ?? listed.current });
   const settle = (d: EmailDraft, c: DraftContent) => {
     setDraft(d);
+    setLeftover((l) => (l?.draft.id === d.id ? null : l)); // it has moved on
     setBaseline(c);
     setWords((w) => ({ ...w, known: w.known ?? c.known }));
   };
@@ -166,6 +167,7 @@ export function useEmailDraft({
     if (saving) return "failed";
     setSaving(true);
     setSentMsg(null);
+    setSendError(null);
     setSaveFailed(false);
     const c = toSave();
     try {
@@ -177,7 +179,7 @@ export function useEmailDraft({
         }
         accept(r.draft, c);
       } else {
-        accept(await createDraft(orgId, c, doubt?.at), c);
+        accept(await createDraft(orgId, c, draft?.sendStartedAt ?? doubt?.at), c);
       }
       return "saved";
     } catch {
@@ -188,25 +190,46 @@ export function useEmailDraft({
     }
   };
 
+  /** The draft in the form was deleted from the list. Unsaved words stay, as a new email. */
+  const forget = (id: string) => {
+    setSentMsg(null);
+    setLeftover((l) => (l?.draft.id === id ? null : l));
+    if (id !== draftId && id !== draft?.id) return;
+    if (changed) {
+      setBaseline(emptyContent(defaultReplyTo));
+      setDraft(null);
+      setSavedAt(null);
+      onDraftId(null);
+    } else startNew();
+  };
+
   const removeLeftover = async (d: EmailDraft, count: number, first = false) => {
     if (!first) setLeftover({ draft: d, count, state: "removing" });
     let gone = false;
+    let state: "listed" | "failed" | "changed" = first ? "listed" : "failed";
     try {
       gone = await deleteDraft(orgId, d);
+      if (!gone) state = "changed"; // trying again can't work
     } catch {
-      /* said below */
+      /* said by the notice */
     }
-    setLeftover(gone ? null : { draft: d, count, state: first ? "listed" : "failed" });
-    if (gone && !first) setSentMsg("Draft removed.");
+    setLeftover(gone ? null : { draft: d, count, state });
+    if (gone && !first) {
+      forget(d.id);
+      setSentMsg("Draft removed.");
+    }
     setListVersion((n) => n + 1);
     return gone;
   };
 
-  const send = async (playerIds: string[]) => {
+  /** True when how it went is said at the top of the page, not by the button. */
+  const send = async (playerIds: string[]): Promise<boolean> => {
     const sentContent = toSave();
     const replyTo = content.replyTo.trim();
     setSendError(null);
     setSentMsg(null);
+    setSaveFailed(false);
+    setDoubt((d) => d && { ...d, text: null }); // that was the last try
     setProgress(null);
     setSending(true);
     let claimed: EmailDraft | null = null;
@@ -244,13 +267,13 @@ export function useEmailDraft({
           const r = await updateDraft(orgId, draft, sentContent, new Date().toISOString());
           if (!r.ok) {
             setMissed({ why: r.why, onSend: true });
-            return;
+            return false;
           }
           claimed = r.draft;
           settle(r.draft, sentContent);
         } catch {
           setSendError("Couldn't reach the server, so nothing was sent. Try again.");
-          return;
+          return false;
         }
       }
 
@@ -278,9 +301,9 @@ export function useEmailDraft({
         if (error) {
           const reason = await readFnError(error);
           const status = (error as { context?: { status?: number } }).context?.status;
-          const clean = broadcastId === undefined && nothingWasSent(status, reason);
+          const clean = nothingWasSent(status, reason, broadcastId !== undefined);
           await stopped(sendErrorText(reason), clean);
-          return;
+          return false;
         }
         const r = data as SendReply;
         total = r.recipientCount ?? total;
@@ -297,7 +320,7 @@ export function useEmailDraft({
           at: new Date().toISOString(),
           text: `${failed} of ${total} emails failed. The other ${sent} went out.`,
         });
-        return;
+        return true;
       }
       if (claimed) {
         const d = claimed;
@@ -308,26 +331,14 @@ export function useEmailDraft({
       if (removed) setSentMsg(`Your message is being sent to ${people}. Track it on the History tab.`);
       show(emptyContent(defaultReplyTo), null);
       if (mounted.current) setAddress.current(null);
+      return true;
     } catch (e) {
       await stopped(sendErrorText((e as { message?: string })?.message ?? ""), false);
+      return false;
     } finally {
-      setListVersion((n) => n + 1);
       setSending(false);
       setProgress(null);
     }
-  };
-
-  /** The draft in the form was deleted from the list. Unsaved words stay, as a new email. */
-  const forget = (id: string) => {
-    setSentMsg(null);
-    setLeftover((l) => (l?.draft.id === id ? null : l));
-    if (id !== draftId && id !== draft?.id) return;
-    if (changed) {
-      setBaseline(emptyContent(defaultReplyTo));
-      setDraft(null);
-      setSavedAt(null);
-      onDraftId(null);
-    } else startNew();
   };
 
   return {

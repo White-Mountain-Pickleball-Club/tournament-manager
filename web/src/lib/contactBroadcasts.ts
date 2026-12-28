@@ -45,6 +45,8 @@ export type BroadcastSummary = {
   subject: string;
   sentAt: string;
   recipientCount: number;
+  /** How many it went out to, when that is known to be fewer. */
+  partlySent: number | null;
   counts: BroadcastCounts;
   /** Set when it went to exactly one person. */
   only: BroadcastRecipient | null;
@@ -130,6 +132,9 @@ export async function fetchBroadcasts(
       subject: b.subject,
       sentAt: b.sent_at,
       recipientCount: b.recipient_count,
+      // Only accepted emails get a row. The API returns at most 1000 of them.
+      partlySent:
+        recipients.length > 0 && recipients.length < Math.min(b.recipient_count, 1000) ? recipients.length : null,
       counts: {
         delivered: count("deliveredAt"),
         opened: count("openedAt"),

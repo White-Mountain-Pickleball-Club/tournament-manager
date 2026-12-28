@@ -120,9 +120,10 @@ export function sendErrorText(reason: string): string {
   return "The send stopped because of a problem on our side.";
 }
 
-/** True only when the send function refused before any email went out. A
- *  timeout or crash is not proof, so the draft then stays marked. */
-export function nothingWasSent(status: number | undefined, message: string): boolean {
-  if (status !== undefined && status >= 400 && status < 500 && status !== 408) return true;
-  return /no emails went out/i.test(message);
+/** True only when it is known that nobody got the email. A timeout or crash is
+ *  not proof, so the draft then stays marked. `started`: an earlier part of the
+ *  same send was accepted, so only the function's own count is proof. */
+export function nothingWasSent(status: number | undefined, message: string, started = false): boolean {
+  if (/no emails went out/i.test(message)) return true;
+  return !started && status !== undefined && status >= 400 && status < 500 && status !== 408;
 }

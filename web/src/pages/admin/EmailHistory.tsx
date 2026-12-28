@@ -261,7 +261,7 @@ function SendCard({
           <span style={{ flex: "1 1 260px", minWidth: 0, overflowWrap: "anywhere" }}>
             <span style={{ display: "block", fontWeight: 700, fontSize: 15 }}>{broadcast.subject}</span>
             <span style={{ display: "block", fontSize: 14, marginTop: 2 }}>
-              To {only ? only.playerName || only.email : `${sent} ${sent === 1 ? "person" : "people"}`}
+              {broadcast.partlySent ? `Went to ${broadcast.partlySent} of` : "To"} {only ? only.playerName || only.email : `${sent} ${sent === 1 ? "person" : "people"}`}
             </span>
             <span style={{ display: "block", fontSize: 12, color: inkSoft, marginTop: 2 }}>
               <span style={{ fontWeight: 600 }}>{emailKindLabel(broadcast.kind)}</span> ·{" "}

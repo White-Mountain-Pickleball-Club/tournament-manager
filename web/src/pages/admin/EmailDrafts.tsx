@@ -14,7 +14,6 @@ export function EmailDrafts({
   orgId,
   openId,
   busy,
-  sendingId,
   version,
   onOpen,
   onDeleted,
@@ -23,10 +22,8 @@ export function EmailDrafts({
   orgId: string;
   /** The draft in the form right now. */
   openId: string | null;
-  /** An email is being sent or saved; opening another would replace it. */
+  /** An email is being saved; opening another would replace it. */
   busy: boolean;
-  /** The draft going out right now. */
-  sendingId: string | null;
   /** Changes when the list should be read again. */
   version: number;
   onOpen: (id: string) => void;
@@ -115,7 +112,7 @@ export function EmailDrafts({
         <>
           <p style={{ margin: "0 0 12px", fontSize: 13, color: inkSoft, lineHeight: 1.5 }}>
             {busy
-              ? "An email is being sent or saved. You can open or delete drafts when it finishes."
+              ? "An email is being saved. You can open or delete drafts when it finishes."
               : "Drafts are shared with your club's staff. Tap one to open it, or delete it."}
           </p>
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 12 }}>
@@ -141,9 +138,7 @@ export function EmailDrafts({
                     Saved {draftTime(d.version)}
                     {d.id === openId && " · open in Compose"}
                   </span>
-                  {d.id === sendingId ? (
-                    <span style={{ display: "block", fontSize: 13, fontWeight: 600, marginTop: 8 }}>Sending now…</span>
-                  ) : d.sendStartedAt && (
+                  {d.sendStartedAt && (
                     <span style={{ ...statusPanelStyle("warn"), display: "block", fontSize: 13, marginTop: 8, padding: "8px 12px" }}>
                       May already have been sent. Check History before sending it again.
                     </span>

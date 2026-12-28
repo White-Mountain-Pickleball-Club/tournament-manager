@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../auth/AuthProvider";
 import { ConfirmModal } from "../../components/ConfirmModal";
@@ -104,18 +104,12 @@ function EmailWorkspace({
     unsaved && !email.sending,
   );
 
-  // The result of a send is at the top; the button that sent it is at the bottom.
+  // A send's result is at the top; the button that sent it is at the bottom.
+  // The send dialog puts focus here when it closes, which scrolls it into view.
   const result = useRef<HTMLDivElement>(null);
   const { sentMsg, missed, leftover, failedText } = email;
-  const stoppedText = failedText ?? email.sendError;
-  const leftoverId = leftover?.draft.id;
-  useEffect(() => {
-    if (sentMsg || leftoverId || failedText) result.current?.scrollIntoView({ block: "center" });
-  }, [sentMsg, leftoverId, failedText]);
 
-  const stateLine = email.sending
-    ? "Sending…"
-    : email.changed
+  const stateLine = email.changed
     ? email.draft ? "Unsaved changes" : "Not saved"
     : email.draft ? `Saved ${draftTime(email.draft.version)}` : "New email";
 
@@ -134,33 +128,33 @@ function EmailWorkspace({
 
       <SectionTabs tabs={TABS} value={tab} onChange={(t) => go(t)} idPrefix="email" ariaLabel="Email" />
 
-      <div ref={result} style={{ scrollMarginBlock: 80 }}>
+      <div ref={result} tabIndex={-1} style={{ scrollMarginBlock: 80, outline: "none" }}>
         <div role="status">
-          {/* A send can finish or stop while another tab is open. */}
-          {tab !== "compose" && !email.sending && stoppedText && (
-            <div style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
-              {stoppedText}
-              <button type="button" onClick={() => go("compose")} style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}>
-                Open the email
-              </button>
-            </div>
-          )}
           {sentMsg && <div style={{ ...statusPanelStyle("success"), marginBottom: 16 }}>{sentMsg}</div>}
         </div>
         {leftover && (
           <div role="alert" style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
             Sent to {leftover.count} contact{leftover.count === 1 ? "" : "s"}, but the draft is still listed. Don't send it again.
             {leftover.state === "failed" && <strong> Couldn't remove it. Try again.</strong>}
-            <button
-              type="button"
-              aria-disabled={leftover.state === "removing"}
-              onClick={() => {
-                if (leftover.state !== "removing") void email.removeLeftover(leftover.draft, leftover.count);
-              }}
-              style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}
-            >
-              {leftover.state === "removing" ? "Removing…" : "Remove draft"}
-            </button>
+            {leftover.state === "changed" ? (
+              <>
+                <strong> Someone changed it since, so it was kept. Look at it before deleting it.</strong>
+                <button type="button" onClick={() => go("drafts")} style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}>
+                  Open Drafts
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                aria-disabled={leftover.state === "removing"}
+                onClick={() => {
+                  if (leftover.state !== "removing") void email.removeLeftover(leftover.draft, leftover.count);
+                }}
+                style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}
+              >
+                {leftover.state === "removing" ? "Removing…" : "Remove draft"}
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -186,14 +180,14 @@ function EmailWorkspace({
             </p>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, minHeight: 44, marginBottom: 8 }}>
               <span style={{ fontSize: 13, color: inkSoft }}>{stateLine}</span>
-              {(email.draft || unsaved) && !email.sending && (
+              {(email.draft || unsaved) && (
                 <button type="button" onClick={() => request({ kind: "new" })} style={{ ...inlineActionStyle, alignSelf: "center" }}>
                   New email
                 </button>
               )}
             </div>
             {email.maybeSentAt && !email.sending && (
-              <div style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
+              <div role={failedText ? "alert" : undefined} style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
 {failedText ? (
                   <>
                     <strong>{failedText}</strong> Your email is still here.{" "}
@@ -207,6 +201,7 @@ function EmailWorkspace({
             <EmailCompose
               orgId={orgId}
               email={email}
+              resultRef={result}
               senderEmail={senderEmail}
               savedDefaultTo={savedDefaultTo}
               onDefaultReplyTo={setSavedDefaultTo}
@@ -220,8 +215,7 @@ function EmailWorkspace({
           <EmailDrafts
             orgId={orgId}
             openId={email.draft?.id ?? null}
-            busy={email.sending || email.saving}
-            sendingId={email.sending ? (email.draft?.id ?? null) : null}
+            busy={email.saving}
             version={email.listVersion}
             onOpen={(id) => request({ kind: "open", id })}
             onDeleted={email.forget}
@@ -280,6 +274,7 @@ function EmailWorkspace({
           confirmLabel="Save as new draft"
           onCancel={email.clearMissed}
           onConfirm={async () => {
+            go("compose"); // where it says whether it saved
             await email.save(true);
             email.clearMissed();
           }}

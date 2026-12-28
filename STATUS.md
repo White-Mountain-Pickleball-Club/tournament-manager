@@ -12,10 +12,11 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Changing tab no longer erases what was typed, and leaving unsaved words asks first. Gap: the browser's Back button isn't covered.
 - Anyone who joins the contacts after a draft is saved is named on reopening and left out until added.
 - PDFs aren't saved; the page names the ones to attach again.
-- A contact-list send where some batches failed now says how many failed (it used to report everyone as sent). The email and its draft stay, marked as maybe sent.
+- A contact-list send where some batches failed now says how many failed (it used to report everyone as sent). The email and its draft stay, marked as maybe sent. History says "Went to 1 of 3 people".
+- The send dialog stays open until the result is in, so nobody can leave or change anything mid-send (`ConfirmModal` gains an optional `returnTo` for focus).
 - Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
 - The table (#1439) is merged and live on TEST; columns, policies and grants read back there.
-- ⏳ `feature/email-drafts` is committed but not pushed: four design verdicts were fails (all findings fixed), and the push guard waits for the fifth, which is running.
+- ⏳ `feature/email-drafts` is committed but not pushed: five design verdicts were fails (all findings fixed), and the push guard waits for the sixth, which is running.
 
 ## 2026-12-27 — Email drafts: the table (#1439)
 

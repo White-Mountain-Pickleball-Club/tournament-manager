@@ -11,7 +11,9 @@ on 2026-08-27 to keep this lean; nothing was lost.
   recipient filters (a filtered draft would otherwise reopen addressed to everyone) and attached file names, not the files.
 - `merge_players` gains one step, so someone removed from a draft stays removed after their duplicate is merged. Rest unchanged.
 - Types: `email_drafts` plus the missing `contact_broadcasts.kind`, spliced from a scratch database; regenerate from TEST after merge.
-- ⏳ Not merged: waits for release #1435. 🔜 The Drafts screen (#1438) is stacked on this.
+- Also stores who was on the contact list at save, so people who join later are asked about, not added unseen.
+- ⏳ In review. 🔜 The Drafts screen (#1438) is stacked on this.
+
 ## 2026-12-27 — Emails use the logo that is in the asset library
 
 - Every template asked for `/n/email-logo-bert-erne.png`, which is 404; the library holds the 480 x 74 wordmark as `/n/bert-erne-logo-480.png` (200). All eight references now use that name.

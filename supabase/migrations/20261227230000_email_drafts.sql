@@ -26,6 +26,10 @@ create table email_drafts (
   -- minus these people. No foreign key is possible on an array; an id that no
   -- longer matches anyone excludes no one, and merge_players re-points merged ids.
   excluded_player_ids uuid[] not null default '{}',
+  -- Everyone who could be emailed when it was saved. Someone on the list now but
+  -- not in here joined since, and the page asks about them instead of adding them
+  -- unseen. Null: the contact list wasn't loaded at the time.
+  known_player_ids    uuid[],
   -- { source, addedSince, search }. Without them, a draft written for a filtered
   -- list would reopen addressed to every contact.
   recipient_filters   jsonb not null default '{}'::jsonb

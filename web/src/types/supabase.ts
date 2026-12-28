@@ -690,6 +690,7 @@ export type Database = {
           created_by: string | null
           excluded_player_ids: string[]
           id: string
+          known_player_ids: string[] | null
           organization_id: string
           recipient_filters: Json
           reply_to: string
@@ -706,6 +707,7 @@ export type Database = {
           created_by?: string | null
           excluded_player_ids?: string[]
           id?: string
+          known_player_ids?: string[] | null
           organization_id: string
           recipient_filters?: Json
           reply_to?: string
@@ -721,6 +723,7 @@ export type Database = {
           created_by?: string | null
           excluded_player_ids?: string[]
           id?: string
+          known_player_ids?: string[] | null
           organization_id?: string
           recipient_filters?: Json
           reply_to?: string

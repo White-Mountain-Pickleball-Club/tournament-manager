@@ -5,6 +5,11 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-27 — Recorded emails get a type; past partner invites added (#1429)
+
+- Migration `20261227210000_email_log_kind.sql`: `contact_broadcasts.kind` (default `broadcast`), briefings labelled, partner invites with a real last-sent time added as sent (28 rows on PROD when counted today). Additive.
+- 🔜 The functions that record each send (#1430), then the History screen (#1427).
+
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 
 Ron asked for pool + playoff scenarios to absorb the LRT waitlists. Table, method and evidence:

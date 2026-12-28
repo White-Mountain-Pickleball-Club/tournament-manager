@@ -156,6 +156,8 @@ const fieldStyle: CSSProperties = {
   boxSizing: "border-box",
 };
 
+const TAKEN = "Someone else already changed this request, so yours wasn't saved.";
+
 export default function ChangeRequestsPage() {
   const { org } = useCurrentOrg();
   const { user } = useAuth();
@@ -178,7 +180,14 @@ export default function ChangeRequestsPage() {
   const [resolutionStatus, setResolutionStatus] = useState<"approved" | "denied">("approved");
   // Per row, so one slow save never blocks another request.
   const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
-  const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null);
+  const [rowErrors, setRowErrors] = useState<ReadonlyMap<string, string>>(new Map());
+  const setRowError = (id: string, text: string | null) =>
+    setRowErrors((errs) => {
+      const next = new Map(errs);
+      if (text) next.set(id, text);
+      else next.delete(id);
+      return next;
+    });
   // Closed since the Open tab was shown: each keeps its place as a line with
   // Undo, so the answer is where the button was.
   const [justClosed, setJustClosed] = useState<ReadonlySet<string>>(new Set());
@@ -233,7 +242,7 @@ export default function ChangeRequestsPage() {
     if (!user || savingIds.has(req.id)) return;
     const otherOpen = expandedId !== null && expandedId !== req.id;
     setSavingIds((ids) => new Set(ids).add(req.id));
-    setRowError((e) => (e?.id === req.id ? null : e));
+    setRowError(req.id, null);
     const now = new Date().toISOString();
     const closing = status !== "open";
     const { data, error: err } = await supabase
@@ -246,7 +255,13 @@ export default function ChangeRequestsPage() {
         updated_at: now,
       })
       .eq("id", req.id)
+      // Only if nobody else changed it since this page loaded.
+      .eq("status", req.status)
       .select("*");
+    const { data: current } =
+      !err && !data?.length
+        ? await supabase.from("tournament_change_requests").select("*").eq("id", req.id).maybeSingle()
+        : { data: null };
     setSavingIds((ids) => {
       const next = new Set(ids);
       next.delete(req.id);
@@ -254,13 +269,19 @@ export default function ChangeRequestsPage() {
     });
     // Without permission the update changes nothing and reports no error.
     const saved = data?.[0];
+    if (current && current.status !== req.status) {
+      setRows((rs) => rs.map((r) => (r.id === req.id ? { ...r, ...current } : r)));
+      setJustClosed((prev) => new Set(prev).add(req.id));
+      setRowError(req.id, TAKEN);
+      return;
+    }
     if (err || !saved) {
-      setRowError({
-        id: req.id,
-        text: closing
+      setRowError(
+        req.id,
+        closing
           ? `Couldn't mark this as ${status === "denied" ? "denied" : "done"}. It's still open. Try again.`
           : "Couldn't reopen this request. It's still closed. Try again.",
-      });
+      );
       return;
     }
     setRows((rs) => rs.map((r) => (r.id === req.id ? { ...r, ...saved } : r)));
@@ -268,7 +289,7 @@ export default function ChangeRequestsPage() {
     setExpandedId((id) => (id === req.id ? null : id));
     setJustClosed((prev) => {
       const next = new Set(prev);
-      if (closing && tab === "open") next.add(req.id);
+      if (closing) next.add(req.id);
       else next.delete(req.id);
       return next;
     });
@@ -379,13 +400,15 @@ export default function ChangeRequestsPage() {
             const saving = savingIds.has(req.id);
             const nextFocus = focusRow?.id === req.id ? nextRef : undefined;
             const dim = saving ? busyStyle : undefined;
-            const errorLine = rowError?.id === req.id && (
+            const errorLine = rowErrors.has(req.id) && (
               <div role="alert" style={{ fontSize: 13, color: dangerFg, padding: "0 16px 8px" }}>
-                {rowError.text}
+                {rowErrors.get(req.id)}
               </div>
             );
 
-            if (justClosed.has(req.id) && req.status !== "open") {
+            // Closed by someone else: the full card shows what they decided.
+            const mine = rowErrors.get(req.id) !== TAKEN;
+            if (mine && tab === "open" && justClosed.has(req.id) && req.status !== "open") {
               return (
                 <div key={req.id}>
                   <div
@@ -459,7 +482,7 @@ export default function ChangeRequestsPage() {
                   </div>
                 </div>
 
-                {!expanded && errorLine}
+                {!(expanded && req.status === "open") && errorLine}
                 {req.status !== "cancelled" && (
                   <div
                     style={{
@@ -493,7 +516,7 @@ export default function ChangeRequestsPage() {
                             setExpandedId(req.id);
                             setResolution(req.organizer_resolution ?? "");
                             setResolutionStatus("approved");
-                            setRowError(null);
+                            setRowError(req.id, null);
                           }}
                           style={{ ...rowBtn, ...dim }}
                         >
@@ -548,6 +571,7 @@ export default function ChangeRequestsPage() {
                     <select
                       id={`outcome-${req.id}`}
                       value={resolutionStatus}
+                      disabled={saving}
                       onChange={(e) =>
                         setResolutionStatus(e.target.value as "approved" | "denied")
                       }
@@ -573,6 +597,7 @@ export default function ChangeRequestsPage() {
                       id={`note-${req.id}`}
                       aria-describedby={`note-help-${req.id}`}
                       value={resolution}
+                      readOnly={saving}
                       onChange={(e) => setResolution(e.target.value)}
                       rows={3}
                       placeholder="What did you decide?"

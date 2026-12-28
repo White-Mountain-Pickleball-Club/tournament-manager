@@ -12,7 +12,7 @@ const req = (id: string, first: string, last: string, status: string, note: stri
 });
 
 type Patch = Record<string, unknown>;
-async function open(page: Page, opts: { patch?: "ok" | "none"; delay?: number } = {}) {
+async function open(page: Page, opts: { patch?: "ok" | "none" | "taken"; delay?: number } = {}) {
   const rows = [
     req("1", "Marlo", "O'Donnell", "open", "Kate and I would like to switch to Social bracket!"),
     req("2", "Bartholomew", "Wolfeschlegelsteinhausenbergerdorff", "open", "Late arrival"),
@@ -38,6 +38,10 @@ async function open(page: Page, opts: { patch?: "ok" | "none"; delay?: number } 
       if (route.request().method() === "PATCH") {
         await new Promise((r) => setTimeout(r, opts.delay ?? 0));
         if (opts.patch === "none") return pick([]);
+        if (opts.patch === "taken") {
+          Object.assign(rows[0], { status: "denied", organizer_resolution: "Too late" });
+          return pick([]);
+        }
         const body = route.request().postDataJSON() as Patch;
         patches.push(body);
         const row = rows.find((r) => `eq.${r.id}` === u.searchParams.get("id"))!;
@@ -45,7 +49,8 @@ async function open(page: Page, opts: { patch?: "ok" | "none"; delay?: number } 
         const saved = { ...row, player: undefined };
         return pick([saved]);
       }
-      return pick(rows);
+      const id = u.searchParams.get("id");
+      return pick(id ? rows.filter((r) => `eq.${r.id}` === id) : rows);
     }
     return pick([]);
   });
@@ -124,4 +129,29 @@ test("a save that changed nothing says so", async ({ page }) => {
   await page.getByRole("button", { name: "Mark as done" }).first().click();
   await expect(page.getByRole("alert")).toHaveText("Couldn't mark this as done. It's still open. Try again.");
   await expect(page.getByRole("button", { name: "Mark as done" })).toHaveCount(2);
+});
+
+test("a request someone else closed first keeps their decision", async ({ page }) => {
+  await open(page, { patch: "taken" });
+  await page.getByRole("button", { name: "Mark as done" }).first().click();
+  await expect(page.getByRole("alert")).toHaveText("Someone else already changed this request, so yours wasn't saved.");
+  await expect(page.getByText("Too late")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reopen" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
+  await page.screenshot({ path: "test-results/change-requests-taken.png", fullPage: true });
+});
+
+test("two saves that both fail each say so", async ({ page }) => {
+  await open(page, { patch: "none", delay: 300 });
+  await page.getByRole("button", { name: "Mark as done" }).first().click();
+  await page.getByRole("button", { name: "Mark as done" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(2);
+});
+
+test("switching to All during a save shows the card, not the Undo line", async ({ page }) => {
+  await open(page, { delay: 800 });
+  await page.getByRole("button", { name: "Mark as done" }).first().click();
+  await page.getByRole("button", { name: /^All \(/ }).click();
+  await expect(page.getByRole("button", { name: "Reopen" })).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Undo" })).toHaveCount(0);
 });

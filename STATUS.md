@@ -10,7 +10,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - One tap marks a request done (stored as the existing `approved`), with Undo where the card was and Reopen under All. "Send"/"Reply to player" now read "Save"/"Note": nothing was ever emailed or shown to the player.
 - Mock spec: `mock-admin-change-requests.spec.ts` (320, 390, 1280, undo, reopen, note, a save that changed nothing).
 - Design review: first pass failed (closing one request dropped a note typed on another; taps during a save were ignored); passed after both were fixed and tested.
-- 🔜 `rowError` holds one error, so two overlapping saves that both fail show only the last message.
+- Code review: a stale page could overwrite another organizer's decision, so the save now needs the status it loaded; each row keeps its own error.
 
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 

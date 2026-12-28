@@ -71,10 +71,11 @@ export async function fetchDraft(orgId: string, id: string): Promise<EmailDraft 
   return data ? toDraft(data) : null;
 }
 
-export async function createDraft(orgId: string, content: DraftContent): Promise<EmailDraft> {
+/** `sendStartedAt`: set when these words may already have gone out. */
+export async function createDraft(orgId: string, content: DraftContent, sendStartedAt: string | null = null): Promise<EmailDraft> {
   const { data, error } = await supabase
     .from("email_drafts")
-    .insert({ organization_id: orgId, ...toRow(content) })
+    .insert({ organization_id: orgId, ...toRow(content), send_started_at: sendStartedAt })
     .select("*")
     .single();
   if (error) throw new Error(error.message);

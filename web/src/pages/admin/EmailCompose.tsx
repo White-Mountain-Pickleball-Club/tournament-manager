@@ -264,7 +264,7 @@ export function EmailCompose({
                         </span>
                         <button
                           disabled={email.sending}
-                          style={{ ...inlineActionStyle, flexShrink: 0 }}
+                          style={{ ...inlineActionStyle, flexShrink: 0, minWidth: 44, justifyContent: "flex-end" }}
                           onClick={() =>
                             isNew
                               ? setWords((w) => ({ ...w, known: [...(w.known ?? []), c.playerId] }))
@@ -528,7 +528,7 @@ function ComposeForm({
               onClick={() => set({ attachmentNames: [] })}
               style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}
             >
-              Send without {missingFiles.length === 1 ? "it" : "them"}
+              Leave {missingFiles.length === 1 ? "it" : "them"} off
             </button>
           </div>
         )}
@@ -669,7 +669,7 @@ function ComposeForm({
               {" "}to <strong>{recipientCount}</strong> contact{recipientCount === 1 ? "" : "s"}? This can't be unsent.
               {undecided > 0 && <> <strong>{undecided} new {undecided === 1 ? "person isn't" : "people aren't"} included.</strong></>}
               {missingFiles.length > 0 && <> <strong>{listNames(missingFiles)} {missingFiles.length === 1 ? "is" : "are"} not attached.</strong></>}
-              {draft?.sendStartedAt && <> <strong>This may already have been sent once.</strong></>}
+              {email.maybeSentAt && <> <strong>Some people may already have this email.</strong></>}
               {attachments.length > 0 && <> With attachments, sending takes a while — keep this page open until it finishes.</>}
             </>
           }

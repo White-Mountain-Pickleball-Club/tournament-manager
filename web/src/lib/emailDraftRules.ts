@@ -104,19 +104,20 @@ const SEND_ERRORS: Record<string, string> = {
   forbidden_org_staff_only: "Only this club's staff can send its emails.",
   unauthorized: "You've been signed out. Sign in again to send.",
   organization_not_found: "This club couldn't be found.",
+  attachment_invalid: "One of the PDFs couldn't be read. Remove it and attach it again.",
+  attachment_too_large: "The PDFs are too big. Remove one and try again.",
+  too_many_attachments: "There are too many PDFs. Remove one and try again.",
 };
 
-/** The send function's answer in plain words. Its own sentences pass through;
- *  a bare code doesn't. */
+/** The send function's answer in plain words. Anything not known here (a code,
+ *  a database or mail-service message) becomes one plain sentence. */
 export function sendErrorText(reason: string): string {
   const known = SEND_ERRORS[reason.trim()];
   if (known) return known;
   const most = /^too_many_recipients \(max (\d+)\)/.exec(reason);
   if (most) return `That's too many people for one email. The most is ${Number(most[1]).toLocaleString("en-US")}.`;
-  const sentence = reason.trim().replace(/[.\s]+$/, "");
-  return /\s/.test(sentence) && !/_|non-2xx|failed to (fetch|send)/i.test(sentence)
-    ? `${sentence}.`
-    : "The send stopped because of a problem on our side.";
+  if (/no emails went out/i.test(reason)) return "The email service refused this email. Try again. If it keeps happening, contact Bert & Erne.";
+  return "The send stopped because of a problem on our side.";
 }
 
 /** True only when the send function refused before any email went out. A

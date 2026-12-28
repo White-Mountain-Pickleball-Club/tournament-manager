@@ -118,6 +118,15 @@ function EmailWorkspace({
     ? email.draft ? "Unsaved changes" : "Not saved"
     : email.draft ? `Saved ${draftTime(email.draft.version)}` : "New email";
 
+  const historyFirst = (
+    <>
+      Check who got it before sending it again.
+      <button type="button" onClick={() => go("history")} style={{ ...inlineActionStyle, display: "flex", color: "inherit" }}>
+        Open History
+      </button>
+    </>
+  );
+
   return (
     <div style={{ fontFamily: bodyFontStack, color: ink }}>
       <h1 style={{ ...displayHeading, marginBottom: 14 }}>Email</h1>
@@ -127,7 +136,15 @@ function EmailWorkspace({
       <div ref={result} style={{ scrollMarginBlock: 80 }}>
         <div role="status">
           {sentMsg && !leftover && (
-            <div style={{ ...statusPanelStyle("success"), marginBottom: 16 }}>{sentMsg}</div>
+            <div style={{ ...statusPanelStyle(sentMsg.failed ? "warn" : "success"), marginBottom: 16 }}>
+              {sentMsg.failed ? (
+                <>
+                  <strong>{sentMsg.text}</strong> Your email is still here. {historyFirst}
+                </>
+              ) : (
+                sentMsg.text
+              )}
+            </div>
           )}
         </div>
         {leftover && (
@@ -175,13 +192,9 @@ function EmailWorkspace({
                 </button>
               )}
             </div>
-            {email.draft?.sendStartedAt && !email.sending && (
+            {email.maybeSentAt && !email.sending && !sentMsg?.failed && (
               <div style={{ ...statusPanelStyle("warn"), marginBottom: 16 }}>
-                This may already have been sent ({draftTime(email.draft.sendStartedAt)}). Check{" "}
-                <button type="button" onClick={() => go("history")} style={{ ...inlineActionStyle, alignSelf: undefined, color: "inherit", fontSize: "inherit" }}>
-                  History
-                </button>{" "}
-                before sending it again.
+                This may already have been sent ({draftTime(email.maybeSentAt)}). {historyFirst}
               </div>
             )}
             <EmailCompose

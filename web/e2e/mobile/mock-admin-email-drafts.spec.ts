@@ -247,6 +247,13 @@ test("a refused send frees the draft; an unclear one marks it", async ({ page })
   await btn(page, "Send now").click();
   await expect(page.getByText(/may have gone out/)).toBeVisible();
   await expect(page.getByText(/internal_error/)).toHaveCount(0);
+  // A later refusal doesn't wipe the doubt the unclear send left.
+  m.sendReply = { status: 502, body: { error: "Resend rejected the send — no emails went out. The example.com domain is not verified." } };
+  await btn(page, /^Send to/).click();
+  await expect(page.getByRole("dialog")).toContainText("Some people may already have this email.");
+  await btn(page, "Send now").click();
+  await expect(page.getByText(/The email service refused this email\. Try again\..*Nothing was sent\./)).toBeVisible();
+  await expect(page.getByText(/Resend|domain/)).toHaveCount(0);
   expect(m.drafts[0].send_started_at).toBeTruthy();
   await tab(page, "Drafts").click();
   await expect(page.getByText(/May already have been sent/)).toBeVisible();
@@ -412,3 +419,29 @@ test("a send that stops part-way gives the count once", async ({ page }) => {
   await expect(page.getByText(/may have gone out/)).toHaveCount(0);
   expect(m.drafts[0].send_started_at).toBeTruthy();
 });
+
+for (const saved of [true, false]) {
+  test(`some emails failed: a ${saved ? "saved" : "never saved"} email stays, with a warning`, async ({ page }) => {
+    const m = await open(page, saved ? [draft("d1")] : [], saved ? "?draft=d1" : "");
+    m.sendReply = { status: 200, body: { broadcastId: "b", recipientCount: 3, sent: 1, failed: 2 } };
+    if (!saved) {
+      await subject(page).fill("Race team reminder");
+      await message(page).fill("Bring water");
+    }
+    const words = await message(page).inputValue();
+    await confirmSend(page);
+    const warning = page.getByText(/2 of 3 emails failed\. The other 1 went out\./);
+    await expect(warning).toBeInViewport();
+    await expect(page.getByText(/being sent to/)).toHaveCount(0);
+    await expect(message(page)).toHaveValue(words);
+    await page.screenshot({ path: `test-results/email-drafts-some-failed-${saved}.png` });
+    if (!saved) await btn(page, "Save draft").click();
+    await expect.poll(() => m.drafts.length).toBe(1);
+    await expect.poll(() => m.drafts[0].send_started_at).toBeTruthy();
+    await btn(page, /^Send to/).click();
+    await expect(page.getByRole("dialog")).toContainText("Some people may already have this email.");
+    await btn(page, "Cancel").click();
+    await btn(page, "Open History").click();
+    await expect(tab(page, "History")).toHaveAttribute("aria-selected", "true");
+  });
+}

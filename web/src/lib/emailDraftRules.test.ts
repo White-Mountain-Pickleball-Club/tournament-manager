@@ -55,12 +55,12 @@ describe("email draft rules", () => {
   it("never shows a server code", () => {
     expect(sendErrorText("no_recipients")).toBe("None of these people can be emailed now.");
     expect(sendErrorText("too_many_recipients (max 3000)")).toContain("3,000");
-    for (const code of ["internal_error", "broadcast_log_failed", "Failed to fetch", "Edge Function returned a non-2xx status code"]) {
+    for (const code of ["internal_error", "broadcast_log_failed", "duplicate key value violates a constraint", "Failed to fetch", "Edge Function returned a non-2xx status code"]) {
       expect(sendErrorText(code)).toBe("The send stopped because of a problem on our side.");
     }
-    expect(sendErrorText("Resend rejected the send — no emails went out. Bad domain")).toBe(
-      "Resend rejected the send — no emails went out. Bad domain.",
-    );
+    const refused = sendErrorText("Resend rejected the send — no emails went out. The example.com domain is not verified.");
+    expect(refused).toMatch(/Try again/);
+    expect(refused).not.toMatch(/Resend|domain|went out/);
   });
 
   it("only a clean refusal counts as nothing sent", () => {

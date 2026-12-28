@@ -13,7 +13,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - If any part fails to load, no sheet shows. Free tournaments say "Not confirmed yet" rather than "Not paid yet".
 - Left out: sending from the app to typed addresses. The PDF is attached by hand (or in Email).
 - The design review also had older faults fixed on the Summary report: a failed load can be retried, a send that stops partway carries on from where it was instead of emailing the first people twice, 44px targets, and no browser prompt when copying a link is refused.
-- Attendees fixes (By Event stacks on phones, its link to this sheet, and the review's other findings there) are on `feature/attendees-phone-fixes`, to land on their own.
+- Attendees fixes (By Event stacks on phones, its link to this sheet, and the review's other findings there) are on `feature/attendees-phone-fixes` (#1460), to land on their own.
 - PDFs never drop a letter silently: Ł prints as L, letters the font lacks print as "?" and the page says to use Print.
 - Mock specs: `mock-admin-registration-status.spec.ts`, `mock-admin-report-pages.spec.ts`. Docker was down, so it was not run against a local database.
 

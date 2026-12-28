@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../supabase";
+import { PdfLettersNotice } from "./PdfLettersNotice";
 import { readFnError } from "../pages/admin/contactsUi";
 import {
   inkSoft,
@@ -343,6 +344,10 @@ export function SummaryEmailModal({
             "Counting attendees…"
           )}
         </div>
+
+        <PdfLettersNotice content={[header, summary, note]} style={{ fontSize: 13, marginBottom: 14 }}>
+          Attendees will get it that way.
+        </PdfLettersNotice>
 
         <label style={labelStyle} htmlFor="summary-email-subject">Subject</label>
         <input

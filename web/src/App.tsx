@@ -79,6 +79,7 @@ import AuthConfirmPage from "./pages/public/AuthConfirmPage";
 import SchedulePage from "./pages/admin/SchedulePage";
 import CheckInPage from "./pages/admin/CheckInPage";
 import TournamentBriefingPage from "./pages/admin/TournamentBriefingPage";
+import RegistrationStatusPage from "./pages/admin/RegistrationStatusPage";
 import TournamentSummaryPage from "./pages/admin/TournamentSummaryPage";
 import TournamentWaitlistPage from "./pages/admin/TournamentWaitlistPage";
 import MergeEventsPage from "./pages/admin/MergeEventsPage";
@@ -543,6 +544,10 @@ export default function App() {
           <Route
             path="briefing"
             element={<TournamentBriefingPage />}
+          />
+          <Route
+            path="registration-status"
+            element={<RegistrationStatusPage />}
           />
           <Route
             path="summary"

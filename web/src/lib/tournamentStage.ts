@@ -119,6 +119,7 @@ export type ToolId =
   | "import-pb"
   | "contacts"
   | "attendees"
+  | "registration-status"
   | "waitlist"
   | "coupons"
   | "change-requests"
@@ -175,6 +176,7 @@ export function allTools(c: ToolContext): Tool[] {
   add({ id: "import-pb", label: "Import from PickleballBrackets", to: `${base}/import-pb`, group: "build" });
   add({ id: "contacts", label: "Tournament contacts", to: `${base}/wizard/contacts`, group: "build" });
   add({ id: "attendees", label: "Attendees", to: `${base}/attendees`, group: "signups" });
+  add({ id: "registration-status", label: "Registration status", to: `${base}/registration-status`, group: "signups" });
   add({ id: "waitlist", label: "Waitlist", to: `${base}/waitlist`, group: "signups" });
   add({ id: "coupons", label: "Coupons", to: `${base}/wizard/coupons`, group: "signups" }, c.isOwnerOrAdmin);
   add({ id: "change-requests", label: "Change requests", to: `${base}/change-requests`, group: "signups", count: c.changeRequests }, true);

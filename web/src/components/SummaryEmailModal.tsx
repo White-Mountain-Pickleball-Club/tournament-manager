@@ -144,6 +144,17 @@ export function SummaryEmailModal({
   // missed ones after a pass with failures, otherwise everyone.
   const toSend = missed.length > 0 ? missed.length : resume ? resume.pending : total;
   const carryingOn = !!resume || missed.length > 0 || started;
+  // Fields lock while loading, sending, after a send has begun, and when the count failed.
+  const locked = busy || !!done || carryingOn || !!previewError || !preview;
+  const lockReason = done || busy
+    ? null
+    : previewError
+      ? "The subject and message unlock once the attendee count loads."
+      : !preview
+        ? "Loading the attendee count…"
+        : carryingOn
+          ? "The subject and message are fixed to what the first emails said."
+          : null;
   const subjectOk = subject.trim().length > 0 && subject.trim().length <= 200;
   const canSend = !!preview && total > 0 && subjectOk && consent && !busy && !done;
 
@@ -268,8 +279,9 @@ export function SummaryEmailModal({
         <div style={{ ...statusPanelStyle(previewError ? "danger" : "info"), fontSize: 13, marginBottom: 14 }} role={previewError ? "alert" : "status"}>
           {previewError ? (
             <>
-              {previewError}{" "}
-              <button type="button" onClick={() => setPreviewTry((n) => n + 1)} style={{ ...ctaSecondaryStyle, minHeight: 44, marginTop: 8 }}>
+              <div>{previewError}</div>
+              <div style={{ marginTop: 4, color: inkMuted }}>Check your connection, then try again.</div>
+              <button type="button" onClick={() => setPreviewTry((n) => n + 1)} style={{ ...ctaSecondaryStyle, minHeight: 44, marginTop: 10, display: "block" }}>
                 Try again
               </button>
             </>
@@ -294,8 +306,8 @@ export function SummaryEmailModal({
           value={subject}
           onChange={(e) => setSubject(e.target.value)}
           maxLength={200}
-          disabled={busy || !!done || carryingOn || !!previewError}
-          style={{ ...inputStyle, marginBottom: 12 }}
+          disabled={locked}
+          style={{ ...inputStyle, ...(locked ? lockedStyle : null), marginBottom: 12 }}
         />
 
         <label style={labelStyle} htmlFor="summary-email-message">Message</label>
@@ -304,11 +316,11 @@ export function SummaryEmailModal({
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           rows={4}
-          disabled={busy || !!done || carryingOn || !!previewError}
-          style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5, marginBottom: 6 }}
+          disabled={locked}
+          style={{ ...inputStyle, ...(locked ? lockedStyle : null), resize: "vertical", lineHeight: 1.5, marginBottom: 6 }}
         />
         <p style={{ fontSize: 12, color: inkSoft, margin: "0 0 14px", lineHeight: 1.5 }}>
-          {previewError ? "The subject and message unlock once the attendee count loads. " : ""}Blank lines start a new paragraph. The note from the report page is included in the PDF, not here.
+          {lockReason ? `${lockReason} ` : ""}Blank lines start a new paragraph. The note from the report page is included in the PDF, not here.
         </p>
 
 
@@ -341,7 +353,8 @@ export function SummaryEmailModal({
           <div style={{ ...statusPanelStyle("success"), fontSize: 13, marginBottom: 12 }} role="status">{done}</div>
         )}
 
-        {!done && !previewError && !!preview && (
+        <div style={stickyBar}>
+        {!done && !previewError && !!preview && !confirming && (
           <label style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 44, fontSize: 13, lineHeight: 1.5, marginBottom: 8 }}>
             <input
               type="checkbox"
@@ -359,7 +372,7 @@ export function SummaryEmailModal({
 
         {confirming && !done ? (
           // The "are you sure" lives inside this dialog — no second dialog on top.
-          <div role="group" aria-labelledby="summary-email-confirm" style={{ ...statusPanelStyle("info"), fontSize: 13, marginTop: 6, ...stickyBar }}>
+          <div role="group" aria-labelledby="summary-email-confirm" style={{ ...statusPanelStyle("info"), fontSize: 13, marginTop: 6 }}>
             <p id="summary-email-confirm" style={{ margin: "0 0 10px", lineHeight: 1.5 }}>
               <strong>Send the summary?</strong> “{subject.trim()}” with the PDF attached goes to{" "}
               {started && !resume && missed.length === 0 ? (
@@ -389,7 +402,7 @@ export function SummaryEmailModal({
             </div>
           </div>
         ) : (
-          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 6, ...stickyBar }}>
+          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap", marginTop: 6 }}>
             <button type="button" onClick={onClose} disabled={busy} style={{ ...ctaSecondaryStyle, minHeight: 44, opacity: busy ? 0.6 : 1 }}>
               {done ? "Close" : carryingOn ? "Close for now" : "Cancel"}
             </button>
@@ -425,6 +438,7 @@ export function SummaryEmailModal({
             )}
           </div>
         )}
+        </div>
       </div>
     </div>
   );
@@ -453,6 +467,8 @@ function forgetSaved(tournamentId: string) {
 }
 
 // Keeps the buttons (and the inline confirm) in view however long the dialog grows.
+const lockedStyle: CSSProperties = { opacity: 0.6, cursor: "not-allowed", background: "var(--surface-muted, rgba(0,0,0,0.04))" };
+
 const stickyBar: CSSProperties = { position: "sticky", bottom: -24, background: "var(--surface)", paddingBottom: 12, paddingTop: 8 };
 
 const overlayStyle: CSSProperties = {

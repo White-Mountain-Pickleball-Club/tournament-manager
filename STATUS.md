@@ -14,8 +14,8 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - PDFs aren't saved; the page names the ones to attach again.
 - A contact-list send where some batches failed now says how many failed (it used to report everyone as sent).
 - Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
-- ⏳ Stacked on the table (#1439), which merges first.
-- ⏳ `feature/email-drafts` is committed but not pushed: the push guard waits for the design critic's verdict, which is running.
+- The table (#1439) is merged and live on TEST; columns, policies and grants read back there.
+- ⏳ `feature/email-drafts` is committed but not pushed: the first design verdict was a fail, its six findings are fixed, and the push guard waits for the second verdict (UI diff c12836c1c5d80fba), which is running.
 
 ## 2026-12-27 — Email drafts: the table (#1439)
 

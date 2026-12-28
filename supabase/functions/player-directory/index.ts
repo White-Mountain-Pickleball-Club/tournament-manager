@@ -95,6 +95,7 @@ Deno.serve(async (req: Request) => {
     );
     if (search.kind === "none") return jsonResp({ ok: true, players: [] });
     if (search.kind === "email") {
+      // players.email is citext, so this ignores capitals.
       request = request.eq("email", search.email);
     } else {
       // Every word must match a first or last name.

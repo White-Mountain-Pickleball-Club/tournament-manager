@@ -50,6 +50,8 @@ describe("parseDirectorySearch", () => {
   });
   it("takes a complete email and refuses part of one", () => {
     expect(parseDirectorySearch("sam@x.org")).toEqual({ kind: "email", email: "sam@x.org" });
+    // Capitals pass through: the email column is citext, so the match ignores them.
+    expect(parseDirectorySearch("Sam@X.org")).toEqual({ kind: "email", email: "Sam@X.org" });
     for (const q of ["sam@", "@x.org", "sam@x", "sam@x.org lee"]) {
       expect(parseDirectorySearch(q)).toEqual({ kind: "none" });
     }

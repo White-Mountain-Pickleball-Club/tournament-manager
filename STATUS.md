@@ -5,6 +5,21 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-27 — Email drafts: the table (#1439)
+
+- Migration `20261227230000_email_drafts.sql`: `email_drafts`, readable and writable by the club's members only. Also stores the
+  recipient filters (a filtered draft would otherwise reopen addressed to everyone) and attached file names, not the files.
+- `merge_players` gains one step, so someone removed from a draft stays removed after their duplicate is merged. Rest unchanged.
+- Types: `email_drafts` plus the missing `contact_broadcasts.kind`, spliced from a scratch database; regenerate from TEST after merge.
+- Also stores who was on the contact list at save, so people who join later are asked about, not added unseen.
+- ⏳ In review. 🔜 The Drafts screen (#1438) is stacked on this.
+
+## 2026-12-27 — Emails use the logo that is in the asset library
+
+- Every template asked for `/n/email-logo-bert-erne.png`, which is 404; the library holds the 480 x 74 wordmark as `/n/bert-erne-logo-480.png` (200). All eight references now use that name.
+- Affected mail: everything built on `renderEmailHtml`. Whether the sign-in templates pasted into Supabase use the old address was not checked.
+- Do not rename or delete `bert-erne-logo-480` in Dashboard > Assets: mail already sent points at it. Swapping the file under the name is fine.
+
 ## 2026-12-27 — Email history shows every type (#1427)
 - History lists every recorded email with its type, who it went to and how it landed; filter by type (kept in the address), 50 at a time. A failed load no longer reads as an empty history.
 - Partner invites sent before the logging shipped read "Sent · delivery not tracked".

@@ -7,7 +7,7 @@ import { ConfirmModal } from "../../components/ConfirmModal";
 import { LoadRetry } from "../../components/LoadRetry";
 import { PlayerLink } from "../../components/PlayerLink";
 import { fetchOrgContacts, matchesSource, type OrgContact, type SourceFilter } from "../../lib/orgContacts";
-import { firstNames, joinedSince, listNames, withFilters, type DraftContent, type RecipientFilters } from "../../lib/emailDraftRules";
+import { firstNames, joinedSince, listAtSave, listNames, withFilters, type DraftContent, type RecipientFilters } from "../../lib/emailDraftRules";
 import {
   MAX_ATTACHMENT_FILES,
   MAX_ATTACHMENT_TOTAL_BYTES,
@@ -112,7 +112,7 @@ export function EmailCompose({
 
   // People the filters didn't match when the draft was saved are left out until
   // the sender says so.
-  const { known } = words;
+  const { known, others } = words;
   const joined = useMemo(() => {
     const ids = new Set(joinedSince({ known, excluded: [...excluded] }, matched.map((c) => c.playerId)));
     return matched.filter((c) => ids.has(c.playerId));
@@ -124,10 +124,11 @@ export function EmailCompose({
   const joinedIds = joined.map((c) => c.playerId);
   const { setListed } = email;
   useEffect(() => {
-    setListed(contacts && !loadFailed ? matched.filter((c) => !joined.includes(c)).map((c) => c.playerId) : null);
-  }, [contacts, loadFailed, matched, joined, setListed]);
+    const ids = (cs: OrgContact[]) => cs.map((c) => c.playerId);
+    setListed(contacts && !loadFailed ? listAtSave({ known, others, excluded: words.excluded }, ids(emailable), ids(matched)) : null);
+  }, [contacts, loadFailed, emailable, matched, known, others, words.excluded, setListed]);
   const setFilter = (f: Partial<RecipientFilters>) =>
-    setWords((w) => withFilters(w, f, emailable.map((c) => c.playerId), joinedIds));
+    setWords((w) => withFilters(w, f, joinedIds));
   const joinedWord = joined.length === 1 ? "person" : "people";
   const recipientIds = useMemo(() => recipients.map((c) => c.playerId), [recipients]);
 
@@ -626,7 +627,7 @@ function ComposeForm({
       <div id="email-actions" style={{ display: "flex", flexWrap: "wrap", gap: 10, scrollMarginBlock: 90 }}>
         <button
           type="button"
-          style={{ ...(canSend && !sending ? ctaPrimaryStyle : ctaPrimaryDisabledStyle), minHeight: 44 }}
+          style={{ ...(canSend && !sending && !email.saving ? ctaPrimaryStyle : ctaPrimaryDisabledStyle), minHeight: 44 }}
           disabled={!canSend || sending || email.saving}
           onClick={() => setConfirming(true)}
         >

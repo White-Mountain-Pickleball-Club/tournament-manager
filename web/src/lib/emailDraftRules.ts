@@ -13,10 +13,10 @@ export type DraftContent = {
   excluded: string[];
   /** Everyone its filters matched when it was saved; null when not known. */
   known: string[] | null;
+  /** Everyone else on the list then, whom the filters left out. */
+  others: string[];
   /** PDFs that go with it. Only the names are saved, never the files. */
   attachmentNames: string[];
-  /** This visit only, never saved: everyone shown as new so far. */
-  asked?: string[];
 };
 
 export const NO_FILTERS: RecipientFilters = { source: "all", addedSince: "", search: "" };
@@ -29,6 +29,7 @@ export const emptyContent = (replyTo: string): DraftContent => ({
   filters: NO_FILTERS,
   excluded: [],
   known: null,
+  others: [],
   attachmentNames: [],
 });
 
@@ -42,6 +43,12 @@ export function parseFilters(raw: unknown): RecipientFilters {
     addedSince: typeof f.addedSince === "string" ? f.addedSince : "",
     search: typeof f.search === "string" ? f.search : "",
   };
+}
+
+/** Stored beside the filters, which left these people out. */
+export function parseOthers(raw: unknown): string[] {
+  const others = (raw as { others?: unknown } | null)?.others;
+  return Array.isArray(others) ? others.filter((id): id is string => typeof id === "string") : [];
 }
 
 export function sameContent(a: DraftContent, b: DraftContent): boolean {
@@ -65,15 +72,28 @@ export const joinedSince = (c: Pick<DraftContent, "known" | "excluded">, listed:
   return listed.filter((id) => !settled.has(id));
 };
 
-/** Changes the filters. Whoever a different filter brings in was chosen, except
- *  anyone shown as new, who is still asked about even while a filter hides them. */
-export function withFilters(c: DraftContent, f: Partial<RecipientFilters>, listed: string[], joined: string[]): DraftContent {
-  const asked = [...new Set([...(c.asked ?? []), ...joined])];
+/** Changes the filters. That chooses whoever was on the list at the save and
+ *  the filters left out. `joined`, and anyone new, are still asked about. */
+export function withFilters(c: DraftContent, f: Partial<RecipientFilters>, joined: string[]): DraftContent {
   return {
     ...c,
     filters: { ...c.filters, ...f },
-    asked,
-    known: c.known && [...new Set([...c.known, ...listed.filter((id) => !asked.includes(id))])],
+    known: c.known && [...new Set([...c.known, ...c.others.filter((id) => !joined.includes(id))])],
+    others: [],
+  };
+}
+
+/** What a save records of the contact list: who the filters match, and who they
+ *  leave out. Anyone new and not decided on is in neither, so is asked about. */
+export function listAtSave(
+  c: Pick<DraftContent, "known" | "others" | "excluded">, listed: string[], matched: string[],
+): Pick<DraftContent, "known" | "others"> {
+  const undecided = new Set(joinedSince(c, matched));
+  const inMatch = new Set(matched);
+  const seen = c.known && new Set([...c.known, ...c.others]);
+  return {
+    known: matched.filter((id) => !undecided.has(id)),
+    others: listed.filter((id) => !inMatch.has(id) && (!seen || seen.has(id))),
   };
 }
 

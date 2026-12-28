@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  NO_FILTERS, draftPreview, draftTime, emptyContent, firstNames, hasWords, joinedSince, listNames, nothingWasSent, parseFilters, sameContent, sendErrorText, withFilters,
+  NO_FILTERS, draftPreview, draftTime, emptyContent, firstNames, hasWords, joinedSince, listAtSave, listNames, nothingWasSent, parseFilters, sameContent, sendErrorText, withFilters,
 } from "./emailDraftRules";
 
 describe("email draft rules", () => {
@@ -52,13 +52,20 @@ describe("email draft rules", () => {
     expect(listNames(["a", "b", "c"])).toBe("a, b and c");
   });
 
-  it("someone new is still asked about after a filter hides them", () => {
-    const listed = ["1", "2", "new"];
-    const open = { ...emptyContent(""), known: ["1"] };
-    const hidden = withFilters(open, { search: "x" }, listed, ["new"]);
-    const back = withFilters(hidden, { search: "" }, listed, []); // hidden, so not shown as new here
-    expect(back.known).toEqual(["1", "2"]);
-    expect(joinedSince(back, listed)).toEqual(["new"]);
+  it("someone new is still asked about after filters change, are saved and change back", () => {
+    // Saved for "1"; "2" was left out by the filter. "new" joined since, and "3" fits it now.
+    const listed = ["1", "2", "3", "new"];
+    const saved = { ...emptyContent(""), known: ["1"], others: ["2", "3"] };
+    const joined = joinedSince(saved, ["1", "3"]);
+    expect(joined).toEqual(["3"]);
+    const narrow = withFilters(saved, { search: "x" }, joined);
+    const again = { ...narrow, ...listAtSave(narrow, listed, ["1"]) }; // saved while narrowed
+    expect(again).toMatchObject({ known: ["1"], others: ["2"] });
+    const wide = withFilters(again, { search: "" }, []);
+    expect(wide.known).toEqual(["1", "2"]);
+    expect(joinedSince(wide, listed)).toEqual(["3", "new"]);
+    // A first save knows everyone.
+    expect(listAtSave(emptyContent(""), listed, ["1"])).toEqual({ known: ["1"], others: ["2", "3", "new"] });
   });
 
   it("never shows a server code", () => {

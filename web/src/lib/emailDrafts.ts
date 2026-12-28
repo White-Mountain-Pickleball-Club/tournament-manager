@@ -1,6 +1,6 @@
 import { supabase } from "../supabase";
 import type { Json, Tables } from "../types/supabase";
-import { parseFilters, type DraftContent } from "./emailDraftRules";
+import { parseFilters, parseOthers, type DraftContent } from "./emailDraftRules";
 
 // Saved, unsent club emails. RLS limits every call to the club's members.
 //
@@ -32,6 +32,7 @@ function toDraft(r: Tables<"email_drafts">): EmailDraft {
       filters: parseFilters(r.recipient_filters),
       excluded: r.excluded_player_ids,
       known: r.known_player_ids,
+      others: parseOthers(r.recipient_filters),
       attachmentNames: r.attachment_names,
     },
   };
@@ -42,7 +43,7 @@ const toRow = (c: DraftContent) => ({
   body: c.body,
   body_is_html: c.bodyIsHtml,
   reply_to: c.replyTo,
-  recipient_filters: c.filters as unknown as Json,
+  recipient_filters: { ...c.filters, others: c.others } as unknown as Json,
   excluded_player_ids: c.excluded,
   known_player_ids: c.known,
   attachment_names: c.attachmentNames,

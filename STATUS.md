@@ -12,14 +12,14 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Changing tab no longer erases what was typed, and leaving unsaved words asks first. Gap: the browser's Back button isn't covered.
 - Anyone who joins the contacts after a draft is saved is named on reopening and left out until added.
 - A slow save, open or removal belongs to the email it started from. The mock spec runs each one (landing and failing) against each way of leaving, with held replies; that grid found three faults, now fixed.
-- `email_drafts.known_player_ids` holds who the draft's filters matched when it was saved (the migration's comment says who could be emailed), so a contact who registers later is asked about too.
-- An independent review found two ways to send twice, now fixed. Left as follow-ups: two people sharing an address can both be skipped when one is removed (send function); a merge can undo an unsubscribe (`merge_players`); a lost reply to the send claim blames someone else; browser Back doesn't ask about unsaved words.
+- `email_drafts.known_player_ids` holds who the draft's filters matched when it was saved (the migration's comment says who could be emailed), so a contact who registers later is asked about too. Everyone the filters left out is kept beside them, in `recipient_filters.others`; anyone in neither list is new.
+- An independent review found two ways to send twice, now fixed. Left as follow-ups: a merge can undo an unsubscribe (`merge_players`); a lost reply to the send claim blames someone else; browser Back doesn't ask about unsaved words.
 - PDFs aren't saved; the page names the ones to attach again.
 - A contact-list send where some batches failed now says how many failed (it used to report everyone as sent). The email and its draft stay, marked as maybe sent. History says "Went to 1 of 3 people".
 - The send dialog stays open until the result is in, so nobody can leave or change anything mid-send (`ConfirmModal` gains an optional `returnTo` for focus).
 - Compose code moved to `EmailCompose.tsx`, its state to `useEmailDraft`. Mock spec: `mock-admin-email-drafts.spec.ts`; no email was sent.
 - The table (#1439) is merged and live on TEST; columns, policies and grants read back there.
-- ⏳ `feature/email-drafts` is committed but not pushed: seven design verdicts were fails (all findings fixed), and the push guard waits for the eighth, which is running.
+- ⏳ `feature/email-drafts` is committed but not pushed: eight design verdicts were fails (all findings fixed), and the push guard waits for the ninth, which is running.
 
 ## 2026-12-27 — Email drafts: the table (#1439)
 

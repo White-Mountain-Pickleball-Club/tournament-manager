@@ -93,11 +93,10 @@ export function useEmailDraft({
   }>({ formKey: 0, changed: false, save: async () => "failed", forget: () => {} });
   const running = useRef<{ run: Promise<SaveOutcome>; formKey: number } | null>(null);
 
-  // Who the filters match, less anyone new and not decided on; null until the
-  // contact list has loaded.
-  const listed = useRef<string[] | null>(null);
-  const setListed = useCallback((ids: string[] | null) => {
-    listed.current = ids;
+  // What a save records of the contact list; null until it has loaded.
+  const listed = useRef<Pick<DraftContent, "known" | "others"> | null>(null);
+  const setListed = useCallback((now: Pick<DraftContent, "known" | "others"> | null) => {
+    listed.current = now;
   }, []);
 
   const attached = files.map((f) => f.name);
@@ -170,7 +169,7 @@ export function useEmailDraft({
 
   // Records who it would go to now, so anyone who fits its filters later is
   // asked about. People not decided on aren't in it, so they still are too.
-  const toSave = (): DraftContent => ({ ...content, known: listed.current ?? content.known });
+  const toSave = (): DraftContent => ({ ...content, ...listed.current });
   const settle = (d: EmailDraft, c: DraftContent) => {
     setDraft(d);
     dropLeftover(d.id); // it has moved on
@@ -178,7 +177,7 @@ export function useEmailDraft({
     // Unless they were changed while it was being saved.
     setWords((w) => ({
       ...w,
-      known: w.known === content.known ? c.known : w.known,
+      ...(w.known === content.known && w.others === content.others ? { known: c.known, others: c.others } : {}),
       excluded: w.excluded === content.excluded ? c.excluded : w.excluded,
     }));
   };

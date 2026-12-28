@@ -907,3 +907,22 @@ test("emails that may have gone out aren't called failed", async ({ page }) => {
   await expect(page.getByText("1 of 2 emails couldn't be confirmed and may have gone out. The other 1 went out.")).toBeInViewport();
   expect(m.drafts[0].send_started_at).toBeTruthy();
 });
+
+test("someone new stays asked about when the draft is saved while a filter hides them", async ({ page }) => {
+  const m = await open(page, [draft("d1", { known_player_ids: ["p-1", "p-2"] })], "?draft=d1");
+  const isNew = page.getByText(/1 new person is on this list/);
+  await expect(isNew).toBeVisible();
+  await page.getByLabel("Filter by source").selectOption("registrant");
+  await page.getByLabel("Filter by source").selectOption("all");
+  await expect(isNew).toBeVisible();
+  await page.getByLabel("Search recipients").fill("ann");
+  await btn(page, "Save draft").click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Search recipients")).toHaveValue("ann");
+  await page.getByLabel("Search recipients").fill("");
+  await expect(isNew).toBeVisible();
+  await confirmSend(page);
+  await expect(page.getByText(/being sent to 1 contact/)).toBeVisible();
+  expect(m.sends[0].playerIds).toEqual(["p-1"]);
+});

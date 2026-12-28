@@ -14,8 +14,6 @@ critic: fresh-context subagent (D-0065)
 1. web/src/components/SummaryEmailModal.tsx:272-277 → #6/#15 — When the PDF cannot be built while finishing a stopped send (reopened with a saved send, so `broadcastRef.current` is already set), the catch says "The send stopped: … Press “Carry on sending”", but the only primary button on screen reads "Finish sending — 15 left" (render `resume-390` and `resume-1280`). The message names a control that does not exist, so the next step is not followable; the same send also did not "stop" now, nothing new went out. This round's new branch tests `broadcastRef.current`, which is truthy on the resume path as well as after a started send. Bin 1 (the wording is new this round and the dialog is new at this branch). → Name the button the screen shows: choose the label from the same state the button uses (`resume ? "Finish sending" : "Carry on sending"`), and for the resume case say "The PDF couldn't be built: <why>. Nothing new was sent; press “Finish sending” to try again."
 
 ## Owned elsewhere
-(none)
-
 ## Notes (non-blocking)
 - Verified in render at 390 and 1280: test-email thrown error reads "The test email didn't send: <why>. Nothing went to attendees; try again."; first-send thrown error reads "The send didn't start: <why>. Nothing went to attendees; try again." Both name the action, say whether anyone was emailed, and give a next step; buttons stay 44 px, no horizontal scroll.
 - `<why>` is the raw exception text (pdf-lib messages such as "Invalid font data" are developer wording a club organiser would not use). The prefix and next step carry the meaning, so a note only; a fixed phrase ("the PDF could not be built") for non-network exceptions would read better.

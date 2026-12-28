@@ -19,8 +19,6 @@ critic: fresh-context subagent (D-0065)
 6. SummaryEmailModal.tsx:217-221 + 153-155 (first send fails before any email goes; 12-first-error-390) -> #6/#15 — the lede/helper then says the fields are "fixed to what the first emails said" although no email was sent, and the person cannot fix a bad subject in-session. The error does not say whether anyone was reached. Bin 1. -> When the log shows nothing sent, say "Nothing was sent" and keep the fields editable; reserve the "fixed" wording for sends that reached someone.
 
 ## Owned elsewhere
-(none)
-
 ## Notes (non-blocking)
 - Fixed since round 4: consent checkbox now sits in the sticky bar directly above the primary at 390 and 1280 in first send, test-sent, resume, partial and error; ticked carries across partial and first-error; locked states carry a reason in loading, preview-failed, resume, partial and error; Try again is on its own line; no horizontal scroll anywhere; every button is 44 px at both widths, inputs 44 px at 390 (39 px at 1280, the repo rule); one filled button in every state; inline confirm fits in all states; counts on buttons match confirm counts (40, 15, 14).
 - Disabled primary has no sentence beside it; the unticked box directly above it is the implied reason. Acceptable now, a "Tick the box to send" line would be clearer. The disabled primary is about 3.5:1 (disabled controls exempt).

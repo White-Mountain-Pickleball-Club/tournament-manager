@@ -899,3 +899,11 @@ test("a failed club default doesn't hide how a send went", async ({ page }) => {
   await confirmSend(page);
   await expect(page.getByText(/Some of these emails may have gone out/)).toBeInViewport();
 });
+
+test("emails that may have gone out aren't called failed", async ({ page }) => {
+  const m = await open(page, [draft("d1")], "?draft=d1");
+  m.sendReply = { status: 200, body: { broadcastId: "b", recipientCount: 2, sent: 1, failed: 1, uncertain: true } };
+  await confirmSend(page);
+  await expect(page.getByText("1 of 2 emails couldn't be confirmed and may have gone out. The other 1 went out.")).toBeInViewport();
+  expect(m.drafts[0].send_started_at).toBeTruthy();
+});

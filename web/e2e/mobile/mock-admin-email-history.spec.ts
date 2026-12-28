@@ -127,3 +127,12 @@ test("an email that only reached some people says so", async ({ page }) => {
   await open(page, { sends: [{ ...send("p1", "broadcast", "Part way", [recip("1", "Ann", "One")]), recipient_count: 3 }] });
   await expect(page.getByText("Went to 1 of 3 people")).toBeVisible();
 });
+
+test("an email that was never confirmed says so; an old untracked one doesn't", async ({ page }) => {
+  await open(page, { sends: [
+    { ...send("u1", "broadcast", "No answer", []), recipient_count: 3, sent_at: "2026-12-29T10:00:00Z" },
+    { ...send("u2", "broadcast", "Long ago", []), recipient_count: 2, sent_at: "2026-06-01T10:00:00Z" },
+  ] });
+  await expect(page.getByText("Not confirmed. May have gone to 3 people")).toBeVisible();
+  await expect(page.getByText("To 2 people")).toBeVisible();
+});

@@ -16,6 +16,8 @@ type SendReply = {
   recipientCount: number;
   sent?: number;
   failed?: number;
+  /** Some of the failed ones may have gone out. */
+  uncertain?: boolean;
   nextCursor?: number | null;
 };
 
@@ -315,6 +317,7 @@ export function useEmailDraft({
     let claimed: EmailDraft | null = null;
     let sent = 0;
     let failed = 0;
+    let uncertain = false;
     let removed = true;
     let total = playerIds.length;
 
@@ -395,6 +398,7 @@ export function useEmailDraft({
         const r = data as SendReply;
         total = r.recipientCount ?? total;
         failed += r.failed ?? 0;
+        uncertain ||= !!r.uncertain;
         sent += r.sent ?? total;
         broadcastId = r.broadcastId;
         cursor = r.nextCursor ?? null;
@@ -405,7 +409,7 @@ export function useEmailDraft({
         // Keep the email and its draft, marked: some people still don't have it.
         setDoubt({
           at: startedAt,
-          text: `${failed} of ${total} emails failed. The other ${sent} went out.`,
+          text: `${failed} of ${total} emails ${uncertain ? "couldn't be confirmed and may have gone out" : "failed"}. The other ${sent} went out.`,
         });
         return true;
       }

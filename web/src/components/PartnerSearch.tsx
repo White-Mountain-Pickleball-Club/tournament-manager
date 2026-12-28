@@ -1,13 +1,32 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   AccountMark,
   emptySelection,
   type PlayerSelection,
 } from "./PlayerPicker";
+import { useDialogKeys } from "../hooks/useDialogKeys";
+import { EMAIL_RE } from "../lib/email";
 import { searchPlayers } from "../lib/playerSearch";
+import { bodyFontStack, dangerFg } from "../lib/publicTheme";
 import type { Database } from "../types/supabase";
 
 type Player = Database["public"]["Tables"]["players"]["Row"];
+type NewPartner = Extract<PlayerSelection, { mode: "new" }>;
+type FieldErrors = Partial<Record<"firstName" | "lastName" | "email", string>>;
+
+function newPartnerErrors(p: NewPartner): FieldErrors {
+  const e: FieldErrors = {};
+  if (!p.firstName.trim()) e.firstName = "Enter their first name.";
+  if (!p.lastName.trim()) e.lastName = "Enter their last name.";
+  if (!p.email.trim()) e.email = "Enter their email.";
+  else if (!EMAIL_RE.test(p.email.trim()))
+    e.email = "Check the email. It needs an @ and an ending like .com.";
+  return e;
+}
+const isComplete = (p: NewPartner) => Object.keys(newPartnerErrors(p)).length === 0;
+const isBlank = (p: NewPartner) =>
+  ![p.firstName, p.lastName, p.email, p.phone].some((v) => v.trim());
 
 // Search-and-list variant of the player picker, designed for the
 // public registration flow where users may not be technically savvy.
@@ -30,6 +49,10 @@ type Player = Database["public"]["Tables"]["players"]["Row"];
 // sheet (slides up from the bottom, dismissable via backdrop or ×).
 // On viewports >= 768 px all states render inline as before.
 //
+// On the sheet a new partner is a draft held here until "Add partner"
+// confirms it (#1417), so the page never sees a half-filled one, and closing
+// the sheet keeps what was typed.
+//
 // Selection states render the same as PlayerPicker:
 //   * existing → a compact chip with name + contact info, × clears.
 //   * new      → an inline first/last/email/phone form (or sheet on mobile).
@@ -50,6 +73,7 @@ export function PartnerSearch({
   const [results, setResults] = useState<Player[]>([]);
   const [searching, setSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
+  const [searchFailed, setSearchFailed] = useState(false);
   // Lazy initializer reads the media query once at mount (no effect
   // setState); the effect only subscribes to viewport changes.
   const [isMobile, setIsMobile] = useState(
@@ -57,12 +81,47 @@ export function PartnerSearch({
   );
   const [sheetOpen, setSheetOpen] = useState(false);
 
+  // ─── New partner on the sheet ────────────────────────────────────
+  const [draft, setDraft] = useState<NewPartner | null>(null);
+  const [sheetView, setSheetView] = useState<"search" | "form">("search");
+  const [errors, setErrors] = useState<FieldErrors>({});
+  const fieldId = useId();
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const confirmed = selection.mode === "new" && isComplete(selection) ? selection : null;
+  // Typed on a wide screen and not finished: carry on with it here.
+  const pending = draft ?? (selection.mode === "new" && !confirmed ? selection : null);
+
+  // Turning the phone sideways swaps the sheet for the inline form: hand the
+  // typed details over instead of losing them.
+  const onWidenRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    onWidenRef.current = () => {
+      // An edit left unconfirmed must not replace the confirmed partner.
+      if (draft && (sheetOpen || !confirmed)) {
+        onChange(draft);
+        setDraft(null);
+      }
+      setErrors({});
+      setSheetOpen(false);
+    };
+  });
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
-    const handler = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    const handler = (e: MediaQueryListEvent) => {
+      setIsMobile(e.matches);
+      if (!e.matches) onWidenRef.current();
+    };
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
   }, []);
+
+  const keyboard = useKeyboardInset(sheetOpen);
+  // The keyboard just took part of the sheet: keep the field being typed in view.
+  useEffect(() => {
+    const at = document.activeElement;
+    if (at !== sheetRef.current && sheetRef.current?.contains(at)) at?.scrollIntoView({ block: "nearest" });
+  }, [keyboard.inset, keyboard.height]);
 
   // Lock body scroll while sheet is open so background doesn't scroll
   // under the backdrop.
@@ -90,106 +149,175 @@ export function PartnerSearch({
     setCommittedQuery(q);
     // Shared query (PlayerPicker.searchPlayers): records with an account
     // sort first, so the cut at 20 can't hide the one the person signs in with.
-    const { players: data } = await searchPlayers(q, 20);
+    const { players: data, error } = await searchPlayers(q, 20);
     setSearching(false);
+    setSearchFailed(!!error);
     setResults(data.filter((p) => !excludePlayerIds.includes(p.id)));
   };
 
-  const closeSheet = () => {
-    // If the user dismisses the sheet while in "new" mode, reset to
-    // empty so the trigger button is clean on next open.
-    if (selection.mode === "new") {
-      onChange(emptySelection);
-    }
-    setSheetOpen(false);
+  const resetSearch = () => {
     setQuery("");
     setCommittedQuery("");
     setResults([]);
     setHasSearched(false);
   };
 
-  // ─── EXISTING mode: chip + action buttons ────────────────────────
-  // Renders the same on mobile and desktop — no sheet needed once a
-  // partner is chosen.
-  if (selection.mode === "existing") {
-    const p = selection.player;
-    return (
-      <div style={chipRow}>
-        <Avatar
-          first={p.first_name ?? ""}
-          last={p.last_name ?? ""}
-          size={36}
-        />
-        {/* flex-basis 150 + wrap on the row: at phone width the buttons drop
-            under the text instead of squeezing it to a sliver (the account
-            mark is a no-wrap pill and was running under the button). */}
-        <div style={{ flex: "1 1 150px", minWidth: 0 }}>
-          <div style={{ fontSize: 14, fontWeight: 500 }}>
-            {p.first_name} {p.last_name}
-          </div>
-          <div style={{ marginTop: 2 }}>
-            <AccountMark player={p} />
-          </div>
-          {(p.email || p.phone) && (
-            <div style={{ fontSize: 12, color: "#1e40af", marginTop: 2, overflowWrap: "anywhere" }}>
-              {[p.email, p.phone].filter(Boolean).join(" · ")}
-            </div>
-          )}
+  // Keeps anything typed for a new partner; only a blank form is dropped.
+  const closeSheet = () => {
+    if (draft && isBlank(draft)) setDraft(null);
+    setErrors({});
+    setSheetOpen(false);
+    resetSearch();
+  };
+  useDialogKeys(sheetRef, sheetOpen, closeSheet, openerRef);
+  // Swapping search for the form removes the button that was pressed.
+  useEffect(() => {
+    sheetRef.current?.focus();
+  }, [sheetView]);
+
+  const openForm = (d: NewPartner) => {
+    setDraft(d);
+    setErrors({});
+    resetSearch();
+    setSheetView("form");
+    setSheetOpen(true);
+  };
+
+  const removePartner = () => {
+    onChange(emptySelection);
+    setDraft(null);
+    resetSearch();
+    requestAnimationFrame(() => openerRef.current?.focus());
+  };
+
+  const confirmDraft = (e: FormEvent) => {
+    e.preventDefault();
+    // React passes this up to the sign-up page's own form.
+    e.stopPropagation();
+    if (!draft) return;
+    const found = newPartnerErrors(draft);
+    setErrors(found);
+    const firstBad = (["firstName", "lastName", "email"] as const).find((k) => found[k]);
+    if (firstBad) {
+      document.getElementById(`${fieldId}-${firstBad}`)?.focus();
+      return;
+    }
+    onChange({
+      ...draft,
+      firstName: draft.firstName.trim(),
+      lastName: draft.lastName.trim(),
+      email: draft.email.trim(),
+      phone: draft.phone.trim(),
+    });
+    setDraft(null);
+    setSheetOpen(false);
+  };
+
+  // ─── Chosen partner: chip + action buttons ───────────────────────
+  // An existing player at any width; on phones also a confirmed new one
+  // (wide screens keep the inline form open instead).
+  const chosenNew = isMobile ? confirmed : null;
+  const tapSize: CSSProperties = isMobile ? { minHeight: 44, minWidth: 44 } : {};
+  const editSize: CSSProperties = isMobile ? { ...tapSize, border: "1px solid #2563eb", whiteSpace: "normal" } : {};
+  const chosen =
+    selection.mode === "existing"
+      ? {
+          first: selection.player.first_name ?? "",
+          last: selection.player.last_name ?? "",
+          contact: [selection.player.email, selection.player.phone],
+        }
+      : chosenNew && {
+          first: chosenNew.firstName,
+          last: chosenNew.lastName,
+          contact: [chosenNew.email, chosenNew.phone],
+        };
+  const chip = chosen && (
+    <div style={chipRow}>
+      <Avatar first={chosen.first} last={chosen.last} size={36} />
+      {/* flex-basis 150 + wrap on the row: at phone width the buttons drop
+          under the text instead of squeezing it to a sliver (the account
+          mark is a no-wrap pill and was running under the button). */}
+      <div style={{ flex: "1 1 150px", minWidth: 0 }}>
+        <div style={{ fontSize: 14, fontWeight: 500, overflowWrap: "anywhere" }}>
+          {chosen.first} {chosen.last}
         </div>
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: 0, marginLeft: "auto" }}>
+        {selection.mode === "existing" && (
+          <div style={{ marginTop: 2 }}>
+            <AccountMark player={selection.player} />
+          </div>
+        )}
+        {chosen.contact.some(Boolean) && (
+          <div style={{ fontSize: 12, color: "#1e40af", marginTop: 2, overflowWrap: "anywhere" }}>
+            {chosen.contact.filter(Boolean).join(" · ")}
+          </div>
+        )}
+      </div>
+      <div style={{ display: "flex", gap: 6, alignItems: "center", flexShrink: isMobile ? 1 : 0, marginLeft: "auto" }}>
+        {chosenNew ? (
           <button
+            ref={openerRef}
             type="button"
-            onClick={() => {
-              onChange(emptySelection);
-              setQuery("");
-              setCommittedQuery("");
-              setResults([]);
-              setHasSearched(false);
-            }}
-            style={changeBtn}
-            aria-label="Find a new partner"
+            onClick={() => openForm(draft ?? chosenNew)}
+            style={{ ...changeBtn, ...editSize }}
+            aria-label={`Edit ${chosen.first} ${chosen.last}`}
+          >
+            Edit
+          </button>
+        ) : (
+          <button
+            ref={openerRef}
+            type="button"
+            onClick={removePartner}
+            style={{ ...changeBtn, ...editSize }}
           >
             Find a new partner
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              onChange(emptySelection);
-              setQuery("");
-              setCommittedQuery("");
-              setResults([]);
-              setHasSearched(false);
-            }}
-            style={clearBtn}
-            aria-label="Remove partner"
-            title="Remove partner"
-          >
-            ×
-          </button>
-        </div>
+        )}
+        <button
+          type="button"
+          onClick={removePartner}
+          style={{ ...clearBtn, ...tapSize }}
+          aria-label="Remove partner"
+          title="Remove partner"
+        >
+          ×
+        </button>
       </div>
-    );
-  }
+    </div>
+  );
+  if (selection.mode === "existing") return chip;
 
   // ─── MOBILE: trigger button + bottom sheet ───────────────────────
   if (isMobile) {
     const trimmed = query.trim();
-    const showResults = hasSearched && committedQuery.length >= 2;
+    const showResults = hasSearched && !searching && committedQuery.length >= 2;
+    const sheetTitle =
+      sheetView === "search" ? "Choose a doubles partner" : confirmed ? "Edit your partner" : "Add a new partner";
 
     return (
       <>
-        {/* Trigger — visible when sheet is closed */}
-        {!sheetOpen && (
+        {chip || (
           <button
+            ref={openerRef}
             type="button"
-            onClick={() => setSheetOpen(true)}
+            onClick={() => {
+              if (pending) openForm(pending);
+              else {
+                setSheetView("search");
+                setSheetOpen(true);
+              }
+            }}
             style={mobilePickerTrigger}
           >
-            Choose a doubles partner
+            {pending
+              ? `Finish adding ${pending.firstName.trim() || "your partner"}`
+              : "Choose a doubles partner"}
           </button>
         )}
 
-        {sheetOpen && (
+        {/* Drawn at page level: the raised event card is transformed, which
+            would pin a fixed sheet to the card instead of the screen (#1417). */}
+        {sheetOpen && createPortal(
           <>
             {/* Backdrop */}
             <div
@@ -200,11 +328,17 @@ export function PartnerSearch({
 
             {/* Bottom sheet */}
             <div
+              ref={sheetRef}
+              tabIndex={-1}
               className="partner-sheet-enter"
-              style={sheetStyle}
+              style={{
+                ...sheetStyle,
+                bottom: keyboard.inset,
+                ...(keyboard.height ? { maxHeight: keyboard.height * 0.92 } : {}),
+              }}
               role="dialog"
               aria-modal="true"
-              aria-label="Choose a doubles partner"
+              aria-label={sheetTitle}
             >
               {/* Drag handle */}
               <div style={handleBarStyle} />
@@ -212,7 +346,7 @@ export function PartnerSearch({
               {/* Sheet header */}
               <div style={sheetHeaderRow}>
                 <span style={{ fontSize: 16, fontWeight: 600, color: "#111" }}>
-                  Choose a doubles partner
+                  {sheetTitle}
                 </span>
                 <button
                   type="button"
@@ -225,71 +359,55 @@ export function PartnerSearch({
               </div>
 
               {/* Sheet body: new-player form or search panel */}
-              {selection.mode === "new" ? (
-                <div style={newCardStyle}>
-                  <div
-                    style={{
-                      fontSize: 12,
-                      color: "#444",
-                      marginBottom: 8,
-                      fontWeight: 500,
-                    }}
-                  >
-                    New partner — we'll email them an invite to confirm
+              {sheetView === "form" && draft ? (
+                <form noValidate onSubmit={confirmDraft}>
+                  <div style={{ fontSize: 14, color: "#444", marginBottom: 12, lineHeight: 1.4 }}>
+                    We'll email them an invite to confirm.
                   </div>
-                  <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-                    <input
-                      type="text"
-                      placeholder="First name *"
-                      value={selection.firstName}
-                      onChange={(e) =>
-                        onChange({ ...selection, firstName: e.target.value })
-                      }
-                      style={inputStyle}
-                    />
-                    <input
-                      type="text"
-                      placeholder="Last name *"
-                      value={selection.lastName}
-                      onChange={(e) =>
-                        onChange({ ...selection, lastName: e.target.value })
-                      }
-                      style={inputStyle}
-                    />
-                  </div>
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <input
-                      type="email"
-                      placeholder="Email *"
-                      value={selection.email}
-                      onChange={(e) =>
-                        onChange({ ...selection, email: e.target.value })
-                      }
-                      style={inputStyle}
-                    />
-                    <input
-                      type="tel"
-                      placeholder="Phone (optional)"
-                      value={selection.phone}
-                      onChange={(e) =>
-                        onChange({ ...selection, phone: e.target.value })
-                      }
-                      style={inputStyle}
-                    />
-                  </div>
+                  {SHEET_FIELDS.map(({ key, label, type }) => {
+                    const id = `${fieldId}-${key}`;
+                    const error = key === "phone" ? undefined : errors[key];
+                    return (
+                      <div key={key} style={{ marginBottom: 12 }}>
+                        <label htmlFor={id} style={sheetLabel}>{label}</label>
+                        <input
+                          id={id}
+                          type={type}
+                          value={draft[key]}
+                          onChange={(e) => {
+                            const next = { ...draft, [key]: e.target.value };
+                            setDraft(next);
+                            // A shown message goes once its field is right.
+                            if (error && key !== "phone")
+                              setErrors({ ...errors, [key]: newPartnerErrors(next)[key] });
+                          }}
+                          aria-required={key !== "phone"}
+                          aria-invalid={!!error}
+                          aria-describedby={error ? `${id}-error` : undefined}
+                          style={{ ...sheetInput, ...(error ? { border: `1px solid ${dangerFg}` } : {}) }}
+                        />
+                        {error && (
+                          <div id={`${id}-error`} style={{ fontSize: 14, color: dangerFg, marginTop: 4 }}>
+                            {error}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <button type="submit" style={{ ...primaryBtn(false), width: "100%", fontSize: 16, whiteSpace: "normal" }}>
+                    {confirmed ? "Update partner" : "Add partner"}
+                  </button>
                   <button
                     type="button"
                     onClick={() => {
-                      onChange(emptySelection);
-                      setQuery("");
-                      setCommittedQuery("");
-                      setHasSearched(false);
+                      setErrors({});
+                      setSheetView("search");
                     }}
-                    style={inlineLinkBtn}
+                    style={{ ...inlineLinkBtn, minHeight: 44, fontSize: 14 }}
                   >
                     ← Search again
                   </button>
-                </div>
+                </form>
               ) : (
                 <>
                   <div style={{ display: "flex", gap: 8 }}>
@@ -304,7 +422,8 @@ export function PartnerSearch({
                         }
                       }}
                       placeholder="Search by name, email, or phone…"
-                      style={{ ...inputStyle, flex: 1 }}
+                      aria-label="Search by name, email, or phone"
+                      style={{ ...sheetInput, flex: 1, width: "auto", minWidth: 0 }}
                     />
                     <button
                       type="button"
@@ -319,7 +438,9 @@ export function PartnerSearch({
                   {showResults && (
                     <>
                       <div style={resultsLabel}>
-                        {results.length === 0
+                        {searchFailed
+                          ? "The search didn't go through. Try again."
+                          : results.length === 0
                           ? `No players matching "${committedQuery}"`
                           : `${results.length} match${results.length === 1 ? "" : "es"} for "${committedQuery}"`}
                       </div>
@@ -359,7 +480,8 @@ export function PartnerSearch({
                                     emailDraft: p.email ?? "",
                                     phoneDraft: p.phone ?? "",
                                   });
-                                  setSheetOpen(false);
+                                  setDraft(null);
+                                  closeSheet();
                                 }}
                                 style={pickBtnLarge}
                               >
@@ -375,7 +497,7 @@ export function PartnerSearch({
                   {/* Always-visible Add-new card */}
                   <div style={addNewCard}>
                     <div style={{ fontSize: 13, color: "#555" }}>
-                      {showResults && results.length === 0
+                      {showResults && !searchFailed && results.length === 0
                         ? "Couldn't find them?"
                         : "Don't see them?"}{" "}
                       You can invite someone new.
@@ -383,8 +505,11 @@ export function PartnerSearch({
                     <button
                       type="button"
                       onClick={() => {
+                        // Back to what was typed, unless they have since
+                        // searched for somebody else.
+                        if (pending && !trimmed) return openForm(pending);
                         const parts = trimmed.split(/\s+/);
-                        onChange({
+                        openForm({
                           mode: "new",
                           firstName: parts[0] ?? "",
                           lastName: parts.slice(1).join(" "),
@@ -392,7 +517,7 @@ export function PartnerSearch({
                           phone: "",
                         });
                       }}
-                      style={addNewBtn}
+                      style={{ ...addNewBtn, minHeight: 44, fontSize: 14 }}
                     >
                       + Add new player
                     </button>
@@ -400,7 +525,8 @@ export function PartnerSearch({
                 </>
               )}
             </div>
-          </>
+          </>,
+          document.body,
         )}
       </>
     );
@@ -408,7 +534,7 @@ export function PartnerSearch({
 
   // ─── DESKTOP: inline rendering (unchanged from pre-#185) ─────────
   const trimmed = query.trim();
-  const showResults = hasSearched && committedQuery.length >= 2;
+  const showResults = hasSearched && !searching && committedQuery.length >= 2;
   return (
     <div>
       <div
@@ -443,7 +569,9 @@ export function PartnerSearch({
       {showResults && (
         <>
           <div style={resultsLabel}>
-            {results.length === 0
+            {searchFailed
+              ? "The search didn't go through. Try again."
+              : results.length === 0
               ? `No players matching "${committedQuery}"`
               : `${results.length} match${results.length === 1 ? "" : "es"} for "${committedQuery}"`}
           </div>
@@ -498,7 +626,7 @@ export function PartnerSearch({
       {/* Always-visible Add-new card framed as "don't see them?" */}
       <div style={addNewCard}>
         <div style={{ fontSize: 13, color: "#555" }}>
-          {showResults && results.length === 0
+          {showResults && !searchFailed && results.length === 0
             ? "Couldn't find them?"
             : "Don't see them?"}{" "}
           You can invite someone new.
@@ -669,6 +797,29 @@ const inputStyle: CSSProperties = {
   background: "#fff",
 };
 
+// An iPhone's keyboard covers the bottom of the page without resizing it, so
+// the sheet is lifted by the covered part and kept to the part still in view.
+function useKeyboardInset(active: boolean): { inset: number; height: number } {
+  const [state, setState] = useState({ inset: 0, height: 0 });
+  useEffect(() => {
+    const vv = window.visualViewport;
+    if (!active || !vv) return;
+    const measure = () =>
+      setState({
+        inset: Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)),
+        height: vv.height,
+      });
+    measure();
+    vv.addEventListener("resize", measure);
+    vv.addEventListener("scroll", measure);
+    return () => {
+      vv.removeEventListener("resize", measure);
+      vv.removeEventListener("scroll", measure);
+    };
+  }, [active]);
+  return state;
+}
+
 function primaryBtn(disabled: boolean): CSSProperties {
   return {
     padding: "10px 18px",
@@ -716,7 +867,7 @@ const pickBtnLarge: CSSProperties = {
 
 const resultsLabel: CSSProperties = {
   fontSize: 11,
-  color: "#888",
+  color: "#666",
   margin: "12px 0 6px",
   textTransform: "uppercase",
   letterSpacing: 0.5,
@@ -839,7 +990,7 @@ const backdropStyle: CSSProperties = {
   position: "fixed",
   inset: 0,
   background: "rgba(0,0,0,0.5)",
-  zIndex: 1000,
+  zIndex: 1500, // over the Need help? button (1400) and its panel
 };
 
 const sheetStyle: CSSProperties = {
@@ -851,9 +1002,38 @@ const sheetStyle: CSSProperties = {
   borderRadius: "16px 16px 0 0",
   maxHeight: "85vh",
   overflowY: "auto",
-  zIndex: 1001,
-  padding: "8px 16px 32px",
+  zIndex: 1501,
+  overscrollBehavior: "contain",
+  fontFamily: bodyFontStack,
+  outline: "none",
+  boxSizing: "border-box",
+  padding: "8px 16px max(32px, env(safe-area-inset-bottom))",
   boxShadow: "0 -4px 24px rgba(0,0,0,0.12)",
+};
+
+const SHEET_FIELDS = [
+  { key: "firstName", label: "First name", type: "text" },
+  { key: "lastName", label: "Last name", type: "text" },
+  { key: "email", label: "Email", type: "email" },
+  { key: "phone", label: "Phone (optional)", type: "tel" },
+] as const;
+
+const sheetLabel: CSSProperties = {
+  display: "block",
+  fontSize: 14,
+  fontWeight: 500,
+  color: "#111",
+  marginBottom: 4,
+};
+
+// 16px: an iPhone zooms the page into anything smaller.
+const sheetInput: CSSProperties = {
+  ...inputStyle,
+  fontSize: 16,
+  minHeight: 44,
+  boxSizing: "border-box",
+  border: "1px solid #6b7280",
+  scrollMargin: 12,
 };
 
 const handleBarStyle: CSSProperties = {

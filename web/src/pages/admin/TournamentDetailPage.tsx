@@ -18,6 +18,7 @@ import { tdVars } from "../../components/tdTheme";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import {
   defaultStage,
+  registrationOpen,
   eventStageRank,
   stageNote,
   type Stage,
@@ -120,7 +121,7 @@ export default function TournamentDetailPage() {
   const [needsError, setNeedsError] = useState(false);
   // The header above (TournamentLayout) owns the stage; this page hands it the
   // numbers it loads and does the status changes its buttons ask for.
-  const { pickedStage, publishFacts, setHome } = useTournamentNav();
+  const { nowStage: sharedStage, pickedStage, publishFacts, setHome } = useTournamentNav();
   useReturnPlace(!loading);
   // Why the page couldn't load or refresh. Never replaces a page that is showing.
   const [error, setError] = useState<string | null>(null);
@@ -349,6 +350,7 @@ export default function TournamentDetailPage() {
       hasVenue: !!liveTournament.location_id,
       acceptsDonations: !!liveTournament.accepts_donations,
       eventStatuses: evs.map((e) => e.status),
+      basis: liveTournament,
       ...people,
       changeRequests: openCrRes.error ? null : (openCrRes.count ?? 0),
     });
@@ -704,10 +706,8 @@ export default function TournamentDetailPage() {
 
   const isAdmin = role === "owner" || role === "admin";
   const base = `/admin/${org.slug}/tournaments/${t.slug}`;
-  const nowStage = defaultStage(
-    t.status,
-    events.map((s) => s.event.status),
-  );
+  // The row above works this out and hands it over, so the two always agree.
+  const nowStage = sharedStage ?? defaultStage(t, events.map((s) => s.event.status));
   const stage: Stage = pickedStage ?? nowStage;
   const failedRefunds = cancelResult?.failures.length ?? 0;
   const hasNeeds =
@@ -733,6 +733,7 @@ export default function TournamentDetailPage() {
     status: t.status,
     nowStage,
     isOwnerOrAdmin: isAdmin,
+    registrationOpen: registrationOpen(t),
     hasVenue: !!t.location_id,
     eventStatuses: events.map((s) => s.event.status),
     liveCourts,
@@ -1656,7 +1657,7 @@ function ApproveWithdrawalModal({
         alignItems: "center",
         justifyContent: "center",
         padding: 16,
-        zIndex: 1000,
+        zIndex: 1500, // over the Need help? button (1400)
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onCancel();
@@ -1672,6 +1673,8 @@ function ApproveWithdrawalModal({
           padding: 24,
           maxWidth: 440,
           width: "100%",
+          maxHeight: "calc(100dvh - 32px)",
+          overflowY: "auto",
           boxShadow: "0 10px 40px rgba(0,0,0,0.2)",
         }}
       >
@@ -1762,6 +1765,7 @@ function ApproveWithdrawalModal({
             onClick={onCancel}
             disabled={busy}
             style={{
+              minHeight: 44,
               padding: "8px 16px",
               background: "var(--surface)",
               color: "var(--text-muted)",
@@ -1779,6 +1783,7 @@ function ApproveWithdrawalModal({
             onClick={onConfirm}
             disabled={busy}
             style={{
+              minHeight: 44,
               padding: "8px 16px",
               background: busy ? inkMuted : ink,
               color: bg,
@@ -1836,7 +1841,7 @@ function CancelTournamentModal({
         alignItems: "center",
         justifyContent: "center",
         padding: 16,
-        zIndex: 1000,
+        zIndex: 1500, // over the Need help? button (1400)
       }}
       onClick={(e) => {
         if (e.target === e.currentTarget && !busy) onCancel();
@@ -1852,6 +1857,8 @@ function CancelTournamentModal({
           padding: 24,
           maxWidth: 480,
           width: "100%",
+          maxHeight: "calc(100dvh - 32px)",
+          overflowY: "auto",
           boxShadow: "0 10px 40px rgba(0, 0, 0, 0.2)",
         }}
       >
@@ -1916,6 +1923,7 @@ function CancelTournamentModal({
             onClick={onCancel}
             disabled={busy}
             style={{
+              minHeight: 44,
               padding: "8px 16px",
               background: "var(--surface)",
               color: "var(--text-muted)",
@@ -1933,6 +1941,7 @@ function CancelTournamentModal({
             onClick={onConfirm}
             disabled={busy || !reason.trim()}
             style={{
+              minHeight: 44,
               padding: "8px 16px",
               background: busy || !reason.trim() ? "var(--text-subtle)" : "var(--danger)",
               color: "var(--primary-contrast)",

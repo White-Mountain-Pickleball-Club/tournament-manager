@@ -5,6 +5,46 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
+
+Ron asked for pool + playoff scenarios to absorb the LRT waitlists. Table, method and evidence:
+[`docs/runbooks/FORMAT-OPTIONS-4-COURTS.md`](./docs/runbooks/FORMAT-OPTIONS-4-COURTS.md).
+
+- Read on PROD: likely teams Social 7-9, Kids 11-13, Competitive 7-8 (Brinzeys and Marcia Ouellette are on both adult lists; caps are 7 / 10 / 7). Courts booked 2-9 PM.
+- Current adult settings (7 teams, one pool, to 11, semis + medals) plan at ~165-205 min against a 150 min window.
+- 🔜 Once Ron and Laura settle counts: raise caps, set pools and points, offer waitlist spots (emails members: Ron's).
+- 🔜 Finley Brown is paired with Maddie Miller in Kids; Laura now lists Finley with Clark Sigovitch. Needs sorting.
+- Builds on the two 2026-12-20 Loon kids entries (to 7, 10 min a game, one placement round). Those covered 7 to 9 teams.
+- Read-only on PROD. App code was read from a checkout 198 commits behind; the generator, seeding and estimator files are unchanged on main.
+
+## 2026-12-26 — Phone sign-up: a new doubles partner could not be added (#1417)
+
+- A customer on the live site (Ron's photo): the phone partner sheet had no button for a new partner, and closing it erased
+  what was typed. Not text size: same at 100% and 200%. Every screen under 768px, since the sheet shipped (#189).
+- Fix in `PartnerSearch`: the new partner is a draft in the sheet until **Add partner** (or Update partner); closing keeps
+  it; the chip shows it with Edit and ×. The sheet is drawn at page level (the raised event card is transformed, which
+  pinned it to the card), above the Need help? button, and lifts over an iPhone keyboard.
+- Swept every pop-up: `ConfirmModal` had the same card trap (now at page level); it, the refund and cancel-tournament
+  dialogs and My Tournaments' cancel dialog could not scroll when taller than the screen (now do).
+- Design critic round 1 FAIL (`771f0acf6a727490`), fixed with tests: the discard question sat under Need help? on a small
+  phone and the keyboard could not reach it (one shared `useDialogKeys` for it and the sheet), the focused field hid when
+  the keyboard opened, a faint Edit edge. Also: a failed partner search no longer says "No players matching".
+- Way through meanwhile: turn the phone sideways (844px and wider) and Save there, or use a computer.
+- 🔜 A real iPhone with the keyboard open: emulation has no keyboard. Then release.
+
+## 2026-12-26 — The stage picker sets itself (#1414)
+
+- Ron: "keep stage picker for now and automatically set it based on the configuration of the tournament -- push to
+  production". It already opened on the tournament's stage; two gaps closed: a hand-picked stage stuck after the
+  tournament moved on (now saved with the stage it was picked at, dropped when that changes), and dates were ignored
+  (registration closing time, start day, last day now count). Rules and tests: `lib/tournamentStage.ts` / `.test.ts`.
+- Design critic round 1 FAIL (`ecaac87c61a38029`), fixed with a test: the row and the page each worked out the stage, so
+  crossing a closing time with the page open could split them. `TournamentLayout` now works it out once for both, on
+  load and when the tab is looked at again. Status lines also say when the last day has passed.
+- Round 2 FAIL (`31ab806797b86659`), fixed with a test: "Every event is finished" also showed for a tournament marked
+  complete with an event unfinished. It now goes by the events alone; that case reads "Marked complete".
+- 🔜 Release main to production on his word above, then check bertanderne.com.
+
 ## 2026-12-26 — Tournament button row: all white, line over the open page (#1412)
 
 - Ron: "what is the reason for the different coloring of the menu items? Confusing", then "make them all white with that"

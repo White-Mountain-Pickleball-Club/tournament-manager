@@ -15,14 +15,15 @@ Evaluate top to bottom; first match wins:
 |---|---|---|
 | 1 | `completed` | Wrap up |
 | 2 | Any event `active` or `medal_round` (decision: `on_hold` counts as live, so a paused event never hides) | Run |
-| 3 | `closed` (registration closed, nothing live) | Set up |
-| 4 | `published` | Sign-ups |
-| 5 | `draft` or `cancelled` (decision: cancelled lands on Build; its only action is Reactivate) | Build |
+| 3 | Every event finished, or the last day has passed (`closed` or `published`) | Wrap up |
+| 4 | `closed`, or `published` past its registration closing time or from its start day | Set up |
+| 5 | `published` | Sign-ups |
+| 6 | `draft` or `cancelled` (decision: cancelled lands on Build; its only action is Reactivate) | Build |
 
 Decisions:
 - Live play beats the status badge. A `published` tournament with a live event opens on Run, not Sign-ups. Card AC2 and AC4 do not conflict because AC2 assumes nothing is live.
 - A `closed` tournament whose events are all complete/verified is about to auto-flip to `completed` (`inferTournamentStatus` runs on each load). Treat as Wrap up in the same load, so there is no flash on Set up.
-- The default is a starting point only. A stage the organizer picked (section 8) overrides it.
+- A stage the organizer picked (section 8) overrides it only until the tournament itself moves to another stage; then the page follows the tournament (Ron, 2026-12-26, #1414). Picking the stage tagged "Now" also goes back to following.
 - Every stage tab is always tappable. No stage is locked.
 
 ## 3. The five stages

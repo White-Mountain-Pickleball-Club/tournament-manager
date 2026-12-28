@@ -13,6 +13,10 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Needs the `kind` column from the migration PR first. 🔜 The History screen follows in its own PR.
 - Code review fixes: tournament-cancelled records each person right after their email (the webhook drops events for ids it can't find); the person page passes the club, so resent welcomes and sign-in links are recorded; the welcome's Resend id is stored; a contact-form email to several people stays at "sent" instead of blaming the first.
 - A welcome sent to a login address that differs from the one on file isn't recorded, so the club never sees an address it wasn't given.
+## 2026-12-27 — Recorded emails get a type; past partner invites added (#1429)
+
+- Migration `20261227210000_email_log_kind.sql`: `contact_broadcasts.kind` (default `broadcast`), briefings labelled, partner invites with a real last-sent time added as sent (28 rows on PROD when counted today). Additive.
+- 🔜 The functions that record each send (#1430), then the History screen (#1427).
 
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 

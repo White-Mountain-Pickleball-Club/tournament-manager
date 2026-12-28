@@ -19,6 +19,7 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { logSentEmail, resendIdOf } from "../_shared/emailLog.ts";
 import { renderEmailHtml, escapeHtml } from "../_shared/email-layout.ts";
 
 const corsHeaders = {
@@ -151,6 +152,7 @@ Deno.serve(async (req: Request) => {
   });
 
   const replyTo = org.contact_email || undefined;
+  const subject = `A spot opened in ${event.name} — ${t.name}`;
   const resp = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -160,7 +162,7 @@ Deno.serve(async (req: Request) => {
     body: JSON.stringify({
       from: normalizeFrom(rawFrom),
       to: [email],
-      subject: `A spot opened in ${event.name} — ${t.name}`,
+      subject,
       html,
       ...(replyTo ? { reply_to: replyTo } : {}),
     }),
@@ -170,6 +172,13 @@ Deno.serve(async (req: Request) => {
     const detail = await resp.text();
     return jsonResp({ ok: true, emailed: false, skipped: "resend_error", detail }, 200);
   }
+
+  await logSentEmail(admin, {
+    organizationId: org.id,
+    kind: "waitlist_offer",
+    subject,
+    recipients: [{ email, playerId: r.player_id, resendId: await resendIdOf(resp) }],
+  });
 
   return jsonResp({ ok: true, emailed: true });
 });

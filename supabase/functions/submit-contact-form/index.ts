@@ -21,6 +21,7 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { logSentEmail, resendIdOf } from "../_shared/emailLog.ts";
 import { renderEmailHtml, escapeHtml } from "../_shared/email-layout.ts";
 
 const corsHeaders = {
@@ -152,7 +153,7 @@ Deno.serve(async (req: Request) => {
     .select(
       `
       id, name,
-      organization:organizations!organization_id(name),
+      organization:organizations!organization_id(id, name),
       contacts:tournament_contacts(id, name, email, receives_form_messages, deleted_at)
     `,
     )
@@ -166,7 +167,7 @@ Deno.serve(async (req: Request) => {
   type TournamentShape = {
     id: string;
     name: string;
-    organization: { name: string } | null;
+    organization: { id: string; name: string } | null;
     contacts: Array<{
       id: string;
       name: string;
@@ -272,6 +273,16 @@ Deno.serve(async (req: Request) => {
       502,
     );
   }
+
+  // One email with everyone on it, so one id covers them all; only the first row
+  // can carry it (the id is unique), the rest stay at "sent".
+  const resendId = await resendIdOf(resendResp);
+  await logSentEmail(admin, {
+    organizationId: t.organization?.id,
+    kind: "contact_form",
+    subject,
+    recipients: recipients.map((email, i) => ({ email, resendId: i === 0 ? resendId : null })),
+  });
 
   return jsonResp({ ok: true, emailed: recipients.length });
 });

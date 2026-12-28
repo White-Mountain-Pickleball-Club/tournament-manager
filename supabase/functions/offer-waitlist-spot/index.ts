@@ -39,6 +39,7 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { logSentEmail, resendIdOf } from "../_shared/emailLog.ts";
 import { renderEmailHtml, escapeHtml } from "../_shared/email-layout.ts";
 
 const corsHeaders = {
@@ -303,13 +304,14 @@ async function sendOfferEmail(
   });
 
   const replyTo = org.contact_email || callerEmail || undefined;
+  const subject = `A spot opened in ${event.name} — ${t.name}`;
   const resp = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${resendApiKey}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       from: normalizeFrom(rawFrom),
       to: [email],
-      subject: `A spot opened in ${event.name} — ${t.name}`,
+      subject,
       html,
       ...(replyTo ? { reply_to: replyTo } : {}),
     }),
@@ -319,6 +321,12 @@ async function sendOfferEmail(
     console.error("resend failed", detail);
     return { emailed: false, email, detail };
   }
+  await logSentEmail(admin, {
+    organizationId: org.id,
+    kind: "waitlist_offer",
+    subject,
+    recipients: [{ email, playerId, resendId: await resendIdOf(resp) }],
+  });
   return { emailed: true, email };
 }
 

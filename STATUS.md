@@ -5,6 +5,13 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-27 — Every club email is recorded when it goes out (#1427, functions)
+
+- New `_shared/emailLog.ts` writes one `contact_broadcasts` row plus recipients after a successful send; it never throws and stores no body (these emails carry private links). `resend-webhook` then tracks delivery unchanged.
+- Used by: partner invite / cancellation / withdrawal, registration change, both waitlist offers, tournament cancelled, contact form, sign-in link, resent welcome. Briefing and summary now set their `kind`.
+- Left out on purpose: account emails with no club (first welcome, email-address change) and quote notices to the platform inbox.
+- Needs the `kind` column from the migration PR first. 🔜 The History screen follows in its own PR.
+
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 
 Ron asked for pool + playoff scenarios to absorb the LRT waitlists. Table, method and evidence:

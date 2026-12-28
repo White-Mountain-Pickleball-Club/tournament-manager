@@ -365,6 +365,7 @@ Deno.serve(async (req: Request) => {
     const { data: bc, error: bcErr } = await admin
       .from("contact_broadcasts")
       .insert({
+        kind: "briefing",
         organization_id: org.id,
         subject,
         body: briefingSummaryText(t.name, settings),

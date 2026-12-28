@@ -25,6 +25,7 @@
 
 // @ts-expect-error remote import resolved at runtime by Deno
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { logSentEmail } from "../_shared/emailLog.ts";
 import {
   findAuthUserIdByEmail,
   createConfirmedAuthUser,
@@ -105,9 +106,9 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "welcome") {
-      return await doWelcome(admin, SUPABASE_URL, player, authUserId);
+      return await doWelcome(admin, SUPABASE_URL, player, authUserId, organizationId);
     }
-    return await doLoginLink(admin, resendApiKey, fromAddress, player, email, next, authUserId);
+    return await doLoginLink(admin, resendApiKey, fromAddress, player, email, next, authUserId, organizationId);
   } catch (e) {
     return json({ error: "internal_error", detail: String((e as { message?: string })?.message ?? e) }, 500);
   }
@@ -122,6 +123,7 @@ async function doLoginLink(
   email: string,
   next: string | undefined,
   actorUserId: string,
+  organizationId: string | undefined,
 ): Promise<Response> {
   let authUserId = player.auth_user_id as string | null;
   let createdAccount = false;
@@ -155,6 +157,13 @@ async function doLoginLink(
     next,
   });
   if (!sent.ok) return json({ error: sent.error }, 502);
+  await logSentEmail(admin, {
+    organizationId,
+    kind: "sign_in_link",
+    subject: "Your bert & erne login link",
+    sentBy: actorUserId,
+    recipients: [{ email, playerId: player.id, resendId: sent.resendId }],
+  });
 
   await audit(admin, actorUserId, player.id, "onboard_login_link", { email, created_account: createdAccount });
   return json({ ok: true, sent: "login_link", createdAccount });
@@ -166,6 +175,7 @@ async function doWelcome(
   supabaseUrl: string,
   player: { id: string; auth_user_id: string | null },
   actorUserId: string,
+  organizationId: string | undefined,
 ): Promise<Response> {
   const authUserId = player.auth_user_id as string | null;
   if (!authUserId) {
@@ -192,6 +202,13 @@ async function doWelcome(
   if (!resp.ok || (out && out.sent !== true)) {
     return json({ error: `Welcome email not sent: ${out?.skipped ?? out?.error ?? `http_${resp.status}`}` }, 502);
   }
+  await logSentEmail(admin, {
+    organizationId,
+    kind: "welcome",
+    subject: "Welcome to bert & erne — you're in!",
+    sentBy: actorUserId,
+    recipients: u.user.email ? [{ email: u.user.email, playerId: player.id }] : [],
+  });
   await audit(admin, actorUserId, player.id, "onboard_welcome", {});
   return json({ ok: true, sent: "welcome" });
 }

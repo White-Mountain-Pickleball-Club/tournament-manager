@@ -167,6 +167,14 @@ missing, all-zero or unreadable, is treated as "web changed" and keeps the
 PRs to `main` and fails when a non-test file under `web/src` imports a path outside
 `web/` that the list does not cover.
 
+**A types-only push no longer fails a landed deploy.** Types are erased at build, so a push
+whose only `web/` change is `web/src/types/supabase.ts` rebuilds a byte-identical bundle
+and the hash never moves. While waiting, `post-deploy-smoke.yml` also asks GitHub
+(`scripts/pages-deploy-state.sh`, reading the Cloudflare Pages production deployment
+for the pushed sha) and proceeds to the page smoke when Pages reports `success`; it fails
+at once when Pages reports `failure`, and still fails after 15 minutes when neither the
+bundle changed nor Pages succeeded. The log says which it concluded.
+
 **Scheduled jobs live in the database, not in CI.** `pg_cron` (enabled by
 migration `20260914200000`) runs `sweep-stale-pending-regs` every 5 minutes on
 whichever project the migration applied to — there is no external cron and no

@@ -4914,3 +4914,5 @@ Design re-check failed the rebased head: the current-page row and "My Tournament
 
 ## 2026-12-26 — Nightly E2E red after #1404 (#1420)
 Three failures, both in the tests, not the app: the dialog-centering test hardcoded y=422 (half of an 844px screen) but CI's iPhone/Pixel viewports are 664/727px tall; the stage-list test assumed the list starts at its button's left edge, but since #1412 put the stage button last the list is clamped inside the bar. Tests now compare to the real viewport centre and check the list sits under the button. Not re-run locally (no mock backend); the nightly re-run on `main` is the proof.
+## 2026-12-28 — Production smoke no longer fails a landed types-only deploy (#1443)
+- Cause: types-only `web/` push builds an identical bundle, so the hash-wait timed out. Fix: the wait also checks the Pages production deployment for the sha (`scripts/pages-deploy-state.sh`); success + same bundle proceeds to the page smoke, a real non-landing still fails. Not run end-to-end (needs a production push). Next: watch the next production promotion's run.

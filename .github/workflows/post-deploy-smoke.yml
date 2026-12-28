@@ -24,6 +24,9 @@ jobs:
     # a Playwright release supports 26.04 and this repo is on it (see DEPLOYMENT.md).
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      deployments: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -49,6 +52,7 @@ jobs:
         env:
           BEFORE_SHA: ${{ github.event.before }}
           EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ "$(scripts/web-changed.sh "$EVENT_NAME" "$BEFORE_SHA" "$GITHUB_SHA")" = "no" ]; then
             echo "Nothing the website bundle is built from changed in this push (see scripts/web-build-inputs.txt), so the bundle is unchanged — skipping the bundle-hash wait and running the page smoke."
@@ -62,8 +66,21 @@ jobs:
             if [ -n "$now" ] && [ "$now" != "$before" ]; then
               echo "bundle now: $now — deploy is live after $((i*15))s"; exit 0
             fi
+            # A push can change web/ yet build a byte-identical bundle (a types-only
+            # change: types are erased at build), so the hash never moves. Ask GitHub
+            # whether Cloudflare Pages finished the production deploy for THIS commit.
+            pages="$(scripts/pages-deploy-state.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA")"
+            if [ "$pages" = "success" ]; then
+              echo "Landed: the Cloudflare Pages production deploy for $GITHUB_SHA succeeded, and the bundle (${now:-unknown}) is unchanged because this push changed nothing that alters the built output (e.g. types only). Running the page smoke."
+              exit 0
+            fi
+            if [ "$pages" = "failure" ]; then
+              echo "::error::Cloudflare Pages reports the production deploy for $GITHUB_SHA failed — the deploy did not land"
+              exit 1
+            fi
             sleep 15
           done
+          echo "Not landed: the bundle never changed from ${before:-unknown} and Cloudflare Pages reported '${pages:-unknown}' (not success) for $GITHUB_SHA after 15 minutes."
           echo "::error::the new bundle never started serving within 15 minutes — the deploy did not land"
           exit 1
 

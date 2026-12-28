@@ -172,6 +172,7 @@ export function SummaryEmailModal({
     setSending(true);
     setSendError(null);
     setMissed([]);
+    setTestMsg(null);
     // The id is chosen and saved BEFORE the first window, so even a first window
     // whose reply is lost can be carried on later.
     const broadcastId = broadcastRef.current ?? crypto.randomUUID();
@@ -219,6 +220,8 @@ export function SummaryEmailModal({
         setMissed(failedEmails);
         setResume({ broadcastId, subject: subject.trim(), message, sent: delivered, pending: failedEmails.length });
         setSendError(null);
+        // Consent stays ticked: the retry is the same send, to the same people.
+        return;
       } else {
         forgetSaved(tournamentId);
         broadcastRef.current = null;
@@ -262,7 +265,7 @@ export function SummaryEmailModal({
                 }.`}
         </p>
 
-        <div style={{ ...statusPanelStyle(previewError ? "danger" : "info"), fontSize: 13, marginBottom: 14 }} role="status">
+        <div style={{ ...statusPanelStyle(previewError ? "danger" : "info"), fontSize: 13, marginBottom: 14 }} role={previewError ? "alert" : "status"}>
           {previewError ? (
             <>
               {previewError}{" "}
@@ -305,7 +308,7 @@ export function SummaryEmailModal({
           style={{ ...inputStyle, resize: "vertical", lineHeight: 1.5, marginBottom: 6 }}
         />
         <p style={{ fontSize: 12, color: inkSoft, margin: "0 0 14px", lineHeight: 1.5 }}>
-          Blank lines start a new paragraph. The note from the report page is included in the PDF, not here.
+          {previewError ? "The subject and message unlock once the attendee count loads. " : ""}Blank lines start a new paragraph. The note from the report page is included in the PDF, not here.
         </p>
 
 
@@ -338,7 +341,7 @@ export function SummaryEmailModal({
           <div style={{ ...statusPanelStyle("success"), fontSize: 13, marginBottom: 12 }} role="status">{done}</div>
         )}
 
-        {!done && !previewError && (
+        {!done && !previewError && !!preview && (
           <label style={{ display: "flex", gap: 12, alignItems: "center", minHeight: 44, fontSize: 13, lineHeight: 1.5, marginBottom: 8 }}>
             <input
               type="checkbox"
@@ -408,7 +411,9 @@ export function SummaryEmailModal({
                 >
                   {sending
                     ? "Sending…"
-                    : missed.length > 0
+                    : !preview
+                      ? "Counting attendees…"
+                      : missed.length > 0
                       ? `Send to just the ${toSend} missed`
                       : started && !resume
                         ? "Carry on sending"

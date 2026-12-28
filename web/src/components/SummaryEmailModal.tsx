@@ -62,7 +62,7 @@ export function SummaryEmailModal({
   note: string;
   onClose: () => void;
 }) {
-  const { orgSlug } = useParams<{ orgSlug: string }>();
+  const { orgSlug, tournamentSlug } = useParams<{ orgSlug: string; tournamentSlug: string }>();
   const [subject, setSubject] = useState(`${header.tournamentName} — results & summary`);
   const [message, setMessage] = useState(
     "Thanks for playing with us! The full summary — every bracket, every podium and the headline numbers — is attached as a PDF.",
@@ -309,7 +309,9 @@ export function SummaryEmailModal({
           Email the summary to attendees
         </h2>
         <p style={{ margin: "0 0 14px", fontSize: 13, color: inkSoft, lineHeight: 1.5 }}>
-          {missed.length > 0
+          {!!preview && total === 0 && !resume && !started
+            ? "There is nobody to email for this tournament yet."
+            : missed.length > 0
             ? "The send finished, but some emails did not go through. Anyone already reached is skipped, so nobody gets this twice."
             : done
               ? "This send has finished."
@@ -323,7 +325,7 @@ export function SummaryEmailModal({
         </p>
 
         {previewError && (
-          <LoadRetry text={`${previewError} Check your connection, then try again.`} onRetry={() => setPreviewTry((n) => n + 1)} retrying={false} />
+          <LoadRetry text={`${previewError.replace(/\.?$/, ".")} Try again in a moment.`} onRetry={() => setPreviewTry((n) => n + 1)} retrying={false} />
         )}
         {!previewError && (
         <div style={{ ...statusPanelStyle("info"), fontSize: 13, marginBottom: 14 }} role="status">
@@ -344,7 +346,17 @@ export function SummaryEmailModal({
         )}
         {!previewError && !!preview && total === 0 && (
           <p style={{ fontSize: 13, color: inkSoft, margin: "0 0 14px", lineHeight: 1.5 }}>
-            No one has registered with an email address yet, so there is nobody to send to. Add attendees from the Attendees page first.
+            {preview.missingEmail > 0
+              ? "Everyone registered is missing an email address, so there is nobody to send to. Add their emails on the "
+              : "No one has registered yet, so there is nobody to send to. Registrations show on the "}
+            {orgSlug && tournamentSlug ? (
+              <Link to={`/admin/${orgSlug}/tournaments/${tournamentSlug}/attendees`} style={inlineActionStyle}>
+                Attendees page
+              </Link>
+            ) : (
+              "Attendees page"
+            )}
+            .
           </p>
         )}
 

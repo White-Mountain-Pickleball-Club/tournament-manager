@@ -8,7 +8,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
 ## 2026-12-27 — Emails use the logo that is in the asset library
 
 - Every template asked for `/n/email-logo-bert-erne.png`, which is 404; the library holds the 480 x 74 wordmark as `/n/bert-erne-logo-480.png` (200). All eight references now use that name.
-- Affected mail: everything built on `renderEmailHtml`. Auth mail in Supabase is pasted by hand and was not affected.
+- Affected mail: everything built on `renderEmailHtml`. Whether the sign-in templates pasted into Supabase use the old address was not checked.
 - Do not rename or delete `bert-erne-logo-480` in Dashboard > Assets: mail already sent points at it. Swapping the file under the name is fine.
 
 ## 2026-12-27 — Email history shows every type (#1427)

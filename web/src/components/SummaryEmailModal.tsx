@@ -269,7 +269,12 @@ export function SummaryEmailModal({
       }
       setConsent(false);
     } catch (e) {
-      setSendError(`The send didn't start: ${e instanceof Error ? e.message : "the PDF couldn't be built"}. Nothing went to attendees; try again.`);
+      const why = e instanceof Error ? e.message : "the PDF couldn't be built";
+      setSendError(
+        broadcastRef.current
+          ? `The send stopped: ${why}. Press “Carry on sending”; anyone already reached is skipped.`
+          : `The send didn't start: ${why}. Nothing went to attendees; try again.`,
+      );
     } finally {
       setSending(false);
     }

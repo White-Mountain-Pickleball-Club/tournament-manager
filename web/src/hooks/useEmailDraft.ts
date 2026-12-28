@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { supabase } from "../supabase";
 import { readFnError } from "../pages/admin/contactsUi";
 import { fileToBase64 } from "../lib/emailAttachments";
 import { emptyContent, hasWords, nothingWasSent, sameContent, sendErrorText, type DraftContent } from "../lib/emailDraftRules";
 import {
-  createDraft, deleteDraft, fetchDraft, updateDraft, type EmailDraft, type Missed,
+  createDraft, deleteDraft, fetchDraft, updateDraft, type EmailDraft, type Missed, type WriteResult,
 } from "../lib/emailDrafts";
 
 const FN = "send-contact-broadcast";
@@ -61,7 +62,7 @@ export function useEmailDraft({
   // `text` says what failed, when that is known. Goes when the form is replaced.
   const [doubt, setDoubt] = useState<{ at: string; text: string | null } | null>(null);
   const [leftover, setLeftover] = useState<{ draft: EmailDraft; count: number; state: "listed" | "removing" | "failed" | "changed" } | null>(null);
-  // Goes up when a leftover draft is removed, so an open list reads again.
+  // Goes up when a draft is saved or a leftover one removed, so an open list reads again.
   const [listVersion, setListVersion] = useState(0);
 
   // A save or send can finish after the person changed tab or left the page:
@@ -77,6 +78,15 @@ export function useEmailDraft({
       mounted.current = false;
     };
   }, []);
+
+  // For work that finishes later: the form as it is then, not when it began.
+  const latest = useRef<{
+    formKey: number;
+    changed: boolean;
+    save: (asNew?: boolean) => Promise<SaveOutcome>;
+    forget: (id: string) => void;
+  }>({ formKey: 0, changed: false, save: async () => "failed", forget: () => {} });
+  const running = useRef<Promise<SaveOutcome> | null>(null);
 
   // Who can be emailed now; null until the contact list has loaded.
   const listed = useRef<string[] | null>(null);
@@ -164,30 +174,50 @@ export function useEmailDraft({
   };
 
   const save = async (asNew = false): Promise<SaveOutcome> => {
-    if (saving) return "failed";
+    if (running.current) {
+      // Let that one finish, then save whatever it didn't have.
+      if ((await running.current) === "missed") return "missed";
+      return asNew || latest.current.changed ? latest.current.save(asNew) : "saved";
+    }
+    const run = saveNow(asNew);
+    running.current = run;
+    try {
+      return await run;
+    } finally {
+      if (running.current === run) running.current = null;
+    }
+  };
+  const saveNow = async (asNew: boolean): Promise<SaveOutcome> => {
     setSaving(true);
     setSentMsg(null);
     setSendError(null);
     setSaveFailed(false);
     const c = toSave();
+    // Different words may be in the form by the time this lands. The save still
+    // counts, but it is not about them.
+    const replaced = () => latest.current.formKey !== formKey;
+    let after = () => {};
+    let outcome: SaveOutcome = "saved";
     try {
-      if (draft && !asNew) {
-        const r = await updateDraft(orgId, draft, c);
-        if (!r.ok) {
-          setMissed({ why: r.why, onSend: false });
-          return "missed";
-        }
-        accept(r.draft, c);
-      } else {
-        accept(await createDraft(orgId, c, draft?.sendStartedAt ?? doubt?.at), c);
+      const r: WriteResult = draft && !asNew
+        ? await updateDraft(orgId, draft, c)
+        : { ok: true, draft: await createDraft(orgId, c, draft?.sendStartedAt ?? doubt?.at) };
+      if (r.ok) after = () => accept(r.draft, c);
+      else {
+        outcome = "missed";
+        after = () => setMissed({ why: r.why, onSend: false });
       }
-      return "saved";
     } catch {
-      setSaveFailed(true);
-      return "failed";
-    } finally {
-      setSaving(false);
+      outcome = "failed";
+      after = () => setSaveFailed(true);
     }
+    // Drawn before this returns, so whoever waited for it sees the saved form.
+    flushSync(() => {
+      if (!replaced()) after();
+      setSaving(false);
+      setListVersion((n) => n + 1);
+    });
+    return outcome;
   };
 
   /** The draft in the form was deleted from the list. Unsaved words stay, as a new email. */
@@ -215,7 +245,7 @@ export function useEmailDraft({
     }
     setLeftover(gone ? null : { draft: d, count, state });
     if (gone && !first) {
-      forget(d.id);
+      latest.current.forget(d.id);
       setSentMsg("Draft removed.");
     }
     setListVersion((n) => n + 1);
@@ -340,6 +370,10 @@ export function useEmailDraft({
       setProgress(null);
     }
   };
+
+  useLayoutEffect(() => {
+    latest.current = { formKey, changed, save, forget };
+  });
 
   return {
     words, setWords, files, setFiles, formKey, missingFiles,

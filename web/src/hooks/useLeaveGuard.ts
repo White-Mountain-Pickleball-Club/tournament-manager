@@ -19,8 +19,9 @@ export function useLeaveGuard(active: boolean, onLink: (to: string) => void, lin
       const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
       if (!a || (a.target && a.target !== "_self") || a.hasAttribute("download") || a.origin !== location.origin) return;
       if (a.getAttribute("href")!.startsWith("#")) return;
+      // Not stopped: the link's own click handler still runs (the phone menu
+      // closes itself in it), and the router skips a prevented click.
       e.preventDefault();
-      e.stopPropagation();
       onLink(a.pathname + a.search + a.hash);
     };
     document.addEventListener("click", onClick, true);

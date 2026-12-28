@@ -23,6 +23,8 @@ type Mock = {
   sendReply: { status: number; body: unknown } | null;
   /** Runs when a send reaches the server. */
   onSend?: () => void | Promise<void>;
+  /** Holds a save until it resolves. */
+  onSave?: () => Promise<void>;
 };
 
 async function open(page: Page, drafts: Draft[] = [], query = "", people = PEOPLE): Promise<Mock> {
@@ -54,6 +56,7 @@ async function open(page: Page, drafts: Draft[] = [], query = "", people = PEOPL
     if (table === "players") return pick(m.people);
     if (table !== "email_drafts") return pick([]);
     const method = req.method();
+    if (method === "POST" || method === "PATCH") await m.onSave?.();
     if (m.failNext?.method === method) {
       m.failNext = null;
       return route.fulfill(json({ message: "boom" }, 400));
@@ -513,3 +516,58 @@ test("saving as new from the Drafts tab opens the new draft", async ({ page }) =
   await expect(subject(page)).toHaveValue("Mine");
   await expect(page).toHaveURL(/draft=new-/);
 });
+
+test("a slow save never ties itself to a different email", async ({ page }) => {
+  const m = await open(page);
+  let release = () => {};
+  m.onSave = () => new Promise<void>((r) => (release = r));
+  await subject(page).fill("First");
+  await btn(page, "Save draft").click();
+  await btn(page, "New email").click();
+  await btn(page, "Don't save").click();
+  await expect(subject(page)).toHaveValue("");
+  m.onSave = undefined;
+  release();
+  await expect.poll(() => m.drafts.map((d) => d.subject)).toEqual(["First"]);
+  await expect(btn(page, "Save draft")).toBeVisible();
+  await expect(page).not.toHaveURL(/draft=/);
+  await subject(page).fill("Second");
+  await btn(page, "Save draft").click();
+  await expect(page.getByText("Draft saved.")).toBeVisible();
+  expect(m.drafts.map((d) => d.subject)).toEqual(["First", "Second"]);
+});
+
+test("Save draft in the dialog waits for a save already running", async ({ page }) => {
+  const m = await open(page);
+  let release = () => {};
+  m.onSave = () => new Promise<void>((r) => (release = r));
+  await subject(page).fill("First");
+  await btn(page, "Save draft").click();
+  await message(page).fill("Typed while it saved");
+  await btn(page, "New email").click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Save draft" }).click();
+  await expect(dialog).toContainText("Working…");
+  m.onSave = undefined;
+  release();
+  await expect(dialog).toHaveCount(0);
+  await expect(subject(page)).toHaveValue("");
+  expect(m.drafts).toHaveLength(1);
+  expect(m.drafts[0]).toMatchObject({ subject: "First", body: "Typed while it saved" });
+});
+
+for (const answer of ["Don't save", "Save draft", "Keep editing"]) {
+  test(`the phone menu closes when a link asks about unsaved words: ${answer}`, async ({ page }) => {
+    await open(page);
+    await subject(page).fill("First");
+    await btn(page, /menu/i).click();
+    const menu = page.locator("#site-menu");
+    await menu.getByRole("link", { name: "Contacts" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await expect(menu).toHaveCount(0);
+    await expect(page).toHaveURL(/\/email/);
+    await page.getByRole("dialog").getByRole("button", { name: answer }).click();
+    await expect(page).toHaveURL(answer === "Keep editing" ? /\/email/ : /\/contacts/);
+    await expect(menu).toHaveCount(0);
+  });
+}

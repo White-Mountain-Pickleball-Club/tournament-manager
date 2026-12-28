@@ -169,23 +169,26 @@ export default function ChangeRequestsPage() {
   const tab = searchParams.get("tab") === "all" ? "all" : "open";
   const setTab = (t: "open" | "all") => {
     setJustClosed(new Set());
-    setFocusId(null);
+    setFocusRow(null);
     setSearchParams(t === "all" ? { tab: "all" } : {}, { replace: true });
   };
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [resolution, setResolution] = useState("");
   const [resolutionStatus, setResolutionStatus] = useState<"approved" | "denied">("approved");
-  const [savingId, setSavingId] = useState<string | null>(null);
+  // Per row, so one slow save never blocks another request.
+  const [savingIds, setSavingIds] = useState<ReadonlySet<string>>(new Set());
   const [rowError, setRowError] = useState<{ id: string; text: string } | null>(null);
   // Closed since the Open tab was shown: each keeps its place as a line with
   // Undo, so the answer is where the button was.
   const [justClosed, setJustClosed] = useState<ReadonlySet<string>>(new Set());
-  const stripRef = useRef<HTMLDivElement | null>(null);
-  const [focusId, setFocusId] = useState<string | null>(null);
+  // The pressed button is replaced by what comes next, so focus moves there.
+  const nextRef = useRef<(HTMLDivElement & HTMLButtonElement) | null>(null);
+  const [focusRow, setFocusRow] = useState<{ id: string } | null>(null);
   useEffect(() => {
-    if (focusId) stripRef.current?.focus();
-  }, [focusId]);
+    const typing = document.activeElement?.matches("textarea, select, input");
+    if (focusRow && !typing) nextRef.current?.focus();
+  }, [focusRow]);
 
   useEffect(() => {
     if (!org || !tournamentSlug) return;
@@ -227,9 +230,10 @@ export default function ChangeRequestsPage() {
     status: "open" | "approved" | "denied",
     note?: string,
   ) => {
-    if (!user || savingId) return;
-    setSavingId(req.id);
-    setRowError(null);
+    if (!user || savingIds.has(req.id)) return;
+    const otherOpen = expandedId !== null && expandedId !== req.id;
+    setSavingIds((ids) => new Set(ids).add(req.id));
+    setRowError((e) => (e?.id === req.id ? null : e));
     const now = new Date().toISOString();
     const closing = status !== "open";
     const { data, error: err } = await supabase
@@ -243,7 +247,11 @@ export default function ChangeRequestsPage() {
       })
       .eq("id", req.id)
       .select("*");
-    setSavingId(null);
+    setSavingIds((ids) => {
+      const next = new Set(ids);
+      next.delete(req.id);
+      return next;
+    });
     // Without permission the update changes nothing and reports no error.
     const saved = data?.[0];
     if (err || !saved) {
@@ -256,14 +264,15 @@ export default function ChangeRequestsPage() {
       return;
     }
     setRows((rs) => rs.map((r) => (r.id === req.id ? { ...r, ...saved } : r)));
-    setExpandedId(null);
+    // A note being typed on another row stays open.
+    setExpandedId((id) => (id === req.id ? null : id));
     setJustClosed((prev) => {
       const next = new Set(prev);
       if (closing && tab === "open") next.add(req.id);
       else next.delete(req.id);
       return next;
     });
-    setFocusId(closing && tab === "open" ? req.id : null);
+    setFocusRow(otherOpen ? null : { id: req.id });
   };
 
   if (!org) return null;
@@ -320,7 +329,7 @@ export default function ChangeRequestsPage() {
           display: "flex",
           alignItems: "baseline",
           gap: 12,
-          margin: "16px 0 8px",
+          margin: openCount > 0 ? "16px 0 8px" : "16px 0 20px",
           flexWrap: "wrap",
         }}
       >
@@ -359,18 +368,7 @@ export default function ChangeRequestsPage() {
         </button>
       </div>
 
-      {visible.length === 0 ? (
-        <div
-          style={{
-            padding: "32px 0",
-            textAlign: "center",
-            color: inkMuted,
-            fontSize: 14,
-          }}
-        >
-          {tab === "open" ? "No open requests." : "No requests yet."}
-        </div>
-      ) : (
+      {visible.length > 0 && (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
           {visible.map((req) => {
             const expanded = expandedId === req.id;
@@ -378,7 +376,9 @@ export default function ChangeRequestsPage() {
               ? `${req.player.first_name} ${req.player.last_name}`.trim()
               : "Unknown player";
             const note = extractNote(req.payload);
-            const saving = savingId === req.id;
+            const saving = savingIds.has(req.id);
+            const nextFocus = focusRow?.id === req.id ? nextRef : undefined;
+            const dim = saving ? busyStyle : undefined;
             const errorLine = rowError?.id === req.id && (
               <div role="alert" style={{ fontSize: 13, color: dangerFg, padding: "0 16px 8px" }}>
                 {rowError.text}
@@ -389,7 +389,7 @@ export default function ChangeRequestsPage() {
               return (
                 <div key={req.id}>
                   <div
-                    ref={focusId === req.id ? stripRef : undefined}
+                    ref={nextFocus}
                     tabIndex={-1}
                     role="status"
                     style={{
@@ -410,7 +410,7 @@ export default function ChangeRequestsPage() {
                       type="button"
                       disabled={saving}
                       onClick={() => void save(req, "open")}
-                      style={{ ...inlineActionStyle, alignSelf: "center", color: successFg, minWidth: 44 }}
+                      style={{ ...inlineActionStyle, alignSelf: "center", color: successFg, minWidth: 44, ...dim }}
                     >
                       {saving ? "Saving…" : "Undo"}
                     </button>
@@ -474,13 +474,14 @@ export default function ChangeRequestsPage() {
                       <button
                         type="button"
                         disabled={saving}
+                        ref={nextFocus}
                         onClick={() => void save(req, "open")}
-                        style={rowBtn}
+                        style={{ ...rowBtn, ...dim }}
                       >
                         {saving ? "Saving…" : "Reopen"}
                       </button>
                     ) : expanded ? (
-                      <button type="button" disabled={saving} onClick={() => setExpandedId(null)} style={rowBtn}>
+                      <button type="button" disabled={saving} onClick={() => setExpandedId(null)} style={{ ...rowBtn, ...dim }}>
                         Close
                       </button>
                     ) : (
@@ -494,15 +495,16 @@ export default function ChangeRequestsPage() {
                             setResolutionStatus("approved");
                             setRowError(null);
                           }}
-                          style={rowBtn}
+                          style={{ ...rowBtn, ...dim }}
                         >
                           Respond
                         </button>
                         <button
                           type="button"
                           disabled={saving}
+                          ref={nextFocus}
                           onClick={() => void save(req, "approved")}
-                          style={doneBtn}
+                          style={{ ...doneBtn, ...dim }}
                         >
                           {saving ? "Saving…" : "Mark as done"}
                         </button>
@@ -606,6 +608,18 @@ export default function ChangeRequestsPage() {
               </div>
             );
           })}
+        </div>
+      )}
+      {(tab === "open" ? openCount : rows.length) === 0 && (
+        <div
+          style={{
+            padding: "32px 0",
+            textAlign: "center",
+            color: inkSoft,
+            fontSize: 14,
+          }}
+        >
+          {tab === "open" ? "No open requests." : "No requests yet."}
         </div>
       )}
     </div>

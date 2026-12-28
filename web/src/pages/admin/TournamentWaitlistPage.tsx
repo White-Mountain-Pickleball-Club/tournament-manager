@@ -5,6 +5,7 @@ import { useCurrentOrg } from "../../hooks/useCurrentOrg";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
 import {
   loadWaitlists,
+  type PendingInviteNames,
   WAITING,
   type WaitlistEvent,
   type WaitlistReg,
@@ -40,7 +41,7 @@ export default function TournamentWaitlistPage() {
   const [events, setEvents] = useState<WaitlistEvent[]>([]);
   const [regs, setRegs] = useState<WaitlistReg[]>([]);
   // "eventId|playerId" for registrants with a pending (held) partner invite.
-  const [heldInvites, setHeldInvites] = useState<Set<string>>(new Set());
+  const [pendingInvites, setPendingInvites] = useState<PendingInviteNames | null>(null);
   const [full, setFull] = useState<Map<string, boolean | null>>(new Map());
   const [loading, setLoading] = useState(true);
   useReturnPlace(!loading);
@@ -95,7 +96,7 @@ export default function TournamentWaitlistPage() {
       }
       if (cancelled) return;
       setFull(waitlists.full);
-      setHeldInvites(waitlists.heldInvites);
+      setPendingInvites(waitlists.pendingInvites);
       setTournament(t);
       setEvents(evRes.data);
       setRegs(waitlists.regs);
@@ -197,7 +198,7 @@ export default function TournamentWaitlistPage() {
           key={ev.id}
           event={ev}
           regs={regsByEvent.get(ev.id) ?? []}
-          heldInvites={heldInvites}
+          pendingInvites={pendingInvites}
           full={full.get(ev.id) ?? null}
           tournamentName={tournament.name}
           orgId={org.id}

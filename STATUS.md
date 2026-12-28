@@ -5,6 +5,13 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-27 — Team list says why a doubles player has no partner (#1425)
+
+- Teams tab, wizard team step and both waitlists: who was invited and whether it is out or held until they pay, or
+  "Looking for a partner". One set of words (`lib/partnerLine.ts`), so the lists cannot disagree.
+- `loadWaitlists` used to swallow a failed invite lookup; it now says so, with Try again. Nothing reads as "looking" on a guess.
+- Frontend only: no migration, variable or function change.
+
 ## 2026-12-27 — LRT format options for 4 to 16 teams (analysis only, nothing changed in data)
 
 Ron asked for pool + playoff scenarios to absorb the LRT waitlists. Table, method and evidence:

@@ -112,20 +112,23 @@ import {
   warnFg,
   bodyFontStack,
   headingFontStack,
-  ctaSecondaryStyle,
   statusPanelStyle,
 } from "../../lib/publicTheme";
-import { useEventWaitlist } from "../../hooks/useEventWaitlist";
+import { useEventWaitlist, type EventWaitlistState } from "../../hooks/useEventWaitlist";
+import { LoadRetry } from "../../components/LoadRetry";
+import { partnerLine } from "../../lib/partnerLine";
 import { useWaitlistQueue, type ActionPlace } from "../../hooks/useWaitlistQueue";
 import {
   alreadyInEvent,
   isEventFull,
   nextToOffer,
+  playerName,
   type WaitlistEntry,
   type WaitlistReg,
 } from "../../lib/waitlist";
 import { OfferedPill, OpenSpotCallout, QueueView } from "./EventQueue";
 import { useReturnPlace } from "../../hooks/useReturnPlace";
+import { PartnerLine } from "../../components/PartnerLine";
 import { PlayerLink, TeamLinks } from "../../components/PlayerLink";
 
 type Event = Database["public"]["Tables"]["events"]["Row"];
@@ -693,9 +696,10 @@ export default function EventConsolePage() {
       id: "teams",
       gate: bracketWizardStepGate("teams", wizardCtx),
       content: (
-        <TeamsSection
+        <WizardTeamsStep
           event={event}
           teams={teams}
+          regs={regs}
           hasMatches={matches.length > 0}
           onChange={reload}
         />
@@ -1184,6 +1188,7 @@ function TeamsSection({
   onChange,
   top,
   offerShowing = false,
+  partnerLineFor,
   offeredRow,
   onTakeBack,
   onRemoved,
@@ -1193,8 +1198,10 @@ function TeamsSection({
   teams: Team[];
   hasMatches: boolean;
   onChange: () => Promise<void>;
-  // The rest is given on the Teams tab, which has the event's waitlist below.
+  // Why this team has no partner; null for a full team and in singles.
+  partnerLineFor: (team: Team) => string | null;
   top?: ReactNode;
+  // The rest is given on the Teams tab, which has the event's waitlist below.
   // An open-spot offer is on screen and is the one filled button.
   offerShowing?: boolean;
   offeredRow?: (team: Team) => { pill: ReactNode; entry: WaitlistEntry | null } | null;
@@ -2012,6 +2019,7 @@ function TeamsSection({
                 <tbody>
                   {teams.map((team, i) => {
                     const offered = offeredRow?.(team);
+                    const noPartner = partnerLineFor(team);
                     if (editingTeamId === team.captainRegId) {
                       return (
                         <tr
@@ -2150,6 +2158,7 @@ function TeamsSection({
                         <td style={{ ...tdStyle, ...teamCell, color: inkMuted }}>{i + 1}</td>
                         <td style={{ ...tdStyle, ...teamCell, fontWeight: 500 }}>
                           <TeamLinks team={team} />
+                          {noPartner && <PartnerLine text={noPartner} />}
                           {offered && <div style={{ marginTop: 4 }}>{offered.pill}</div>}
                         </td>
                         {showPoolColumn && (
@@ -2299,6 +2308,59 @@ function TeamsSection({
   );
 }
 
+// What each partnerless row says, from the event's registrations and invites.
+function partnerLines(
+  event: Event,
+  regs: EventRegistration[],
+  { data, error }: EventWaitlistState,
+): (team: Team) => string | null {
+  return (team) => {
+    if (event.format !== "doubles" || team.partner) return null;
+    const reg = regs.find((r) => r.id === team.captainRegId);
+    if (!reg) return null;
+    // Paired, but the partner holds no spot, so the team shows one name.
+    const waiting =
+      reg.partner_status === "confirmed" &&
+      data?.regs.find(
+        (r) => r.id === reg.partner_registration_id && r.status === "waitlisted",
+      );
+    if (waiting) return `Partner ${playerName(waiting)} is on the waitlist`;
+    // After a failed refetch the old invites may not cover a new registration.
+    const invites = error ? null : data?.pendingInvites;
+    return partnerLine(reg, team.captain.first_name, invites);
+  };
+}
+
+// Why the rows can't say who was invited: the invites, or the whole waitlist
+// they load with, failed. Null for singles, which have no partners.
+function InvitesFailed({ event, waitlist }: { event: Event; waitlist: EventWaitlistState }) {
+  const { data, error, retry, retrying } = waitlist;
+  const failed = !!error || data?.pendingInvites === null;
+  if (event.format !== "doubles" || !failed) return null;
+  return <LoadRetry text="Couldn't load partner invites." onRetry={retry} retrying={retrying} />;
+}
+
+// The wizard's team step: the same list, without the waitlist below it.
+function WizardTeamsStep({
+  regs,
+  ...props
+}: {
+  event: Event;
+  teams: Team[];
+  regs: EventRegistration[];
+  hasMatches: boolean;
+  onChange: () => Promise<void>;
+}) {
+  const waitlist = useEventWaitlist(props.event.id, regs);
+  return (
+    <TeamsSection
+      {...props}
+      partnerLineFor={partnerLines(props.event, regs, waitlist)}
+      top={<InvitesFailed event={props.event} waitlist={waitlist} />}
+    />
+  );
+}
+
 const WAITLIST_ID = "waitlist";
 const NO_REGS: WaitlistReg[] = [];
 
@@ -2322,7 +2384,8 @@ function BracketTeamsTab({
   onChange: () => Promise<void>;
 }) {
   // Refetched with the registrations, so the two lists change together.
-  const { data, error, retry } = useEventWaitlist(event.id, regs);
+  const waitlist = useEventWaitlist(event.id, regs);
+  const { data, error, retry, retrying } = waitlist;
   const [notice, setNotice] = useState<{ at: ActionPlace; text: string } | null>(null);
   const onChanged = (text: string, at: ActionPlace = "queue") => {
     setNotice({ at, text });
@@ -2387,6 +2450,7 @@ function BracketTeamsTab({
           replaceResult(null);
           await onChange();
         }}
+        partnerLineFor={partnerLines(event, regs, waitlist)}
         offerShowing={!!head}
         onWaitlisted={(text) => replaceResult({ at: "teams", text })}
         onRemoved={() => {
@@ -2414,6 +2478,7 @@ function BracketTeamsTab({
                 {topText}
               </div>
             )}
+            <InvitesFailed event={event} waitlist={waitlist} />
             {head && (
               <div style={{ marginBottom: 12 }}>
                 <OpenSpotCallout queue={queue} head={head} at="teams" />
@@ -2426,16 +2491,7 @@ function BracketTeamsTab({
       />
       <div id={WAITLIST_ID} tabIndex={-1} style={{ marginTop: 28, outline: "none", scrollMarginTop: 16 }}>
         {error && (
-          <div role="alert" style={{ ...statusPanelStyle("danger"), marginBottom: 12 }}>
-            Couldn't load the waitlist.
-            <button
-              type="button"
-              onClick={retry}
-              style={{ ...ctaSecondaryStyle, display: "block", minHeight: 44, marginTop: 10 }}
-            >
-              Try again
-            </button>
-          </div>
+          <LoadRetry text="Couldn't load the waitlist." onRetry={retry} retrying={retrying} />
         )}
         {!data && !error && (
           <>
@@ -2449,7 +2505,7 @@ function BracketTeamsTab({
             queue={queue}
             event={event}
             regs={data.regs}
-            heldInvites={data.heldInvites}
+            pendingInvites={error ? null : data.pendingInvites}
             full={full}
             tournamentName={tournamentName}
             orgId={orgId}

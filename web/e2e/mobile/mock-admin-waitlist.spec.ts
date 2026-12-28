@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 // Phone check for the admin waitlist page (issue #1312, D-0047): a held-invite
-// row ("invite goes out when they pay") beside a seeking row and a plain row,
+// row ("Invite to … goes out when … pays") beside a seeking row and a plain row,
 // with a long name. Supabase is mocked at the network layer and a fake session
 // is seeded into localStorage under the key for E2E_SUPABASE_URL (the nightly
 // run hits the deployed app, whose key is not the local "sb-127" one) — runs under
@@ -41,7 +41,7 @@ test.beforeEach(async ({ page }) => {
     if (u.includes("/organization_members")) return pick([{ role: "owner" }]);
     if (u.includes("/tournaments")) return pick([{ id: "t-1", name: "Winter Open", slug: "winter-open" }]);
     if (u.includes("/event_registrations")) return pick(REGS);
-    if (u.includes("/partner_invites")) return pick([{ event_id: "e-1", inviter_player_id: "p-1" }]);
+    if (u.includes("/partner_invites")) return pick([{ event_id: "e-1", inviter_player_id: "p-1", invitee_email: null, invitee: player("p-9", "Christopher", LONG) }]);
     if (u.includes("/events")) return pick([{ id: "e-1", name: "Mixed Doubles 3.5", format: "doubles", max_teams: 2, scheduled_start_at: null }]);
     return pick([]);
   });
@@ -50,10 +50,10 @@ test.beforeEach(async ({ page }) => {
 
 test("held-invite row wraps at 390px, no overflow", async ({ page }) => {
   await page.goto("/admin/demo/tournaments/winter-open/waitlist");
-  const held = page.getByText(/invite goes out when they pay/);
+  const held = page.getByText(/Invite to Christopher .* goes out when Alexandria pays/);
   await expect(held).toHaveCount(1);
   await expect(held).toBeVisible();
-  await expect(page.getByText(/needs a partner/)).toHaveCount(1);
+  await expect(page.getByText("Looking for a partner")).toHaveCount(1);
 
   const vw = page.viewportSize()!.width;
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

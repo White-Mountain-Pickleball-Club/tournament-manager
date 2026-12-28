@@ -9,12 +9,18 @@ const reg = (status: RegistrationStatus, partner_status: PartnerStatus) => ({
   partner_status,
 });
 const invites = new Map([["e|p", { name: "Rob Bateman", sent: false }]]);
+const sent = new Map([["e|p", { name: "Rob Bateman", sent: true }]]);
 const none = new Map<string, { name: string; sent: boolean }>();
 
 describe("partnerLine", () => {
   it("names who a paid player is waiting on", () => {
-    expect(partnerLine(reg("paid", "pending"), "Dana", invites)).toBe(
+    expect(partnerLine(reg("paid", "pending"), "Dana", sent)).toBe(
       "Invited Rob Bateman · hasn't accepted yet",
+    );
+  });
+  it("paid but never emailed says so (payment recorded by an organizer)", () => {
+    expect(partnerLine(reg("paid", "pending"), "Dana", invites)).toBe(
+      "Invited Rob Bateman · invite not emailed yet",
     );
   });
   it("says an unpaid player's invite is still held", () => {
@@ -26,7 +32,6 @@ describe("partnerLine", () => {
     expect(partnerLine(reg("waitlisted", "pending"), null, invites)).toContain("they pay");
   });
   it("a held invite the organizer sent by hand is out", () => {
-    const sent = new Map([["e|p", { name: "Rob Bateman", sent: true }]]);
     expect(partnerLine(reg("waitlisted", "pending"), "Dana", sent)).toBe(
       "Invited Rob Bateman · hasn't accepted yet",
     );

@@ -13,6 +13,8 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Frontend only: no migration, variable or function change.
 - Design review: first pass failed on the failed-lookup state (no panel on the Waitlist page, a retry that looked dead);
   passed after one shared `LoadRetry` panel. An invite sent by hand reads as invited before payment.
+- Code review: a payment an organizer records never sends the held invite, so a paid player whose invite wasn't emailed now
+  reads "invite not emailed yet". 🔜 Recording a payment should send the held invite.
 - 🔜 With two pools on a phone the Team column is about 70px wide, so a partner line runs six lines; move it under the row.
 ## 2026-12-27 — Recorded emails get a type; past partner invites added (#1429)
 

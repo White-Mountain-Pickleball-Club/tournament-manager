@@ -25,10 +25,11 @@ export function partnerLine(
   const invite = invites.get(`${reg.event_id}|${reg.player_id}`);
   if (invite) {
     const invitee = invite.name;
-    // Invites are held until the inviter pays (sendDeferredInvites), unless an
-    // organizer sent one by hand with Resend.
-    return reg.status === "paid" || invite.sent
-      ? `Invited ${invitee} · hasn't accepted yet`
+    if (invite.sent) return `Invited ${invitee} · hasn't accepted yet`;
+    // Paying online sends the held invite (sendDeferredInvites). A payment an
+    // organizer records doesn't, so "paid" alone never means it went out.
+    return reg.status === "paid"
+      ? `Invited ${invitee} · invite not emailed yet`
       : `Invite to ${invitee} goes out when ${firstName ? `${firstName} pays` : "they pay"}`;
   }
   return reg.partner_status === "seeking" ? "Looking for a partner" : "No partner yet";

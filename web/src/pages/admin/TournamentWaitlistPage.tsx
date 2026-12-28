@@ -41,7 +41,7 @@ export default function TournamentWaitlistPage() {
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [events, setEvents] = useState<WaitlistEvent[]>([]);
   const [regs, setRegs] = useState<WaitlistReg[]>([]);
-  // "eventId|playerId" for registrants with a pending (held) partner invite.
+  // Who each registrant invited, by "eventId|playerId"; null when the lookup failed.
   const [pendingInvites, setPendingInvites] = useState<PendingInviteNames | null>(null);
   const [full, setFull] = useState<Map<string, boolean | null>>(new Map());
   const [loading, setLoading] = useState(true);

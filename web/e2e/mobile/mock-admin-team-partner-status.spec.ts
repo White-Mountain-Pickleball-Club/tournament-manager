@@ -21,11 +21,11 @@ const REGS = [
   reg("d", "paid", "confirmed", "r-e"), reg("e", "paid", "confirmed", "r-d"),
   reg("f", "waitlisted_pending_payment", "pending"), reg("g", "waitlisted", "pending"),
 ];
-const invite = (from: string, first: string, last: string) => ({
-  event_id: "e-1", inviter_player_id: from, invitee_email: null, invitee: { first_name: first, last_name: last, email: null },
+const invite = (from: string, first: string, last: string, last_sent_at: string | null = null) => ({
+  event_id: "e-1", last_sent_at, inviter_player_id: from, invitee_email: null, invitee: { first_name: first, last_name: last, email: null },
 });
 const INVITES = [
-  invite("a", "Rob", "Bateman"), invite("b", "Bartholomew", LONG),
+  invite("a", "Rob", "Bateman", T0), invite("b", "Bartholomew", LONG),
   invite("f", "Nora", "New"), invite("g", "Chris", "Brinzey"),
 ];
 

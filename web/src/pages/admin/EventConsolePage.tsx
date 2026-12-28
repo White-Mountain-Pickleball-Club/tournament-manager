@@ -2325,7 +2325,8 @@ function partnerLines(
         (r) => r.id === reg.partner_registration_id && r.status === "waitlisted",
       );
     if (waiting) return `Partner ${playerName(waiting)} is on the waitlist`;
-    const invites = data ? data.pendingInvites : error ? null : undefined;
+    // After a failed refetch the old invites may not cover a new registration.
+    const invites = error ? null : data?.pendingInvites;
     return partnerLine(reg, team.captain.first_name, invites);
   };
 }
@@ -2334,7 +2335,7 @@ function partnerLines(
 // they load with, failed. Null for singles, which have no partners.
 function InvitesFailed({ event, waitlist }: { event: Event; waitlist: EventWaitlistState }) {
   const { data, error, retry, retrying } = waitlist;
-  const failed = data ? data.pendingInvites === null : !!error;
+  const failed = !!error || data?.pendingInvites === null;
   if (event.format !== "doubles" || !failed) return null;
   return <LoadRetry text="Couldn't load partner invites." onRetry={retry} retrying={retrying} />;
 }

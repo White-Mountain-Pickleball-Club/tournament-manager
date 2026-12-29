@@ -118,7 +118,8 @@ export function telHref(phone: string): string | null {
   const plain = main.replace("(0)", "");
   if (!/^\+?[\d\s().-]+$/.test(plain)) return null;
   const digits = plain.replace(/\D/g, "");
-  if (digits.length < 7 || digits.length > 15) return null;
+  const abroad = /^\s*(\+(?!1)|011)/.test(plain) && digits.length >= 8 && digits.length <= 18;
+  if (!abroad && !/^(\d{7}|1?\d{10})$/.test(digits)) return null;
   return `tel:${plain.trim().startsWith("+") ? "+" : ""}${digits}${ext ? `;ext=${ext}` : ""}`;
 }
 

@@ -189,7 +189,12 @@ describe("words", () => {
     expect(telHref("+44 (0)20 7946 0958")).toBe("tel:+442079460958");
     expect(telHref("603-555-0100 x12")).toBe("tel:6035550100;ext=12");
     expect(telHref("603-555-0100 / 603-555-0199")).toBeNull();
-    expect(telHref("call the desk")).toBeNull();
+    expect(telHref("+1 603 555 0100")).toBe("tel:+16035550100");
+    expect(telHref("011 44 20 7946 0958")).toBe("tel:011442079460958");
+    expect(telHref("555-0100")).toBe("tel:5550100");
+    for (const p of ["call the desk", "555-0100 555-0101", "603-555-0100-12", "+1 603 555 0100 12", "12"]) {
+      expect(telHref(p)).toBeNull();
+    }
   });
 
   it("carries no amounts", () => {

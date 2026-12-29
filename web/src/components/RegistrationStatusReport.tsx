@@ -184,6 +184,7 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
         </section>
       )}
 
+      {/* Contact details switch off the font's habit of drawing "x12" as "×12". */}
       {/* Print: everything that isn't the sheet or around it leaves the layout
           (hiding it would still print as blank pages), and what is around it
           gives up its spacing. Paper always gets the table. */}
@@ -195,7 +196,7 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
         .status-person { display: grid; grid-template-columns: 28fr 44fr 28fr; column-gap: 12px; }
         .status-person + .status-person { margin-top: 4px; }
         .status-person > * { min-width: 0; overflow-wrap: anywhere; }
-        .status-contact { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 12px; }
+        .status-contact { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 12px; font-variant-ligatures: no-contextual; }
         .status-contact > * { min-width: 0; }
         @media (max-width: 599px) {
           .status-table { display: none; }

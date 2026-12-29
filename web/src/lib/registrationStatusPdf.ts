@@ -80,31 +80,35 @@ export async function renderStatusPdf(header: ReportHeader, status: StatusSheet)
     }
   }
 
-  if (status.events.length > 0) {
-    sectionTitle(s, whosInTitle(status), 60);
+  // A section's heading always goes with the start of its first list.
+  const who = (need: number) => {
+    sectionTitle(s, whosInTitle(status), need + (status.overlap ? 16 : 0));
     if (status.overlap) s.flow([REPEATS], MARGIN, SMALL.size, 16, regular, s.c.inkSoft);
-  }
-  for (const e of status.events) {
+  };
+  for (const [i, e] of status.events.entries()) {
     drawRows(
       s,
       e.name,
       e.teams,
       "Nobody has signed up yet.",
       eventHeadline(e),
+      i === 0 ? who : undefined,
     );
   }
   const lines = status.events.filter((x) => x.line.length > 0);
-  if (lines.length > 0) {
-    sectionTitle(s, waitlistTitle(status), 60);
+  const queue = (need: number) => {
     // Nobody is offered anything once it is called off.
+    sectionTitle(s, waitlistTitle(status), need + (status.cancelled ? 0 : 16));
     if (!status.cancelled) s.flow([LINE_ORDER], MARGIN, SMALL.size, 16, regular, s.c.inkSoft);
-  }
-  for (const e of lines) {
+  };
+  for (const [i, e] of lines.entries()) {
     drawRows(
       s,
       waitlistName(e),
       e.line.map((people, i) => ({ people: numbered(people, i) })),
       "",
+      undefined,
+      i === 0 ? queue : undefined,
     );
   }
 
@@ -184,6 +188,8 @@ function drawRows(
   rows: { people: Person[] }[],
   empty: string,
   sub?: string,
+  /** Draws the section's heading, given the room the start of this list needs. */
+  heading?: (need: number) => void,
 ): void {
   const { regular, bold } = s.fonts;
   // One set of columns for every list, so they line up all the way down.
@@ -206,7 +212,9 @@ function drawRows(
 
   // Titles wrap here (event names can be long), unlike the kit's one-liner.
   const titleLines = wrap(title, bold, 12.5, CONTENT_W);
-  s.ensure(titleLines.length * 16 + (sub ? 13 : 0) + 6 + (laid[0]?.h ?? BODY.lh) + (laid.length === 2 ? laid[1].h : 0));
+  const need = titleLines.length * 16 + (sub ? 13 : 0) + 6 + (laid[0]?.h ?? BODY.lh) + (laid.length === 2 ? laid[1].h : 0);
+  heading?.(need);
+  s.ensure(need);
   s.flow(titleLines, MARGIN, 12.5, 16, bold, s.c.ink);
   if (sub) s.flow([sub], MARGIN, SMALL.size, 13, regular, s.c.inkSoft);
   s.space(3);

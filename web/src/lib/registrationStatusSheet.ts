@@ -115,7 +115,8 @@ function fmtPhone(raw: string): string {
 /** What to dial, or null when the text isn't clearly one number. */
 export function telHref(phone: string): string | null {
   const [, main, ext] = phone.match(/^(.*?)(?:\s*(?:ext\.?|x)\s*(\d+))?$/i)!;
-  const plain = main.replace("(0)", "");
+  // "(0)" is only left out when dialling after a country code.
+  const plain = /^(\+|011)/.test(main) ? main.replace("(0)", "") : main;
   if (!/^\+?[\d\s().-]+$/.test(plain)) return null;
   const digits = plain.replace(/\D/g, "");
   const abroad = /^\s*(\+(?!1)|011)/.test(plain) && digits.length >= 8 && digits.length <= 18;

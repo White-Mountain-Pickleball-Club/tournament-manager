@@ -68,8 +68,8 @@ test("summary email: a failed count can be tried again", async ({ page }) => {
   await page.goto(`${base}/summary`);
   await page.getByRole("button", { name: "Email to attendees" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("alert")).toContainText("Couldn't count");
-  await expect(dialog.getByRole("button", { name: "Send to attendees" })).toBeDisabled();
+  await expect(dialog.getByRole("alert")).toContainText("Something went wrong on our side. Try again in a moment.");
+  await expect(dialog.getByRole("button", { name: /^Send/ })).toHaveCount(0);
   down = false;
   await dialog.getByRole("button", { name: "Try again" }).click();
   await expect(dialog.getByRole("button", { name: "Send to 60 attendees" })).toBeVisible();
@@ -97,18 +97,23 @@ test("summary: every button is in the first screenful while results are unfinish
 
 test("summary email: a send that stops says so in plain words", async ({ page }) => {
   await mock(page);
+  let sends = 0;
   await page.route("**/functions/v1/send-tournament-summary*", (r) => {
     const body = r.request().postDataJSON();
-    if (body.mode === "preview") return r.fulfill(json({ total: 60, missingEmail: 0, sample: [], fromAddress: "a@example.com" }));
-    if (body.cursor > 0) return r.fulfill({ status: 500, contentType: "application/json", body: "{}" });
-    return r.fulfill(json({ sent: 25, failed: 0, total: 60, nextCursor: 25, broadcastId: "b1" }));
+    if (body.mode === "preview") {
+      const resume = sends > 0 ? { broadcastId: body.broadcastId, subject: "Results", message: "", sent: 25, pending: 35 } : null;
+      return r.fulfill(json({ mode: "preview", total: 60, missingEmail: 0, sample: [], fromAddress: "a@example.com", resume }));
+    }
+    if (++sends > 1) return r.fulfill({ status: 500, contentType: "application/json", body: "{}" });
+    return r.fulfill(json({ mode: "send", total: 60, sent: 25, failed: 0, failedEmails: [], alreadySent: 25, remaining: 35, nextCursor: 25, broadcastId: body.broadcastId }));
   });
   await page.goto(`${base}/summary`);
   await page.getByRole("button", { name: "Email to attendees" }).click();
   const dialog = page.getByRole("dialog").first();
   await dialog.getByRole("checkbox").check();
   await dialog.getByRole("button", { name: "Send to 60 attendees" }).click();
-  await page.getByRole("dialog").last().getByRole("button", { name: /send/i }).last().click();
-  await expect(page.getByText("The send stopped. At least 25 of 60 emails went out.")).toBeVisible();
+  await page.getByRole("button", { name: "Send now" }).click();
+  await expect(page.getByText("the send stopped. Press “Finish sending” to continue; nothing already sent is sent again.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Finish sending — 35 left" })).toBeVisible();
   await expect(page.getByText("non-2xx")).toHaveCount(0);
 });

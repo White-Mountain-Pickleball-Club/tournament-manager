@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEvent } from "react";
+import { Fragment, type CSSProperties, type MouseEvent } from "react";
 import { ink, inkMuted, inkSoft } from "../lib/publicTheme";
 import { eventCard, eventName, h2, sheet, td, th, tile, tileLabel, tileValue } from "../lib/sheetStyles";
 import type { ReportHeader } from "../lib/tournamentSummary";
@@ -7,6 +7,7 @@ import {
   eventHeadline,
   fmtWhen,
   spotsText,
+  BEFORE_AT,
   teamsText,
   waitlistName,
   waitlistTitle,
@@ -15,6 +16,7 @@ import {
   LINE_ORDER,
   NO_CONTACT,
   numbered,
+  telHref,
   REPEATS,
   type Person,
   type StatusSheet,
@@ -182,6 +184,7 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
         </section>
       )}
 
+      {/* Contact details switch off the font's habit of drawing "x12" as "×12". */}
       {/* Print: everything that isn't the sheet or around it leaves the layout
           (hiding it would still print as blank pages), and what is around it
           gives up its spacing. Paper always gets the table. */}
@@ -193,7 +196,7 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
         .status-person { display: grid; grid-template-columns: 28fr 44fr 28fr; column-gap: 12px; }
         .status-person + .status-person { margin-top: 4px; }
         .status-person > * { min-width: 0; overflow-wrap: anywhere; }
-        .status-contact { display: flex; flex-wrap: wrap; column-gap: 12px; }
+        .status-contact { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 12px; font-variant-ligatures: no-contextual; }
         .status-contact > * { min-width: 0; }
         @media (max-width: 599px) {
           .status-table { display: none; }
@@ -242,6 +245,12 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
   );
 }
 
+function Phone({ phone }: { phone: string }) {
+  const href = telHref(phone);
+  if (!href) return <span>{phone}</span>;
+  return <a href={href} style={plainLink}>{phone}</a>;
+}
+
 // One team, or one person: each on their own line, with how to reach them.
 function PeopleRow({ people, strong = false }: { people: Person[]; strong?: boolean }) {
   return (
@@ -250,12 +259,10 @@ function PeopleRow({ people, strong = false }: { people: Person[]; strong?: bool
         <div key={i} className="status-person">
           <span>{p.name}</span>
           <span className="status-contact" style={{ fontSize: 13, lineHeight: "20px", color: inkSoft }}>
-            {p.phone && (
-              <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} style={{ ...plainLink, whiteSpace: "nowrap" }}>{p.phone}</a>
-            )}
+            {p.phone && <Phone phone={p.phone} />}
             {p.email && (
               <a href={`mailto:${p.email}`} style={plainLink}>
-                {p.email.slice(0, p.email.indexOf("@") + 1)}<wbr />{p.email.slice(p.email.indexOf("@") + 1)}
+                {p.email.split(BEFORE_AT).map((part, n) => <Fragment key={n}>{n > 0 && <wbr />}{part}</Fragment>)}
               </a>
             )}
             {!p.phone && !p.email && NO_CONTACT}

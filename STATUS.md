@@ -5,6 +5,26 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-28 — Registration status sheet: phone numbers as given, contact details kept together (#1480)
+
+- Only a plain US or Canadian number is respelled. International numbers, extensions and free text show as typed. The link dials the extension too, and there is no link when the text isn't clearly one number.
+- Fixes the two faults the #1469 design check named: phone and email no longer drift apart beside a tall note, and a long phone entry wraps inside its column (page, paper, PDF).
+- Also: a long email can break before the "@", joined notes read as one sentence, a two-row PDF list stays on one page, a PDF section heading stays with its first list, "x12" no longer draws as "×12", and a line break in a phone or email no longer stops the PDF.
+- The mock spec measures the printed words, not their boxes; it fails on the previous version.
+- Known gap: an email containing "ł" prints as "l" in the PDF. Print shows it correctly.
+
+## 2026-12-28 — One server function for player search and partner names (#1476)
+
+- New `player-directory` function (signed-in only): search by name or one complete email, or look up known ids. What it returns is decided in `_shared/playerDirectory.ts`, tested by `web/src/lib/playerDirectory.test.ts`.
+- An invite's address is filled in by the database from the invited player's record. `get_invite_context` now says whether the invite is addressed to the reader and who sent it.
+- Next: the player screens switch to it. Organizer screens keep reading the players table.
+
+## 2026-12-28 — Named roles on two database policies
+
+- Migration `20261228230000_players_organizations_policies.sql`: the players select policy names its role; organizations are created only by the `create-organization` function. No screen changes.
+- Checked role by role on a scratch database, before and after.
+- 🔜 The rest of this work follows in its own changes.
+
 ## 2026-12-28 — Registration status sheet: phone and email for every player (#1469)
 
 - Ron: the sheet is for organizers, to coordinate where everyone stands. Every player on every list now has their phone and email, on the page, the printout and the PDF; "No phone or email" when neither is on file. This replaces #1459's no-contact rule. No amounts still.
@@ -4939,3 +4959,13 @@ Three failures, both in the tests, not the app: the dialog-centering test hardco
 ## 2026-12-28 — Nightly E2E "bar's numbers" still red after #1420 (#1454)
 - Cause (the test, not the app): #1426 changed the Respond panel's button from "Send" to "Save" and made the update ask for the saved row back (`.select("*")`), treating an empty reply as "nothing changed". The spec still clicked "Send" and its mocked PATCH answered 204 with no body.
 - Fix: spec clicks "Save" and the mocked PATCH returns the saved row. Passes locally under `playwright.mock.config.ts` (iphone/pixel project run). Next: nightly re-run on `main`.
+
+## 2026-12-28 — Summary email: a send that stops can be finished (#1461, Builder)
+- `send-tournament-summary` now logs each email the moment it is accepted and mails only people not yet logged for the broadcast; Resend Idempotency-Key per (broadcast, player) covers a lost reply. `preview` with a `broadcastId` returns what is left; `failedEmails` names misses; `skip` stops in-run retry loops. Client may pick the broadcast UUID before the first window.
+- `SummaryEmailModal`: remembers the send (localStorage id), "Finish sending — N left", names missed addresses with "Send to just the N missed", confirmation is inline (no second dialog), sticky action bar, 44px targets.
+- Two PRs (FN + UX), both base main. Design critic passed on the 12th round (verdicts in `.design/verdicts/`).
+- Next: merge FN first (deploys the function), then UX; validate on the PR preview.
+
+## 2026-12-28 — Builder rework on the summary-email dialog PR (card 1465, PR 1467)
+
+Merged `main` into `feature/issue-1461-summary-resume-ux` (conflict in `SummaryEmailModal.tsx`: kept the finish-a-stopped-send flow, reused `PdfLettersNotice` and `LoadRetry`). Design critic took nine passes; fixes: plain-word errors with the raw code in the console, retry advice only for transient errors, zero-attendee empty state linking to Attendees, one "Finish sending" label, only the buttons are sticky. PASS verdict committed. Next: reviewer re-reviews on push; function PR must deploy before the preview can exercise a real send.

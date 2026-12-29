@@ -9,6 +9,7 @@ import {
   whosInTitle,
   registrationLine,
   spotsText,
+  telHref,
   type Person,
   type SheetEvent,
   type SheetInvite,
@@ -167,6 +168,11 @@ describe("words", () => {
     expect(contact("(774) 259-4204", null)).toEqual(["774-259-4204", null]);
     expect(contact("+17742594204", "a@x.com")).toEqual(["774-259-4204", "a@x.com"]);
     expect(contact("+44 20 7946 0000", null)).toEqual(["+44 20 7946 0000", null]);
+    // Never respelled into somebody else's number.
+    for (const p of ["+47 22 12 34 56", "+65 6123 4567", "555-0100 x123", "603-555-0100 x12"]) {
+      expect(contact(p, null)[0]).toBe(p);
+    }
+    expect(contact("+44 20\n7946 0958", "a\nb@x.com")).toEqual(["+44 20 7946 0958", "a b@x.com"]);
     expect(contact(" ", "")).toEqual([null, null]);
     const asked = (i: SheetInvite) =>
       build([reg("Di", { partner_status: "pending" })], { invites: [i] }).followUps[2].rows[0].people;
@@ -175,6 +181,20 @@ describe("words", () => {
     expect(asked({ ...invite("Di", "Flo"), invitee: null, invitee_email: "new@x.com" })[1]).toEqual({
       name: "Invited: no name given", phone: null, email: "new@x.com", note: "Event e",
     });
+  });
+
+  it("dials what is written, or offers no link", () => {
+    expect(telHref("603-555-0100")).toBe("tel:6035550100");
+    expect(telHref("+47 22 12 34 56")).toBe("tel:+4722123456");
+    expect(telHref("+44 (0)20 7946 0958")).toBe("tel:+442079460958");
+    expect(telHref("603-555-0100 x12")).toBe("tel:6035550100;ext=12");
+    expect(telHref("603-555-0100 / 603-555-0199")).toBeNull();
+    expect(telHref("+1 603 555 0100")).toBe("tel:+16035550100");
+    expect(telHref("011 44 20 7946 0958")).toBe("tel:011442079460958");
+    expect(telHref("555-0100")).toBe("tel:5550100");
+    for (const p of ["call the desk", "(0)20 7946 0958", "555-0100 555-0101", "603-555-0100-12", "+1 603 555 0100 12", "12"]) {
+      expect(telHref(p)).toBeNull();
+    }
   });
 
   it("carries no amounts", () => {
@@ -203,6 +223,18 @@ describe("the PDF", () => {
       Array.from({ length: 8 }, (_, i) => pair(`${e.id}a${i}`, `${e.id}b${i}`, { event_id: e.id, status: "pending_payment" })).flat(),
     );
     expect(await pages(build(regs, { events }))).toBeGreaterThan(10);
+  });
+  it("keeps the case down when a note follows another", () => {
+    const e = build([reg("Di", { partner_status: "seeking", status: "waitlisted_pending_payment" })]).events[0];
+    expect(e.teams[0].people[0].note).toBe("Needs a partner, offered a spot, not paid yet");
+  });
+  it("draws odd contact details", async () => {
+    const odd = [["+44 20\n7946 0958", "a\nb@x.com"], ["call the front desk and ask for them by name ".repeat(3), "a@x.com"], [null, "no-at-sign-".repeat(9)]];
+    const regs = odd.map(([phone, email], i) => {
+      const r = reg(`P${i}`);
+      return { ...r, players: { ...r.players!, phone, email } };
+    });
+    await expect(renderStatusPdf(header, build(regs))).resolves.toBeTruthy();
   });
   it("is named for the tournament and the day the numbers were read", () => {
     expect(statusPdfFilename(header, now)).toBe("winter-open-2027-01-05-registration-status.pdf");

@@ -9,7 +9,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
 
 - Only a plain US or Canadian number is respelled. International numbers, extensions and free text show as typed. The link dials the extension too, and there is no link when the text isn't clearly one number.
 - Fixes the two faults the #1469 design check named: phone and email no longer drift apart beside a tall note, and a long phone entry wraps inside its column (page, paper, PDF).
-- Also: a long email breaks before the "@", joined notes read as one sentence, a two-row PDF list stays on one page, a PDF section heading stays with its first list, "x12" no longer draws as "×12", and a line break in a phone or email no longer stops the PDF.
+- Also: a long email can break before the "@", joined notes read as one sentence, a two-row PDF list stays on one page, a PDF section heading stays with its first list, "x12" no longer draws as "×12", and a line break in a phone or email no longer stops the PDF.
 - The mock spec measures the printed words, not their boxes; it fails on the previous version.
 - Known gap: an email containing "ł" prints as "l" in the PDF. Print shows it correctly.
 

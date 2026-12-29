@@ -7,6 +7,7 @@ import {
 } from "../lib/registrations";
 import {
   entryName,
+  playerName,
   isEventFull,
   splitQueue,
   type WaitlistEntry,
@@ -23,8 +24,8 @@ export type ActionPlace = "queue" | "teams";
 
 // The offer function's answers, for an organizer.
 const REASONS: Record<string, string> = {
-  not_on_waitlist: "They no longer have a place on the waitlist or an unpaid offer. They may have just paid: refresh to see.",
-  registration_not_found: "Their sign-up is gone. Refresh to see.",
+  not_on_waitlist: "They no longer have a place on the waitlist or an unpaid offer. They may have just paid.",
+  registration_not_found: "Their sign-up is gone.",
   unauthorized: "Your sign-in has run out. Sign in again.",
   forbidden_org_staff_only: "Only this club's staff can do that.",
 };
@@ -51,15 +52,17 @@ export function useWaitlistQueue({
   regs,
   onStart,
   onChanged,
-  onDoneElsewhere,
+  onStale,
 }: {
   event: WaitlistEvent;
   regs: WaitlistReg[];
   // An action began: the last one's result no longer applies.
   onStart?: () => void;
-  onChanged: (msg: string, at: ActionPlace) => void;
-  // An action started before this screen was opened has finished.
-  onDoneElsewhere: () => void;
+  // `warn`: it went through, but not all of it.
+  onChanged: (msg: string, at: ActionPlace, warn: boolean) => void;
+  // What is on screen may be out of date: an action failed, or one started
+  // before this screen was opened has finished.
+  onStale: () => void;
 }) {
   const { offered, line } = splitQueue(regs);
   const busyKey = useRunningKey(event.id);
@@ -82,14 +85,14 @@ export function useWaitlistQueue({
   }, []);
 
   const mine = useRef(false);
-  const doneElsewhere = useRef(onDoneElsewhere);
+  const stale = useRef(onStale);
   useEffect(() => {
-    doneElsewhere.current = onDoneElsewhere;
+    stale.current = onStale;
   });
   useEffect(() => {
     if (!busyKey) return;
     return () => {
-      if (here.current && !mine.current) doneElsewhere.current();
+      if (here.current && !mine.current) stale.current();
       mine.current = false;
     };
   }, [busyKey]);
@@ -99,7 +102,7 @@ export function useWaitlistQueue({
     key: string,
     at: ActionPlace,
     task: string,
-    fn: () => Promise<string | { text: string; failed: boolean } | null>,
+    fn: () => Promise<string | { text: string; warn: boolean } | null>,
   ) => {
     if (!startAction(event.id, key)) return;
     mine.current = true;
@@ -108,14 +111,16 @@ export function useWaitlistQueue({
     try {
       const said = await fn();
       if (said) {
-        const { text, failed } = typeof said === "string" ? { text: said, failed: false } : said;
-        if (!here.current) sayLate(event.id, text, failed);
-        onChanged(text, at);
+        const { text, warn } = typeof said === "string" ? { text: said, warn: false } : said;
+        if (!here.current) sayLate(event.id, text, warn);
+        onChanged(text, at, warn);
       }
     } catch (e) {
       const text = `Couldn't ${task}. ${reason((e as { message?: string })?.message ?? "Something went wrong.")}`;
-      if (here.current) setError({ at, text });
-      else sayLate(event.id, text, true);
+      if (here.current) {
+        setError({ at, text });
+        stale.current();
+      } else sayLate(event.id, text, true);
     } finally {
       endAction(event.id);
     }
@@ -146,16 +151,16 @@ export function useWaitlistQueue({
       const noEmail = failed ? `no email went out: ${whyNoEmail(d?.detail)}. Reach them another way.` : "";
       if (e.lead.status !== "waitlisted") {
         const text = failed
-          ? `${name} still has the ${event.name} spot, but ${noEmail}`
+          ? `${name} still ${e.regs.length > 1 ? "have" : "has"} the ${event.name} spot, but ${noEmail}`
           : `Offer resent to ${name} — emailed ${d.email}.`;
-        return { text, failed };
+        return { text, warn: failed };
       }
       // The offer takes them off the list being looked at: say where to.
       const moved = `Now with the ${event.name} teams.`;
       const text = failed
         ? `Spot reserved for ${name}, but ${noEmail} ${moved}`
         : `Spot offered to ${name} — emailed ${d.email}. ${moved}`;
-      return { text, failed };
+      return { text, warn: failed };
     }).finally(() => {
       if (overLimit) setOverLimit(null);
     });
@@ -177,16 +182,25 @@ export function useWaitlistQueue({
   const takeBack = (e: WaitlistEntry, at: ActionPlace) =>
     run(e.key, at, `take back the ${event.name} offer to ${entryName(e)}`, async () => {
       const ids = e.regs.map((r) => r.id);
-      await takeBackWaitlistOffer(ids);
+      const back = await takeBackWaitlistOffer(ids);
+      const names = (regs: WaitlistReg[]) => regs.map(playerName).join(" & ");
+      const kept = e.regs.filter((r) => !back.includes(r.id));
+      const text = `Offer taken back — ${names(e.regs.filter((r) => back.includes(r.id)))} is #1 on the ${event.name} waitlist again.`;
       // Back at the front of the line, everyone else after them.
-      await renumberWaitlist([
-        { regIds: ids, position: null },
-        ...line.map((x) => ({
-          regIds: x.regs.map((r) => r.id),
-          position: x.lead.waitlist_position,
-        })),
-      ]);
-      return `Offer taken back — ${entryName(e)} is #1 on the ${event.name} waitlist again.`;
+      try {
+        await renumberWaitlist([
+          { regIds: back, position: null },
+          ...line.map((x) => ({
+            regIds: x.regs.map((r) => r.id),
+            position: x.lead.waitlist_position,
+          })),
+        ]);
+      } catch {
+        return { text: `${text} The numbers after that weren't all saved: check the order.`, warn: true };
+      }
+      return kept.length > 0
+        ? { text: `${text} ${names(kept)} kept the spot and may have just paid.`, warn: true }
+        : text;
     }).finally(() => setTakingBack(null));
 
   const remove = (e: WaitlistEntry) =>

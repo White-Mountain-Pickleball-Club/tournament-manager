@@ -70,14 +70,14 @@ type EventQueueProps = {
 // The queue as a card of its own, for a page that lists several events.
 export function EventQueue({
   onChanged,
-  onDoneElsewhere,
+  onStale,
   filter,
   ...props
-}: EventQueueProps & { filter: string; teamsHref: string; onChanged: (msg: string) => void; onDoneElsewhere: () => void }) {
-  const queue = useWaitlistQueue({ event: props.event, regs: props.regs, onChanged, onDoneElsewhere });
+}: EventQueueProps & { filter: string; teamsHref: string; onChanged: (msg: string, warn: boolean) => void; onStale: () => void }) {
+  const queue = useWaitlistQueue({ event: props.event, regs: props.regs, onChanged: (msg, _at, warn) => onChanged(msg, warn), onStale });
   const onAdded = (msg: string) => {
     queue.clearError();
-    onChanged(msg);
+    onChanged(msg, false);
   };
   return <QueueView {...props} queue={queue} filter={filter} onAdded={onAdded} />;
 }
@@ -99,7 +99,7 @@ export function QueueView({
   queue: WaitlistQueue;
   filter?: string;
   // What the last action here did, on a screen with no other place to say it.
-  notice?: string | null;
+  notice?: { text: string; warn?: boolean } | null;
   // "bracket": inside one event's own screen, which already names the event
   // and announces an open spot above its teams.
   variant?: "page" | "bracket";
@@ -389,9 +389,9 @@ export function QueueView({
       </header>
 
       {notice && (
-        <div ref={noticeRef} style={{ ...statusPanelStyle("success"), margin: 12 }} role="status">
-          {notice}
-          <OffScreenNotice key={notice} message={notice} element={noticeEl} />
+        <div ref={noticeRef} style={{ ...statusPanelStyle(notice.warn ? "warn" : "success"), margin: 12 }} role="status">
+          {notice.text}
+          <OffScreenNotice key={notice.text} message={notice.text} element={noticeEl} failed={notice.warn} />
         </div>
       )}
 

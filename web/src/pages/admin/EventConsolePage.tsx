@@ -2177,7 +2177,7 @@ function TeamsSection({
                           {offered && <div style={{ marginTop: 4 }}>{offered.pill}</div>}
                           {offered && !offered.canTakeBack && (
                             <div style={{ marginTop: 4, fontSize: 12, fontWeight: 400, color: inkSoft }}>
-                              There are games now, so the offer can't be taken back. Remove takes out the whole team and its games.
+                              Has games, so the offer can't be taken back. Remove deletes the team and its games.
                             </div>
                           )}
                         </td>
@@ -2407,6 +2407,7 @@ function WizardTeamsStep({
 }
 
 const WAITLIST_ID = "waitlist";
+type Notice = { at: ActionPlace; text: string; warn?: boolean };
 const NO_REGS: WaitlistReg[] = [];
 
 // The Teams tab: the teams, and below them this event's waitlist. The offer for
@@ -2431,9 +2432,9 @@ function BracketTeamsTab({
   // Refetched with the registrations, so the two lists change together.
   const waitlist = useEventWaitlist(event.id, regs);
   const { data, error, retry, retrying } = waitlist;
-  const [notice, setNotice] = useState<{ at: ActionPlace; text: string } | null>(null);
-  const onChanged = (text: string, at: ActionPlace = "queue") => {
-    setNotice({ at, text });
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const onChanged = (text: string, at: ActionPlace = "queue", warn = false) => {
+    setNotice({ at, text, warn });
     void onChange();
   };
   const queue = useWaitlistQueue({
@@ -2441,10 +2442,10 @@ function BracketTeamsTab({
     regs: data?.regs ?? NO_REGS,
     onStart: () => setNotice(null),
     onChanged,
-    onDoneElsewhere: () => void onChange(),
+    onStale: () => void onChange(),
   });
   // One result at a time: a new one, or a change to the teams, retires the last.
-  const replaceResult = (next: { at: ActionPlace; text: string } | null) => {
+  const replaceResult = (next: Notice | null) => {
     queue.clearError();
     setNotice(next);
   };
@@ -2530,7 +2531,7 @@ function BracketTeamsTab({
             {topText && (
               <div
                 role={topFailed ? "alert" : "status"}
-                style={{ ...statusPanelStyle(topFailed ? "danger" : "success"), marginBottom: 12 }}
+                style={{ ...statusPanelStyle(topFailed ? "danger" : notice?.warn ? "warn" : "success"), marginBottom: 12 }}
               >
                 {topText}
               </div>
@@ -2571,7 +2572,7 @@ function BracketTeamsTab({
             full={full}
             tournamentName={tournamentName}
             orgId={orgId}
-            notice={notice?.at === "queue" ? notice.text : null}
+            notice={notice?.at === "queue" ? notice : null}
             onAdded={(msg) => {
               queue.clearError();
               onChanged(msg);

@@ -30,7 +30,7 @@ const MATCH = {
 
 type Call = { method: string; url: string; body: Record<string, unknown> };
 
-async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolean | (() => boolean); noEmail?: boolean; offerDelay?: number; waitlistDelay?: number; waitlistFails?: () => boolean; extraWaiting?: number; path?: string } = {}) {
+async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolean | (() => boolean); noEmail?: boolean; paidSince?: string[]; offerDelay?: number; waitlistDelay?: number; waitlistFails?: () => boolean; extraWaiting?: number; path?: string } = {}) {
   const calls: Call[] = [];
   const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   const user = { id: "u-1", aud: "authenticated", role: "authenticated", email: "org@example.com", app_metadata: {}, user_metadata: {}, created_at: T0 };
@@ -43,7 +43,9 @@ async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolea
     const u = decodeURIComponent(req.url());
     if (req.method() !== "GET" && req.method() !== "HEAD" && !u.includes("/rpc/")) {
       calls.push({ method: req.method(), url: u, body: req.postDataJSON() });
-      return route.fulfill(json([]));
+      // An update answers with the rows it changed.
+      const ids = (u.match(/r-\w+/g) ?? []).filter((id) => !opts.paidSince?.includes(id));
+      return route.fulfill(json(ids.map((id) => ({ id }))));
     }
     const single = (req.headers()["accept"] ?? "").includes("vnd.pgrst.object");
     const pick = (rows: unknown[]) => route.fulfill(json(single ? (rows[0] ?? null) : rows));
@@ -160,7 +162,7 @@ test("once games exist the offer can still be resent", async ({ page }) => {
   await expect(r.getByRole("button", { name: "Resend offer" })).toBeVisible();
   await expect(r.getByRole("button", { name: "Remove" })).toBeVisible();
   await expect(r.getByRole("button", { name: "Take back offer" })).toHaveCount(0);
-  await expect(r).toContainText("There are games now, so the offer can't be taken back. Remove takes out the whole team and its games.");
+  await expect(r).toContainText("Has games, so the offer can't be taken back. Remove deletes the team and its games.");
 });
 
 test("while the waitlist loads the row already has its buttons, waiting", async ({ page }) => {
@@ -229,6 +231,32 @@ test("an offer that couldn't be emailed is said on whatever page is open", async
   });
   await expect(page.getByRole("alert")).toContainText("Spot reserved for Wes Waiting, but no email went out: there's no email address for them.");
   await expect(page.getByRole("alert")).toBeInViewport();
+});
+
+const takeBack = async (page: Page) => {
+  await row(page, "Olive Offered").getByRole("button", { name: "Take back offer" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Take back offer" }).click();
+};
+
+test("take back never claims it when they have paid since", async ({ page }) => {
+  await open(page, { paidSince: ["r-o", "r-q"] });
+  await takeBack(page);
+  await expect(page.getByRole("alert")).toContainText("Nothing was changed. They may have just paid");
+  await expect(page.getByText(/Offer taken back/)).toHaveCount(0);
+});
+
+test("take back says when one of the pair kept the spot", async ({ page }) => {
+  await open(page, { paidSince: ["r-q"] });
+  await takeBack(page);
+  await expect(page.getByText(/Olive Offered is #1 .* again\. Quinn Offered kept the spot/)).toBeInViewport();
+});
+
+test("a removal the database skips is not called done", async ({ page }) => {
+  await open(page, { paidSince: ["r-w"] });
+  const wes = page.getByRole("listitem").filter({ hasText: "Wes Waiting" });
+  await wes.getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByRole("alert").first()).toContainText("Couldn't remove Wes Waiting from the Social Doubles waitlist. Nothing was changed.");
 });
 
 for (const path of ["waitlist", "events/e-1?tab=teams"]) {

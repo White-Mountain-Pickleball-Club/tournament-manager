@@ -48,7 +48,7 @@ export default function TournamentWaitlistPage() {
   const [loading, setLoading] = useState(true);
   useReturnPlace(!loading);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ id: string; text: string; warn: boolean } | null>(null);
   // The pressed row can be far down the page, and an offered player leaves it.
   const noticeRef = useRef<HTMLDivElement | null>(null);
   const noticeEl = useCallback(() => noticeRef.current, []);
@@ -170,11 +170,11 @@ export default function TournamentWaitlistPage() {
       {notice && (
         <div
           ref={noticeRef}
-          style={{ ...statusPanelStyle("success"), marginBottom: 16 }}
+          style={{ ...statusPanelStyle(notice.warn ? "warn" : "success"), marginBottom: 16 }}
           role="status"
         >
-          {notice}
-          <OffScreenNotice key={`${reloadKey}`} message={notice} element={noticeEl} />
+          {notice.text}
+          <OffScreenNotice key={notice.id} message={notice.text} element={noticeEl} failed={notice.warn} />
         </div>
       )}
 
@@ -224,9 +224,9 @@ export default function TournamentWaitlistPage() {
           orgId={org.id}
           filter={q}
           teamsHref={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${ev.id}?tab=teams`}
-          onDoneElsewhere={() => setReloadKey((k) => k + 1)}
-          onChanged={(msg) => {
-            setNotice(msg);
+          onStale={() => setReloadKey((k) => k + 1)}
+          onChanged={(msg, warn) => {
+            setNotice({ id: crypto.randomUUID(), text: msg, warn });
             setReloadKey((k) => k + 1);
           }}
         />

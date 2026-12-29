@@ -42,7 +42,9 @@ async function mock(page: Page, opts: { full: boolean; regs?: unknown[] }) {
     const u = req.url();
     if (req.method() !== "GET" && req.method() !== "HEAD" && !u.includes("/rpc/")) {
       writes.push({ method: req.method(), url: decodeURIComponent(u), body: req.postDataJSON() });
-      return route.fulfill(json([]));
+      // An update answers with the rows it changed.
+      const ids = decodeURIComponent(u).match(/r-\w+/g) ?? [];
+      return route.fulfill(json(ids.map((id) => ({ id }))));
     }
     const single = (req.headers()["accept"] ?? "").includes("vnd.pgrst.object");
     const pick = (rows: unknown[]) => route.fulfill(json(single ? (rows[0] ?? null) : rows));

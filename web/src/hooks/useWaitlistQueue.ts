@@ -76,9 +76,11 @@ export function useWaitlistQueue({
       if (error) throw new Error(await readFnError(error));
       const d = data as { emailed?: boolean; email?: string; detail?: string };
       const name = entryName(e);
+      // A first offer takes them off the list being looked at: say where to.
+      const moved = e.lead.status === "waitlisted" ? ` Now with the ${event.name} teams.` : "";
       return d?.emailed
-        ? `Spot offered to ${name} — emailed ${d.email}.`
-        : `Spot reserved for ${name}, but no email went out (${d?.detail ?? "unknown reason"}). Reach them another way.`;
+        ? `Spot offered to ${name} — emailed ${d.email}.${moved}`
+        : `Spot reserved for ${name}, but no email went out (${d?.detail ?? "unknown reason"}). Reach them another way.${moved}`;
     }).finally(() => {
       if (overLimit) setOverLimit(null);
     });

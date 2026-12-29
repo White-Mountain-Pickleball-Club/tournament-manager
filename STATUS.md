@@ -5,6 +5,14 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-29 — A team offered a waitlist spot shows once, in the bracket
+
+- Ron: a team moved from the waitlist into the bracket should not still be on the waitlist. `waitlisted_pending_payment` no longer lists on the Waitlist page or under a bracket's teams, and the waiting counts (page, header, Needs you) leave it out. Every tournament; no data or schema change.
+- "Resend offer" is now on the team's row in the Teams tab, beside "Take back offer". It stays once games exist; take back does not (Remove does that job, as before). When only one of a pair was offered, the row has the offer's buttons and Edit/Remove.
+- The Waitlist page's team count now includes offered spots (`teamCountFor`), matching "full", and an unpaid offer no longer hides the "A spot is open" prompt for another open spot.
+- Tests: `waitlist.test.ts`, `mock-admin-offered-team.spec.ts` (320/390/1280).
+- 🔜 Overlaps the paused "Waitlist page resend invite" work: that session should merge this first, since resend no longer lives in `EventQueue.tsx`. Attendees and the roster export still label these people "Waitlist — unpaid" / "Waitlist — not paid".
+
 ## 2026-12-28 — Registration status sheet: phone numbers as given, contact details kept together (#1480)
 
 - Only a plain US or Canadian number is respelled. International numbers, extensions and free text show as typed. The link dials the extension too, and there is no link when the text isn't clearly one number.

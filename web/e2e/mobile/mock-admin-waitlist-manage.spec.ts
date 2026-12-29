@@ -1,7 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
 
 // Phone check for waitlist management: reorder, a waiting doubles pair shown
-// as one row, an offered spot with "Take back offer", and the open-spot banner.
+// as one row, an offered team left out (it is in the bracket; see
+// mock-admin-offered-team.spec.ts), and the open-spot banner.
 // Supabase is mocked at the network layer (placeholder URL, no database) and
 // every write is captured so the test can assert what would be sent.
 
@@ -64,8 +65,11 @@ test("pair is one row, reorder renumbers the line, no overflow at 390px", async 
   await page.goto("/admin/demo/tournaments/winter-open/waitlist");
 
   await expect(page.getByText("Ben Pair & Cara Pair")).toBeVisible();
-  await expect(page.getByText("Spot offered · unpaid")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Take back offer" })).toHaveCount(1);
+  // Offered a spot → in the bracket, so not here and not counted as waiting.
+  await expect(page.getByText("Olive Offered")).toHaveCount(0);
+  await expect(page.getByText(/Spot offered/)).toHaveCount(0);
+  await expect(page.getByText("1 of 4 teams · full · 3 waiting")).toBeVisible();
+  await expect(page.getByText(/^4 players waiting across 1 event\./)).toBeVisible();
   // Full event → no open-spot banner.
   await expect(page.getByText(/A spot is open/)).toHaveCount(0);
 
@@ -92,13 +96,8 @@ test("open spot shows a banner offering it to first in line", async ({ page }) =
   await page.screenshot({ path: "test-results/waitlist-open-spot-390.png", fullPage: true });
 });
 
-test("take back offer puts them first and renumbers", async ({ page }) => {
-  const writes = await mock(page, { full: true });
+test("an unpaid offer doesn't hide a second open spot", async ({ page }) => {
+  await mock(page, { full: false });
   await page.goto("/admin/demo/tournaments/winter-open/waitlist");
-  await page.getByRole("button", { name: "Take back offer" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Take back offer" }).click();
-  await expect(page.getByText(/Offer taken back/)).toBeVisible();
-  const patches = writes.filter((w) => w.method === "PATCH");
-  expect(patches.some((w) => (w.body as { status?: string }).status === "waitlisted" && w.url.includes("r-o"))).toBe(true);
-  expect(patches.some((w) => (w.body as { waitlist_position?: number }).waitlist_position === 1 && w.url.includes("r-o"))).toBe(true);
+  await expect(page.getByText(/A spot is open/)).toContainText("Ada First");
 });

@@ -1181,6 +1181,17 @@ export default function EventConsolePage() {
 // Teams
 // ─────────────────────────────────────────────────────────────────────
 
+// A team holding a spot offered from the waitlist and not paid for yet.
+type OfferedRow = {
+  pill: ReactNode;
+  // Null until the waitlist has loaded.
+  entry: WaitlistEntry | null;
+  // Everyone on the team was offered; otherwise one of them already had a spot.
+  whole: boolean;
+  canTakeBack: boolean;
+  busy: boolean;
+};
+
 function TeamsSection({
   event,
   teams: serverTeams,
@@ -1190,6 +1201,7 @@ function TeamsSection({
   offerShowing = false,
   partnerLineFor,
   offeredRow,
+  onResend,
   onTakeBack,
   onRemoved,
   onWaitlisted,
@@ -1204,7 +1216,8 @@ function TeamsSection({
   // The rest is given on the Teams tab, which has the event's waitlist below.
   // An open-spot offer is on screen and is the one filled button.
   offerShowing?: boolean;
-  offeredRow?: (team: Team) => { pill: ReactNode; entry: WaitlistEntry | null } | null;
+  offeredRow?: (team: Team) => OfferedRow | null;
+  onResend?: (entry: WaitlistEntry) => void;
   onTakeBack?: (entry: WaitlistEntry) => void;
   onRemoved?: () => void;
   // Says a team went to the waitlist, in the tab's own place for results, where
@@ -2211,17 +2224,29 @@ function TeamsSection({
                               justifyContent: "flex-end",
                             }}
                           >
-                            {offered?.entry ? (
+                            {offered?.entry && (
+                              <button
+                                type="button"
+                                onClick={() => offered.entry && onResend?.(offered.entry)}
+                                onMouseDown={(e) => e.stopPropagation()}
+                                disabled={editingTeamId !== null || offered.busy}
+                                style={{ ...tinySecondaryBtn, minHeight: 44 }}
+                              >
+                                {offered.busy ? "Working…" : "Resend offer"}
+                              </button>
+                            )}
+                            {offered?.entry && offered.canTakeBack && (
                               <button
                                 type="button"
                                 onClick={() => offered.entry && onTakeBack?.(offered.entry)}
                                 onMouseDown={(e) => e.stopPropagation()}
-                                disabled={editingTeamId !== null}
+                                disabled={editingTeamId !== null || offered.busy}
                                 style={{ ...tinySecondaryBtn, minHeight: 44 }}
                               >
                                 Take back offer
                               </button>
-                            ) : (
+                            )}
+                            {!(offered?.entry && offered.whole && offered.canTakeBack) && (
                               <>
                                 <button
                                   onClick={() => startEdit(team)}
@@ -2403,7 +2428,7 @@ function BracketTeamsTab({
     setNotice(next);
   };
   const full = data?.full.get(event.id) ?? null;
-  const head = nextToOffer(event, full, queue, true);
+  const head = nextToOffer(event, full, queue.line);
 
   // A result shown up here can be a long way from the row that was pressed.
   const topRef = useRef<HTMLDivElement | null>(null);
@@ -2421,22 +2446,24 @@ function BracketTeamsTab({
     if (head) topRef.current?.focus();
   }, [data, head]);
 
-  const offeredRow = (team: Team) => {
+  const offeredRow = (team: Team): OfferedRow | null => {
     const ids = [team.captainRegId, team.partnerRegId].filter(Boolean);
     const unpaid = regs.filter(
       (r) => ids.includes(r.id) && r.status === "waitlisted_pending_payment",
     );
     if (unpaid.length === 0) return null;
     const whole = unpaid.length === ids.length;
+    const entry =
+      queue.offered.find((e) => e.regs.some((r) => ids.includes(r.id))) ?? null;
     const one = unpaid[0].player_id === team.captain.id ? team.captain : team.partner;
     return {
       pill: <OfferedPill name={whole ? undefined : (one?.first_name ?? undefined)} />,
+      entry,
+      whole,
       // Taking a spot back leaves matches alone, so a team already in the
       // schedule keeps Remove, which deletes them.
-      entry:
-        whole && !hasMatches
-          ? (queue.offered.find((e) => e.regs.some((r) => ids.includes(r.id))) ?? null)
-          : null,
+      canTakeBack: !hasMatches,
+      busy: !!entry && queue.busyKey === entry.key,
     };
   };
 
@@ -2487,6 +2514,7 @@ function BracketTeamsTab({
           </div>
         }
         offeredRow={offeredRow}
+        onResend={(entry) => void queue.offer(entry, "teams")}
         onTakeBack={(entry) => queue.setTakingBack({ entry, at: "teams" })}
       />
       <div id={WAITLIST_ID} tabIndex={-1} style={{ marginTop: 28, outline: "none", scrollMarginTop: 16 }}>

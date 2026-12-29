@@ -6,7 +6,6 @@ import { useReturnPlace } from "../../hooks/useReturnPlace";
 import {
   loadWaitlists,
   type PendingInviteNames,
-  WAITING,
   type WaitlistEvent,
   type WaitlistReg,
 } from "../../lib/waitlist";
@@ -29,7 +28,8 @@ import {
 // someone who asked, reorder the line, edit a waiting registration (change
 // player, partner, or move to another event's waitlist — the shared
 // RegistrationEditorModal), offer an open spot (emails the player via
-// offer-waitlist-spot), take an unpaid offer back, and remove someone.
+// offer-waitlist-spot), and remove someone. Once offered they hold a spot, so
+// they leave this page for the event's Teams tab.
 // A waiting doubles pair is ONE entry that moves together.
 
 type Tournament = { id: string; name: string; slug: string };
@@ -124,7 +124,7 @@ export default function TournamentWaitlistPage() {
   const totalWaiting = useMemo(
     () =>
       new Set(
-        regs.filter((r) => WAITING.includes(r.status)).map((r) => r.player_id),
+        regs.filter((r) => r.status === "waitlisted").map((r) => r.player_id),
       ).size,
     [regs],
   );
@@ -158,9 +158,9 @@ export default function TournamentWaitlistPage() {
       >
         <strong>{totalWaiting}</strong> player{totalWaiting === 1 ? "" : "s"}{" "}
         waiting across {events.length} event{events.length === 1 ? "" : "s"}.
-        Offer a spot, edit, reorder or remove anyone in line, or take back an
-        offer that hasn't been paid. An offered player gets an email with a
-        link to pay and claim the spot.
+        Offer a spot, edit, reorder or remove anyone in line. An offered player
+        gets an email with a link to pay, and moves to the event's Teams tab,
+        where you can resend or take back the offer.
       </p>
 
       {notice && (

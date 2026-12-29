@@ -36,9 +36,10 @@ export type TournamentFacts = {
 
 export type RegCountRow = { player_id: string; status: string };
 
-/** People, not registrations: someone in two events counts once. */
+/** People, not registrations: someone in two events counts once. Someone offered
+ *  a spot is in the bracket, not waiting. */
 export function countPlayers(regs: RegCountRow[]): { playerCount: number; waitlisted: number } {
-  const waiting = regs.filter((r) => r.status === "waitlisted" || r.status === "waitlisted_pending_payment");
+  const waiting = regs.filter((r) => r.status === "waitlisted");
   return {
     playerCount: new Set(regs.map((r) => r.player_id)).size,
     waitlisted: new Set(waiting.map((r) => r.player_id)).size,

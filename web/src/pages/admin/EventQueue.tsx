@@ -21,7 +21,6 @@ import {
   type WaitlistQueue,
 } from "../../hooks/useWaitlistQueue";
 import {
-  ACTIVE,
   entryName,
   nextToOffer,
   playerName,
@@ -31,6 +30,7 @@ import {
   type WaitlistReg,
 } from "../../lib/waitlist";
 import { partnerLine } from "../../lib/partnerLine";
+import { teamCountFor } from "../../lib/registrationStatus";
 import { fieldLabel } from "./contactsUi";
 import {
   ink,
@@ -51,8 +51,9 @@ import {
 } from "../../lib/publicTheme";
 
 // One event's waitlist, with everything an organizer does to it: add someone,
-// offer an open spot, take an unpaid offer back, reorder, edit, remove. Shown
-// per event on the Waitlist page and under the teams on a bracket's Teams tab.
+// offer an open spot, reorder, edit, remove. Shown per event on the Waitlist page
+// and under the teams on a bracket's Teams tab. Someone offered a spot is one of
+// the teams, not in here; the Teams tab resends or takes back the offer.
 
 type EventQueueProps = {
   event: WaitlistEvent;
@@ -100,7 +101,6 @@ export function QueueView({
   onAdded: (msg: string) => void;
 }) {
   const {
-    offered,
     line,
     busyKey,
     removing,
@@ -117,14 +117,12 @@ export function QueueView({
   const rowError = queue.error?.at === "queue" ? queue.error.text : null;
   const inBracket = variant === "bracket";
   const isDoubles = event.format === "doubles";
-  const active = regs.filter((r) => ACTIVE.includes(r.status));
-  const activeTeams = isDoubles ? Math.ceil(active.length / 2) : active.length;
+  // Offered spots included, as "full" counts them.
+  const activeTeams = teamCountFor(event.format, regs);
   const capLabel =
     event.max_teams != null
       ? `${activeTeams} of ${event.max_teams} ${isDoubles ? "teams" : "players"}`
       : `${activeTeams} ${isDoubles ? "teams" : "players"} · no cap`;
-
-  const waitingCount = offered.length + line.length;
 
   const matches = (e: WaitlistEntry) =>
     !filter ||
@@ -159,12 +157,11 @@ export function QueueView({
     };
   };
 
-  const head = nextToOffer(event, full, { offered, line }, inBracket);
+  const head = nextToOffer(event, full, line);
 
-  const renderEntry = (e: WaitlistEntry, idx: number | null) => {
-    const isOffered = idx === null;
+  const renderEntry = (e: WaitlistEntry, idx: number) => {
     const busy = busyKey === e.key;
-    const reorderable = !isOffered && !filter;
+    const reorderable = !filter;
     const r = e.lead;
     return (
       <li
@@ -182,11 +179,7 @@ export function QueueView({
               paddingTop: 2,
             }}
           >
-            {isOffered ? (
-              <span aria-label="Spot offered">★</span>
-            ) : (
-              `#${idx + 1}`
-            )}
+            #{idx + 1}
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 15 }}>
@@ -209,11 +202,6 @@ export function QueueView({
                 )
                 .join(" / ")}
             </div>
-            {isOffered && inBracket && (
-              <div style={{ fontSize: 13, color: inkSoft, marginTop: 2 }}>
-                Holding a spot, counted in the teams above.
-              </div>
-            )}
             <div style={{ fontSize: 12, color: inkMuted, marginTop: 2 }}>
               Joined {fmtDate(r.registered_at)}
             </div>
@@ -231,9 +219,7 @@ export function QueueView({
             marginTop: 10,
           }}
         >
-          {isOffered ? <OfferedPill /> : (
-            <span style={{ ...pill, background: cream, color: inkSoft }}>Waiting</span>
-          )}
+          <span style={{ ...pill, background: cream, color: inkSoft }}>Waiting</span>
           <button
             type="button"
             disabled={busy}
@@ -248,7 +234,7 @@ export function QueueView({
             }}
             onClick={() => offer(e)}
           >
-            {busy ? "Working…" : isOffered ? "Resend offer" : "Offer spot"}
+            {busy ? "Working…" : "Offer spot"}
           </button>
           {e.regs.map((x) => (
             <button
@@ -261,25 +247,14 @@ export function QueueView({
               {e.regs.length > 1 ? `Edit ${x.players?.first_name ?? "player"}` : "Edit"}
             </button>
           ))}
-          {isOffered ? (
-            <button
-              type="button"
-              disabled={busy}
-              style={{ ...ghostButtonStyle, minHeight: 44 }}
-              onClick={() => setTakingBack({ entry: e, at: "queue" })}
-            >
-              Take back offer
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={busy}
-              style={{ ...ghostButtonStyle, minHeight: 44 }}
-              onClick={() => setRemoving(e)}
-            >
-              Remove
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={busy}
+            style={{ ...ghostButtonStyle, minHeight: 44 }}
+            onClick={() => setRemoving(e)}
+          >
+            Remove
+          </button>
           {reorderable && (
             <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
               {[
@@ -327,19 +302,10 @@ export function QueueView({
   };
 
   // The screen's heading already gives the team count, offered teams included.
-  const bracketSummary =
-    [
-      head ? "A spot is open" : null,
-      offered.length > 0
-        ? `${offered.length} spot${offered.length === 1 ? "" : "s"} offered, unpaid`
-        : null,
-    ]
-      .filter(Boolean)
-      .join(" · ") || (waitingCount === 0 ? "No one waiting." : null);
+  const bracketSummary = head ? "A spot is open" : line.length === 0 ? "No one waiting." : null;
   // Nobody waiting on a bracket is one quiet row, not an empty panel.
-  const bare = inBracket && waitingCount === 0;
+  const bare = inBracket && line.length === 0;
 
-  const visibleOffered = offered.filter(matches);
   const visibleLine = line
     .map((e, i) => [e, i] as const)
     .filter(([e]) => matches(e));
@@ -379,7 +345,7 @@ export function QueueView({
           >
             {inBracket
               ? bracketSummary
-              : `${capLabel}${full ? " · full" : ""} · ${waitingCount} waiting`}
+              : `${capLabel}${full ? " · full" : ""} · ${line.length} waiting`}
           </div>
         </div>
         <button
@@ -430,15 +396,14 @@ export function QueueView({
         </div>
       )}
 
-      {bare ? null : visibleOffered.length + visibleLine.length === 0 ? (
+      {bare ? null : visibleLine.length === 0 ? (
         <div style={{ padding: "16px", fontSize: 13, color: inkMuted }}>
-          {waitingCount === 0
+          {line.length === 0
             ? "No one waiting."
             : "No one on this waitlist matches your search."}
         </div>
       ) : (
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-          {visibleOffered.map((e) => renderEntry(e, null))}
           {visibleLine.map(([e, i]) => renderEntry(e, i))}
         </ul>
       )}

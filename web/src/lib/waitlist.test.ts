@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("../supabase", () => ({ supabase: {} }));
+const from = vi.hoisted(() => vi.fn());
+vi.mock("../supabase", () => ({ supabase: { from } }));
 
 import { countPlayers } from "./tournamentNav";
-import { nextToOffer, splitQueue, type WaitlistReg } from "./waitlist";
+import { alreadyInEvent, nextToOffer, splitQueue, type WaitlistReg } from "./waitlist";
 
 const reg = (id: string, status: WaitlistReg["status"], pos: number | null = null): WaitlistReg => ({
   id, event_id: "e", player_id: `p-${id}`, status, partner_status: "solo", partner_registration_id: null,
@@ -34,5 +35,20 @@ describe("nextToOffer", () => {
     expect(nextToOffer(event, null, line)).toBeNull();
     expect(nextToOffer({ ...event, max_teams: null }, false, line)).toBeNull();
     expect(nextToOffer(event, false, [])).toBeNull();
+  });
+});
+
+describe("alreadyInEvent", () => {
+  const answer = (rows: WaitlistReg[]) => {
+    const q = { select: () => q, eq: () => q, in: () => q, is: async () => ({ data: rows, error: null }) };
+    from.mockReturnValue(q);
+  };
+  it("explains why someone withdrawn can't come back, and prefers a live row", async () => {
+    answer([reg("x", "withdrawn")]);
+    expect(await alreadyInEvent("e", ["p-x"])).toContain("can't be added to it again");
+    answer([reg("x", "cancelled"), reg("y", "paid")]);
+    expect(await alreadyInEvent("e", ["p-x", "p-y"])).toContain("is already in this bracket");
+    answer([]);
+    expect(await alreadyInEvent("e", ["p-z"])).toBeNull();
   });
 });

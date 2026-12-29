@@ -2280,16 +2280,10 @@ function TeamsSection({
                 This team has matches in the schedule. Removing them will
                 also <strong>delete every match they're part of</strong> —
                 pending and completed. Standings and the playoff bracket
-                may need to be regenerated. The player records themselves
-                stay; only this event's registration is removed. Nobody is
-                refunded.
+                may need to be regenerated. {removeNote}
               </div>
             ) : (
-              <div>
-                Removes this team's registration from the event. Player
-                records stay — they can be re-added later. Nobody is
-                refunded.
-              </div>
+              <div>Removes this team from the event. {removeNote}</div>
             )
           }
           confirmLabel={deleting ? "Removing…" : "Remove team"}
@@ -2368,6 +2362,8 @@ function WizardTeamsStep({
 }
 
 const WAITLIST_ID = "waitlist";
+const removeNote =
+  "Player records stay. Anyone with a payment on record is marked withdrawn and can't be added to this event again. Nobody is refunded.";
 type Notice = { at: ActionPlace; text: string; warn?: boolean };
 const NO_REGS: WaitlistReg[] = [];
 

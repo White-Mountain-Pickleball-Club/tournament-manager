@@ -90,12 +90,17 @@ export async function alreadyInEvent(
     .select(REG_COLUMNS)
     .eq("event_id", eventId)
     .in("player_id", playerIds)
-    .is("deleted_at", null)
-    .in("status", [...ACTIVE, ...WAITING]);
+    .is("deleted_at", null);
   if (error) return `Couldn't check who is already in this bracket: ${error.message}`;
-  const found = (data as unknown as WaitlistReg[])[0];
+  const rows = data as unknown as WaitlistReg[];
+  const found = rows.find((r) => [...ACTIVE, ...WAITING].includes(r.status)) ?? rows[0];
   if (!found) return null;
   const name = playerName(found);
+  // The database keeps one registration per player and event, and theirs stays
+  // after they leave (event_registrations_event_player_uniq).
+  if (![...ACTIVE, ...WAITING].includes(found.status)) {
+    return `${name} was in this bracket before and was withdrawn, so they can't be added to it again.`;
+  }
   if (found.status === "waitlisted") {
     return `${name} is already on this bracket's waitlist. Offer them a spot from the waitlist instead.`;
   }

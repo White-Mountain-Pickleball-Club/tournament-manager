@@ -276,28 +276,37 @@ export async function removeTeam(regIds: string[]): Promise<void> {
     .delete()
     .in("id", regIds)
     .select("id");
+  let left = regIds.length - (data?.length ?? 0);
   if (error?.code === "23503") {
-    let out = 0;
+    let why = "They may already be gone.";
     for (const r of found.data ?? []) {
       try {
         await withdrawRegistration({ regId: r.id, status: r.status, partnerRegId: null });
-        out++;
+        left--;
       } catch (e) {
-        if (out === 0) throw e;
-        throw new Error("Only one of the two players was taken out, and their games are still there. Use Remove again for the other.", { cause: e });
+        why = plainReason((e as Error).message);
       }
     }
+    if (left === regIds.length) throw new Error(why);
   } else if (error) {
     throw new Error(`Nothing was removed. ${plainReason(error.message)}`);
-  } else if (data.length === 0) {
+  } else if (left === regIds.length) {
     throw new Error("Nothing was removed. They may already be gone, or your role may not allow it.");
   }
 
+  // Even when only one of a pair could be taken out: the team is broken up, and
+  // its matches can't be found from the other one afterwards.
   const matchIds = (playing.data ?? []).map((m) => m.id);
-  if (matchIds.length === 0) return;
-  const gone = refusal(await supabase.from("matches").delete().in("id", matchIds).select("id"));
-  if (gone) {
-    throw new Error("The team is out, but its games couldn't be deleted. They're still on the Games tab.");
+  if (matchIds.length > 0) {
+    const gone = refusal(await supabase.from("matches").delete().in("id", matchIds).select("id"));
+    if (gone) {
+      throw new Error("The team is out, but its games couldn't be deleted. They're still on the Games tab.");
+    }
+  }
+  if (left > 0) {
+    throw new Error(
+      `One of the two players was taken out${matchIds.length > 0 ? " and the team's games were deleted" : ""}, but the other is still here. Their registration may have changed since this page loaded.`,
+    );
   }
 }
 
@@ -631,7 +640,7 @@ export async function moveRegistrationToEvent(args: {
 }): Promise<void> {
   if (args.status === "waitlisted_pending_payment") {
     throw new Error(
-      "This player has an open offer for their current event. Take the offer back on that event's Teams tab first. If that event already has games, use Remove there instead: it takes out the whole team and its games, and each player can then be added again where they belong.",
+      "This player has an open offer for their current event. Take the offer back on that event's Teams tab first. If that event already has games, use Remove there instead: it takes out the whole team and its games, and each player can then be added to the other event.",
     );
   }
   const waiting = args.status === "waitlisted";

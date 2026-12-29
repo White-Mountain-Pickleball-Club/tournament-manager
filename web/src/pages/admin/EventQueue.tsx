@@ -23,6 +23,7 @@ import {
   type WaitlistQueue,
 } from "../../hooks/useWaitlistQueue";
 import {
+  alreadyInEvent,
   entryName,
   nextToOffer,
   playerName,
@@ -599,6 +600,11 @@ function AddToWaitlist({
         setErr(
           `${label} is already registered or waitlisted for ${event.name}.`,
         );
+        return;
+      }
+      const taken = await alreadyInEvent(event.id, [playerId]);
+      if (taken) {
+        setErr(taken);
         return;
       }
       const position = await nextWaitlistPosition(event.id);

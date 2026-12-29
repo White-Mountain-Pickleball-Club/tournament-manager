@@ -30,7 +30,7 @@ export function ResendInviteButtons({ invites }: { invites: PendingInvite[] }) {
         if (!inv.email) {
           return (
             <div key={inv.id} style={{ fontSize: 12, color: inkSoft }}>
-              Can't resend to {inv.name} — no email address on file.
+              Can't resend to {inv.name} — no email address on file. Add one to their profile first.
             </div>
           );
         }
@@ -53,7 +53,7 @@ export function ResendInviteButtons({ invites }: { invites: PendingInvite[] }) {
                 opacity: st === "sending" ? 0.6 : 1,
               }}
             >
-              {st === "sending" ? "Sending…" : `Resend invite to ${inv.name}`}
+              {st === "sending" ? `Sending to ${inv.name}…` : `Resend invite to ${inv.name}`}
             </button>
             {st === "sent" && (
               <div role="status" style={{ fontSize: 12, color: successFg, marginTop: 4 }}>

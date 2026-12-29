@@ -4969,3 +4969,6 @@ Three failures, both in the tests, not the app: the dialog-centering test hardco
 ## 2026-12-28 — Builder rework on the summary-email dialog PR (card 1465, PR 1467)
 
 Merged `main` into `feature/issue-1461-summary-resume-ux` (conflict in `SummaryEmailModal.tsx`: kept the finish-a-stopped-send flow, reused `PdfLettersNotice` and `LoadRetry`). Design critic took nine passes; fixes: plain-word errors with the raw code in the console, retry advice only for transient errors, zero-attendee empty state linking to Attendees, one "Finish sending" label, only the buttons are sticky. PASS verdict committed. Next: reviewer re-reviews on push; function PR must deploy before the preview can exercise a real send.
+
+## 2026-12-28 — Nightly regression tests the commit it checked out (#1487)
+The mock-*/public-* phone specs now run on a local Vite server from the checked-out commit (Playwright project `pixel-local`), not on the deployed site, which lagged main. Other specs still use E2E_BASE_URL. Next: run Nightly regression via workflow_dispatch after merge and confirm green.

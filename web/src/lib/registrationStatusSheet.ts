@@ -269,7 +269,8 @@ export function buildStatusSheet(input: {
         unpaid++;
         const offered = r.status === "waitlisted_pending_payment";
         const owes = unpaidLabel.toLowerCase();
-        say(i, offered ? `Offered a spot, ${owes}` : people[i].note ? owes : unpaidLabel);
+        const words = offered ? `Offered a spot, ${owes}` : unpaidLabel;
+        say(i, people[i].note ? words.toLowerCase() : words);
         note("unpaid", r, person(r, offered ? `${e.name} (offered a spot)` : e.name));
       });
       return { key: first.id, people };
@@ -344,6 +345,8 @@ export function whosInTitle(s: StatusSheet): string {
 }
 
 export const NO_CONTACT = "No phone or email";
+/** Where a long email breaks first. */
+export const BEFORE_AT = /(?=@)/;
 
 /** On the page, the printout and the PDF: who may be handed this. */
 export const FOR_ORGANIZERS = "For organizers: includes players' phone numbers and emails.";

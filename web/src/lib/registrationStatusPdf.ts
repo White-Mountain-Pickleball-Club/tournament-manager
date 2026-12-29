@@ -31,6 +31,7 @@ import {
   REPEATS,
   FOR_ORGANIZERS,
   NO_CONTACT,
+  BEFORE_AT,
   type EventLine,
   type Person,
   type StatusSheet,
@@ -205,7 +206,7 @@ function drawRows(
 
   // Titles wrap here (event names can be long), unlike the kit's one-liner.
   const titleLines = wrap(title, bold, 12.5, CONTENT_W);
-  s.ensure(titleLines.length * 16 + (sub ? 13 : 0) + 6 + (laid[0]?.h ?? BODY.lh));
+  s.ensure(titleLines.length * 16 + (sub ? 13 : 0) + 6 + (laid[0]?.h ?? BODY.lh) + (laid.length === 2 ? laid[1].h : 0));
   s.flow(titleLines, MARGIN, 12.5, 16, bold, s.c.ink);
   if (sub) s.flow([sub], MARGIN, SMALL.size, 13, regular, s.c.inkSoft);
   s.space(3);
@@ -242,14 +243,13 @@ function drawRows(
 }
 
 // Phone and email side by side when they fit. An email that doesn't goes whole
-// to the next line, and is only broken (after the @ first) when it must be.
+// to the next line, and is only broken (before the @ first) when it must be.
 function contactLines(p: Person, font: PDFFont, width: number): string[] {
   const fits = (t: string) => font.widthOfTextAtSize(clean(t), SMALL.size) <= width;
   if (!p.phone && !p.email) return [NO_CONTACT];
   if (!p.email) return wrap(p.phone!, font, SMALL.size, width);
   const both = p.phone ? `${p.phone}    ${p.email}` : p.email;
   if (fits(both)) return [both];
-  const at = p.email.indexOf("@") + 1;
-  const email = fits(p.email) ? [p.email] : [p.email.slice(0, at), p.email.slice(at)].filter(Boolean).flatMap((x) => wrap(x, font, SMALL.size, width));
+  const email = fits(p.email) ? [p.email] : p.email.split(BEFORE_AT).flatMap((x) => wrap(x, font, SMALL.size, width));
   return p.phone ? [...wrap(p.phone, font, SMALL.size, width), ...email] : email;
 }

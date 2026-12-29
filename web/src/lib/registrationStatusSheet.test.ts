@@ -219,6 +219,10 @@ describe("the PDF", () => {
     );
     expect(await pages(build(regs, { events }))).toBeGreaterThan(10);
   });
+  it("keeps the case down when a note follows another", () => {
+    const e = build([reg("Di", { partner_status: "seeking", status: "waitlisted_pending_payment" })]).events[0];
+    expect(e.teams[0].people[0].note).toBe("Needs a partner, offered a spot, not paid yet");
+  });
   it("draws odd contact details", async () => {
     const odd = [["+44 20\n7946 0958", "a\nb@x.com"], ["call the front desk and ask for them by name ".repeat(3), "a@x.com"], [null, "no-at-sign-".repeat(9)]];
     const regs = odd.map(([phone, email], i) => {

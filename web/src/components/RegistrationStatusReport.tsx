@@ -1,4 +1,4 @@
-import type { CSSProperties, MouseEvent } from "react";
+import { Fragment, type CSSProperties, type MouseEvent } from "react";
 import { ink, inkMuted, inkSoft } from "../lib/publicTheme";
 import { eventCard, eventName, h2, sheet, td, th, tile, tileLabel, tileValue } from "../lib/sheetStyles";
 import type { ReportHeader } from "../lib/tournamentSummary";
@@ -7,6 +7,7 @@ import {
   eventHeadline,
   fmtWhen,
   spotsText,
+  BEFORE_AT,
   teamsText,
   waitlistName,
   waitlistTitle,
@@ -194,7 +195,7 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
         .status-person { display: grid; grid-template-columns: 28fr 44fr 28fr; column-gap: 12px; }
         .status-person + .status-person { margin-top: 4px; }
         .status-person > * { min-width: 0; overflow-wrap: anywhere; }
-        .status-contact { display: flex; flex-wrap: wrap; column-gap: 12px; }
+        .status-contact { display: flex; flex-wrap: wrap; align-content: flex-start; column-gap: 12px; }
         .status-contact > * { min-width: 0; }
         @media (max-width: 599px) {
           .status-table { display: none; }
@@ -246,7 +247,7 @@ export function RegistrationStatusReport({ header, status }: { header: ReportHea
 function Phone({ phone }: { phone: string }) {
   const href = telHref(phone);
   if (!href) return <span>{phone}</span>;
-  return <a href={href} style={{ ...plainLink, whiteSpace: "nowrap" }}>{phone}</a>;
+  return <a href={href} style={plainLink}>{phone}</a>;
 }
 
 // One team, or one person: each on their own line, with how to reach them.
@@ -260,7 +261,7 @@ function PeopleRow({ people, strong = false }: { people: Person[]; strong?: bool
             {p.phone && <Phone phone={p.phone} />}
             {p.email && (
               <a href={`mailto:${p.email}`} style={plainLink}>
-                {p.email.slice(0, p.email.indexOf("@") + 1)}<wbr />{p.email.slice(p.email.indexOf("@") + 1)}
+                {p.email.split(BEFORE_AT).map((part, n) => <Fragment key={n}>{n > 0 && <wbr />}{part}</Fragment>)}
               </a>
             )}
             {!p.phone && !p.email && NO_CONTACT}

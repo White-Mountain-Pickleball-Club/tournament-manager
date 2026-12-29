@@ -5,6 +5,14 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-28 — Registration status sheet: phone numbers as given, contact details kept together (#1480)
+
+- Only a plain US or Canadian number is respelled. International numbers, extensions and free text show as typed. The link dials the extension too, and there is no link when the text isn't clearly one number.
+- Fixes the two faults the #1469 design check named: phone and email no longer drift apart beside a tall note, and a long phone entry wraps inside its column (page, paper, PDF).
+- Also: a long email breaks before the "@", joined notes read as one sentence, a two-row PDF list stays on one page, and a line break in a phone or email no longer stops the PDF.
+- The mock spec measures the printed words, not their boxes; it fails on the previous version.
+- Known gap: an email containing "ł" prints as "l" in the PDF. Print shows it correctly.
+
 ## 2026-12-28 — One server function for player search and partner names (#1476)
 
 - New `player-directory` function (signed-in only): search by name or one complete email, or look up known ids. What it returns is decided in `_shared/playerDirectory.ts`, tested by `web/src/lib/playerDirectory.test.ts`.

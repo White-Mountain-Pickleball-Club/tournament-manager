@@ -574,7 +574,7 @@ export async function moveRegistrationToEvent(args: {
 }): Promise<void> {
   if (args.status === "waitlisted_pending_payment") {
     throw new Error(
-      "This player has an open offer for their current event. Take the offer back on that event's Teams tab before moving them. If its games are already made, reset them on the Games tab first.",
+      "This player has an open offer for their current event. Take the offer back on that event's Teams tab first. If that event already has games, withdraw them from it instead, then add them to the new one.",
     );
   }
   const waiting = args.status === "waitlisted";

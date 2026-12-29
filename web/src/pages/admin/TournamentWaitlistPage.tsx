@@ -224,6 +224,7 @@ export default function TournamentWaitlistPage() {
           orgId={org.id}
           filter={q}
           teamsHref={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${ev.id}?tab=teams`}
+          onDoneElsewhere={() => setReloadKey((k) => k + 1)}
           onChanged={(msg) => {
             setNotice(msg);
             setReloadKey((k) => k + 1);

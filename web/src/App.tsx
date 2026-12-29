@@ -96,6 +96,7 @@ import TournamentDetailPage from "./pages/admin/TournamentDetailPage";
 import TournamentsListPage from "./pages/admin/TournamentsListPage";
 import PairingBoardPage from "./pages/admin/PairingBoardPage";
 import PbImportPage from "./pages/admin/PbImportPage";
+import { LateResults } from "./components/LateResults";
 
 // The site root. On a canonical host this is the marketing HomePage. On a
 // mapped custom domain (#408) it renders that domain's tournament at the
@@ -618,6 +619,7 @@ export default function App() {
           present on every page. Opens a form that files a GitHub
           issue with the user's context (page, identity, message). */}
       {!tv && <FeedbackWidget />}
+      {!tv && <LateResults />}
       {/* Analytics: GA4 page_view on every route change + the cookie
           consent banner that gates it (#407). */}
       <RouteTracker />

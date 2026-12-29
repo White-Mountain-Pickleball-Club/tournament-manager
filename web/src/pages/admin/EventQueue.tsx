@@ -70,10 +70,11 @@ type EventQueueProps = {
 // The queue as a card of its own, for a page that lists several events.
 export function EventQueue({
   onChanged,
+  onDoneElsewhere,
   filter,
   ...props
-}: EventQueueProps & { filter: string; teamsHref: string; onChanged: (msg: string) => void }) {
-  const queue = useWaitlistQueue({ event: props.event, regs: props.regs, onChanged });
+}: EventQueueProps & { filter: string; teamsHref: string; onChanged: (msg: string) => void; onDoneElsewhere: () => void }) {
+  const queue = useWaitlistQueue({ event: props.event, regs: props.regs, onChanged, onDoneElsewhere });
   const onAdded = (msg: string) => {
     queue.clearError();
     onChanged(msg);

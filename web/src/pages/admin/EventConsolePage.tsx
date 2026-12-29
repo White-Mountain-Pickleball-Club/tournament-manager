@@ -114,7 +114,6 @@ import {
   headingFontStack,
   statusPanelStyle,
 } from "../../lib/publicTheme";
-import { useResults } from "../../hooks/useResults";
 import { useEventWaitlist, type EventWaitlistState } from "../../hooks/useEventWaitlist";
 import { LoadRetry } from "../../components/LoadRetry";
 import { partnerLine } from "../../lib/partnerLine";
@@ -248,8 +247,6 @@ export default function EventConsolePage() {
     }
     return "teams";
   })();
-  // What an offer did, when the organizer left the Teams tab before it answered.
-  const lateResults = useResults();
   const setActiveTab = (t: TabKey) => {
     const next = new URLSearchParams(searchParams);
     next.set("tab", t);
@@ -1036,8 +1033,6 @@ export default function EventConsolePage() {
         <TabStrip active={activeTab} onChange={setActiveTab} />
       </div>
 
-      {lateResults.notices}
-
       {activeTab === "settings" && (
         <EventSettingsForm mode="edit" variant="inline" onSaved={reload} />
       )}
@@ -1051,7 +1046,6 @@ export default function EventConsolePage() {
           tournamentName={tournament.name}
           orgId={org.id}
           onChange={reload}
-          sayLate={lateResults.say}
         />
       )}
 
@@ -2183,7 +2177,7 @@ function TeamsSection({
                           {offered && <div style={{ marginTop: 4 }}>{offered.pill}</div>}
                           {offered && !offered.canTakeBack && (
                             <div style={{ marginTop: 4, fontSize: 12, fontWeight: 400, color: inkSoft }}>
-                              To take the offer back, reset the games on the Games tab first.
+                              There are games now, so the offer can't be taken back. Remove takes out the whole team and its games.
                             </div>
                           )}
                         </td>
@@ -2425,7 +2419,6 @@ function BracketTeamsTab({
   tournamentName,
   orgId,
   onChange,
-  sayLate,
 }: {
   event: Event;
   teams: Team[];
@@ -2434,23 +2427,13 @@ function BracketTeamsTab({
   tournamentName: string;
   orgId: string;
   onChange: () => Promise<void>;
-  // Says a result that arrives after this tab was left.
-  sayLate: ReturnType<typeof useResults>["say"];
 }) {
   // Refetched with the registrations, so the two lists change together.
   const waitlist = useEventWaitlist(event.id, regs);
   const { data, error, retry, retrying } = waitlist;
   const [notice, setNotice] = useState<{ at: ActionPlace; text: string } | null>(null);
-  const here = useRef(false);
-  useEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
   const onChanged = (text: string, at: ActionPlace = "queue") => {
-    if (here.current) setNotice({ at, text });
-    else sayLate(text);
+    setNotice({ at, text });
     void onChange();
   };
   const queue = useWaitlistQueue({
@@ -2458,9 +2441,7 @@ function BracketTeamsTab({
     regs: data?.regs ?? NO_REGS,
     onStart: () => setNotice(null),
     onChanged,
-    onFailed: (text) => {
-      if (!here.current) sayLate(text, undefined, true);
-    },
+    onDoneElsewhere: () => void onChange(),
   });
   // One result at a time: a new one, or a change to the teams, retires the last.
   const replaceResult = (next: { at: ActionPlace; text: string } | null) => {

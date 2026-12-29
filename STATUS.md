@@ -4972,3 +4972,6 @@ Merged `main` into `feature/issue-1461-summary-resume-ux` (conflict in `SummaryE
 
 ## 2026-12-28 — Nightly regression tests the commit it checked out (#1487)
 The mock-*/public-* phone specs now run on a local Vite server from the checked-out commit (Playwright project `pixel-local`), not on the deployed site, which lagged main. Other specs still use E2E_BASE_URL. Next: run Nightly regression via workflow_dispatch after merge and confirm green.
+
+## 2026-12-29 — Resend partner invite from the Waitlist page (#1479)
+Waitlist rows show "Resend invite to X" per emailed, unanswered invite (page only, not the bracket Teams tab); held invites get none; no-email invites say so. Reuses resendPartnerInvite + EventQueue. Phone spec: e2e/mobile/mock-admin-waitlist-resend.spec.ts. Next: review/merge.

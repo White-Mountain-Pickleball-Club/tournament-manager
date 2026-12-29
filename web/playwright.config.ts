@@ -3,6 +3,11 @@ import { defineConfig, devices } from "@playwright/test";
 // E2E regression suite — see web/e2e/README.md. Runs against a DEPLOYED app
 // (E2E_BASE_URL), not a local dev server, so it exercises the same build Ron
 // reviews. Deterministic data comes from e2e/seed.ts (run before the suite).
+const LOCAL_PORT = 5199;
+const LOCAL_URL = `http://localhost:${LOCAL_PORT}`;
+// Network-mocked phone specs: run on the local build, never the deployed site.
+const LOCAL_SPECS = ["**/mobile/**/mock-*.spec.ts", "**/mobile/**/public-*.spec.ts"];
+
 export default defineConfig({
   testDir: "./e2e",
   testMatch: "**/*.spec.ts",
@@ -51,6 +56,22 @@ export default defineConfig({
     actionTimeout: 20_000,
     navigationTimeout: 60_000,
   },
+  // The mock-*/public-* specs stub every network call, so they need no deployed
+  // app or seeded DB. They run against a local server started from THIS checkout
+  // (the commit under test) — not E2E_BASE_URL, which can lag main (issue #1487).
+  webServer: {
+    command: `npx vite --port ${LOCAL_PORT} --strictPort`,
+    url: LOCAL_URL,
+    reuseExistingServer: true,
+    // The mock specs derive the session's localStorage key from E2E_SUPABASE_URL
+    // (when set), so the app must be built against that same host or it never finds
+    // the mocked session and sits on the login/loading screen. Every REST/auth call
+    // is stubbed, so nothing reaches the real project.
+    env: {
+      VITE_SUPABASE_URL: process.env.E2E_SUPABASE_URL || "http://127.0.0.1:54321",
+      VITE_SUPABASE_ANON_KEY: "sb_publishable_mock",
+    },
+  },
   projects: [
     // Desktop journey suite — excludes the mobile/ specs, and offline/ (those
     // two run ONLY via scripts/offline-verify.sh + playwright.offline.config.ts
@@ -76,11 +97,22 @@ export default defineConfig({
       name: "iphone",
       use: { ...devices["iPhone 13"] }, // WebKit, ~390px, touch
       testMatch: ["**/mobile/**/*.spec.ts", "**/flows/auth.spec.ts", "**/flows/discovery.spec.ts"],
+      // The mock-*/public-* specs run in "pixel-local" below, not on WebKit: they
+      // assert keyboard focus (Tab trap, focus-after-click) that WebKit does not do
+      // by default, and they have only ever been validated on Chromium
+      // (playwright.mock.config.ts).
+      testIgnore: LOCAL_SPECS,
     },
     {
       name: "pixel",
       use: { ...devices["Pixel 5"] }, // Chromium, ~393px, touch
       testMatch: ["**/mobile/**/*.spec.ts", "**/flows/auth.spec.ts", "**/flows/discovery.spec.ts"],
+      testIgnore: LOCAL_SPECS,
+    },
+    {
+      name: "pixel-local",
+      use: { ...devices["Pixel 5"], baseURL: LOCAL_URL },
+      testMatch: LOCAL_SPECS,
     },
   ],
 });

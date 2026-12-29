@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { resendPartnerInvite } from "../../lib/partnerInvites";
 import type { PendingInvite } from "../../lib/waitlist";
-import { ctaSecondaryStyle, inkSoft, successFg, warnFg } from "../../lib/publicTheme";
+import { inkSoft, inlineActionStyle, successFg, warnFg } from "../../lib/publicTheme";
 
 // Under a waitlist row: one "Resend invite to X" button per partner invite that
 // was emailed and hasn't been answered. Invites held until the player pays get
@@ -41,13 +41,8 @@ export function ResendInviteButtons({ invites }: { invites: PendingInvite[] }) {
               disabled={st === "sending"}
               onClick={() => resend(inv)}
               style={{
-                ...ctaSecondaryStyle,
-                padding: "7px 12px",
-                fontSize: 13,
-                minHeight: 44,
+                ...inlineActionStyle,
                 maxWidth: "100%",
-                display: "inline-flex",
-                alignItems: "center",
                 textAlign: "left",
                 overflowWrap: "anywhere",
                 opacity: st === "sending" ? 0.6 : 1,

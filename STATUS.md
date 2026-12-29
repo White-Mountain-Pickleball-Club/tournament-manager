@@ -4992,3 +4992,6 @@ The mock-*/public-* phone specs now run on a local Vite server from the checked-
 
 ## 2026-12-29 — Resend partner invite from the Waitlist page (#1479)
 Waitlist rows show "Resend invite to X" per emailed, unanswered invite (page only, not the bracket Teams tab); held invites get none; no-email invites say so. Reuses resendPartnerInvite + EventQueue. Phone spec: e2e/mobile/mock-admin-waitlist-resend.spec.ts. Next: review/merge.
+
+## 2026-12-29 — #1490 rebased onto main (Builder rework)
+Merged main into the #1489 branch; resolved EventQueue/TournamentWaitlistPage conflicts (kept both ResendInviteButtons and teamCountFor; merged the waitlist blurb). Typecheck+build green; fresh design verdict PASS (6339d92ae657ddb6). Next: reviewer re-review; phone-check-on-PR escalation still open for Ron/daemon.

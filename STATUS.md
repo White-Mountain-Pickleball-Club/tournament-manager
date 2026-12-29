@@ -10,6 +10,7 @@ on 2026-08-27 to keep this lean; nothing was lost.
 - Ron: a team moved from the waitlist into the bracket should not still be on the waitlist. `waitlisted_pending_payment` no longer lists on the Waitlist page or under a bracket's teams, and the waiting counts (page, header, Needs you) leave it out. Every tournament; no data or schema change.
 - "Resend offer" is now on the team's row in the Teams tab, beside "Take back offer". It stays once games exist; take back does not (Remove does that job, as before). When only one of a pair was offered, the row has the offer's buttons and Edit/Remove.
 - The Waitlist page's team count now includes offered spots (`teamCountFor`), matching "full", and an unpaid offer no longer hides the "A spot is open" prompt for another open spot.
+- Design check round 1 failed with seven findings, all fixed: an offer's result follows you when the row was far down the page or the tab was left (`OffScreenNotice`, `useResults`), one offer runs at a time, offered rows keep their buttons while the waitlist loads, the row says why an offer can't be taken back once games exist, and the "move to another event" refusal points at the Teams tab. Event names on the Waitlist page link to that event's teams.
 - Tests: `waitlist.test.ts`, `mock-admin-offered-team.spec.ts` (320/390/1280).
 - 🔜 Overlaps the paused "Waitlist page resend invite" work: that session should merge this first, since resend no longer lives in `EventQueue.tsx`. Attendees and the roster export still label these people "Waitlist — unpaid" / "Waitlist — not paid".
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -10,6 +10,7 @@ import {
   type WaitlistReg,
 } from "../../lib/waitlist";
 import { LoadRetry } from "../../components/LoadRetry";
+import { OffScreenNotice } from "../../components/OffScreenNotice";
 import { EventQueue } from "./EventQueue";
 import { displayHeading } from "./contactsUi";
 import {
@@ -48,6 +49,9 @@ export default function TournamentWaitlistPage() {
   useReturnPlace(!loading);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // The pressed row can be far down the page, and an offered player leaves it.
+  const noticeRef = useRef<HTMLDivElement | null>(null);
+  const noticeEl = useCallback(() => noticeRef.current, []);
   const [filter, setFilter] = useState("");
   // Bump to refetch after an add / offer / remove (same pattern as Attendees).
   const [reloadKey, setReloadKey] = useState(0);
@@ -160,15 +164,17 @@ export default function TournamentWaitlistPage() {
         waiting across {events.length} event{events.length === 1 ? "" : "s"}.
         Offer a spot, edit, reorder or remove anyone in line. An offered player
         gets an email with a link to pay, and moves to the event's Teams tab,
-        where you can resend or take back the offer.
+        where you can resend the offer, or take it back until games are made.
       </p>
 
       {notice && (
         <div
+          ref={noticeRef}
           style={{ ...statusPanelStyle("success"), marginBottom: 16 }}
           role="status"
         >
           {notice}
+          <OffScreenNotice key={`${reloadKey}`} message={notice} element={noticeEl} />
         </div>
       )}
 
@@ -217,6 +223,7 @@ export default function TournamentWaitlistPage() {
           tournamentName={tournament.name}
           orgId={org.id}
           filter={q}
+          teamsHref={`/admin/${org.slug}/tournaments/${tournament.slug}/events/${ev.id}?tab=teams`}
           onChanged={(msg) => {
             setNotice(msg);
             setReloadKey((k) => k + 1);

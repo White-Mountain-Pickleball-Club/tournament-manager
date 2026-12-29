@@ -30,7 +30,7 @@ const MATCH = {
 
 type Call = { method: string; url: string; body: Record<string, unknown> };
 
-async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolean } = {}) {
+async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolean; offerDelay?: number; waitlistDelay?: number; waitlistFails?: () => boolean; extraWaiting?: number; path?: string } = {}) {
   const calls: Call[] = [];
   const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   const user = { id: "u-1", aud: "authenticated", role: "authenticated", email: "org@example.com", app_metadata: {}, user_metadata: {}, created_at: T0 };
@@ -55,7 +55,13 @@ async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolea
     if (u.includes("/event_registrations")) {
       // The teams query asks for spot holders only; the waitlist asks for all.
       const all = /status=in\.\([^)]*\bwaitlisted\b(?!_)/.test(u);
-      return pick(all ? REGS : REGS.filter((r) => r.status !== "waitlisted"));
+      if (all && opts.waitlistDelay) await new Promise((r) => setTimeout(r, opts.waitlistDelay));
+      if (all && opts.waitlistFails?.()) return route.fulfill(json({ message: "boom" }, 400));
+      const more = Array.from({ length: opts.extraWaiting ?? 0 }, (_, n) => ({
+        ...reg("w", "waitlisted", null), id: `r-x${n}`, player_id: `x${n}`, waitlist_position: n + 2,
+        players: { ...player("w"), id: `x${n}`, first_name: "Extra", last_name: `Person${n}` },
+      }));
+      return pick(all ? [...REGS, ...more] : REGS.filter((r) => r.status !== "waitlisted"));
     }
     if (u.includes("/matches")) return pick(opts.matches ?? []);
     if (u.includes("/players")) return pick(Object.keys(NAMES).map(player));
@@ -67,19 +73,19 @@ async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolea
     }
     return pick([]);
   });
-  await page.route("**/functions/v1/offer-waitlist-spot", (route) => {
+  await page.route("**/functions/v1/offer-waitlist-spot", async (route) => {
     if (route.request().method() === "OPTIONS") {
       return route.fulfill({ status: 200, headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" } });
     }
     calls.push({ method: "OFFER", url: route.request().url(), body: route.request().postDataJSON() });
+    if (opts.offerDelay) await new Promise((r) => setTimeout(r, opts.offerDelay));
     return route.fulfill({
       ...(opts.offerFails ? json({ error: "boom" }, 500) : json({ emailed: true, email: "o@example.com" })),
       headers: { "access-control-allow-origin": "*" },
     });
   });
   await page.route("**/auth/v1/**", (r) => r.fulfill(json({ user })));
-  await page.goto("/admin/demo/tournaments/winter-open/events/e-1?tab=teams");
-  await expect(page.getByRole("heading", { name: "Waitlist (1)" })).toBeVisible();
+  await page.goto(`/admin/demo/tournaments/winter-open/${opts.path ?? "events/e-1?tab=teams"}`);
   return calls;
 }
 
@@ -89,6 +95,7 @@ for (const width of [320, 390, 1280]) {
   test(`an offered team is with the teams and not in the waitlist, ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await open(page);
+    await expect(page.getByRole("heading", { name: "Waitlist (1)" })).toBeVisible();
     await expect(row(page, "Olive Offered")).toContainText("Spot offered · unpaid");
     const waitlist = page.locator("#waitlist");
     await expect(waitlist).toContainText("Wes Waiting");
@@ -111,7 +118,7 @@ for (const width of [320, 390, 1280]) {
 test("the offer is resent from the team's row", async ({ page }) => {
   const calls = await open(page);
   await row(page, "Olive Offered").getByRole("button", { name: "Resend offer" }).click();
-  await expect(page.getByText("Spot offered to Olive Offered & Quinn Offered — emailed o@example.com.")).toBeInViewport();
+  await expect(page.getByText("Offer resent to Olive Offered & Quinn Offered — emailed o@example.com.")).toBeInViewport();
   expect(calls.filter((c) => c.method === "OFFER").map((c) => c.body)).toEqual([{ registrationId: "r-o" }]);
 });
 
@@ -125,7 +132,10 @@ test("taking an offer back puts the pair first in line", async ({ page }) => {
   const calls = await open(page);
   await row(page, "Olive Offered").getByRole("button", { name: "Take back offer" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Take back offer" }).click();
-  await expect(page.getByText(/Offer taken back/)).toBeVisible();
+  await expect(page.getByText(/Offer taken back/)).toBeInViewport();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.activeElement?.textContent ?? "")).toMatch(/Offer taken back/);
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe("DIV");
   const patches = calls.filter((c) => c.method === "PATCH" && c.url.includes("r-o") && c.url.includes("r-q"));
   expect(patches.some((c) => c.body.status === "waitlisted")).toBe(true);
   expect(patches.some((c) => c.body.waitlist_position === 1)).toBe(true);
@@ -139,7 +149,7 @@ test("a team with one offered player keeps its own actions beside the offer's", 
     await expect(half.getByRole("button", { name })).toBeVisible();
   }
   await half.getByRole("button", { name: "Resend offer" }).click();
-  await expect(page.getByText(/Spot offered to Ida Half — emailed/)).toBeVisible();
+  await expect(page.getByText(/Offer resent to Ida Half — emailed/)).toBeVisible();
   expect(calls.find((c) => c.method === "OFFER")?.body).toEqual({ registrationId: "r-i" });
 });
 
@@ -149,4 +159,56 @@ test("once games exist the offer can still be resent", async ({ page }) => {
   await expect(r.getByRole("button", { name: "Resend offer" })).toBeVisible();
   await expect(r.getByRole("button", { name: "Remove" })).toBeVisible();
   await expect(r.getByRole("button", { name: "Take back offer" })).toHaveCount(0);
+  await expect(r).toContainText("To take the offer back, reset the games on the Games tab first.");
 });
+
+test("while the waitlist loads the row already has its buttons, waiting", async ({ page }) => {
+  await open(page, { waitlistDelay: 1500 });
+  const olive = row(page, "Olive Offered");
+  await expect(olive.getByRole("button", { name: "Resend offer" })).toBeDisabled();
+  await expect(olive.getByRole("button", { name: "Edit" })).toHaveCount(0);
+  const before = (await olive.boundingBox())!.height;
+  await expect(olive.getByRole("button", { name: "Resend offer" })).toBeEnabled();
+  expect((await olive.boundingBox())!.height).toBe(before);
+});
+
+test("a failed waitlist load says the offers are missing, and can be retried", async ({ page }) => {
+  let fail = true;
+  await open(page, { waitlistFails: () => fail });
+  await expect(page.getByText("Couldn't load partner invites or waitlist offers.")).toBeVisible();
+  await expect(row(page, "Olive Offered").getByRole("button", { name: "Resend offer" })).toBeDisabled();
+  fail = false;
+  await page.getByRole("button", { name: "Try again" }).first().click();
+  await expect(row(page, "Olive Offered").getByRole("button", { name: "Resend offer" })).toBeEnabled();
+});
+
+test("one offer at a time", async ({ page }) => {
+  await open(page, { offerDelay: 1200 });
+  await row(page, "Olive Offered").getByRole("button", { name: "Resend offer" }).click();
+  await expect(row(page, "Olive Offered").getByRole("button", { name: "Working…" })).toBeDisabled();
+  await expect(row(page, "Hal Half").getByRole("button", { name: "Resend offer" })).toBeDisabled();
+  await expect(row(page, "Hal Half").getByRole("button", { name: "Resend offer" })).toBeEnabled();
+});
+
+test("a resend that fails after leaving the tab is still said", async ({ page }) => {
+  await open(page, { offerDelay: 800, offerFails: true });
+  await row(page, "Olive Offered").getByRole("button", { name: "Resend offer" }).click();
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await expect(page.locator(".off-screen-notice")).toBeInViewport();
+});
+
+for (const path of ["waitlist", "events/e-1?tab=teams"]) {
+  test(`an offer made far down the list says so on screen (${path})`, async ({ page }) => {
+    await open(page, { extraWaiting: 12, path });
+    const last = page.getByRole("listitem").filter({ hasText: "Extra Person11" });
+    await last.getByRole("button", { name: "Offer spot" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Offer anyway" }).click();
+    const said = page.locator(".off-screen-notice");
+    await expect(said).toContainText("Spot offered to Extra Person11 — emailed o@example.com. Now with the Social Doubles teams.");
+    await expect(said).toBeInViewport();
+    await page.screenshot({ path: `test-results/offer-far-down-${path.slice(0, 6)}.png` });
+    if (path === "waitlist") {
+      await expect(page.getByRole("link", { name: "Social Doubles" })).toHaveAttribute("href", /events\/e-1\?tab=teams$/);
+    }
+  });
+}

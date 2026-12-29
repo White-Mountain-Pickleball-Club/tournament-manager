@@ -114,7 +114,7 @@ test("Try again shows it was pressed, and a second failure says so", async ({ pa
 test("a failed waitlist load is explained above the teams", async ({ page }) => {
   let fail = true;
   await open(page, { regsFail: () => fail });
-  await expect(page.getByText("Couldn't load partner invites.")).toBeVisible();
+  await expect(page.getByText("Couldn't load partner invites or waitlist offers.")).toBeVisible();
   await expect(page.getByText("Couldn't load the waitlist.")).toBeVisible();
   fail = false;
   await page.getByRole("button", { name: "Try again" }).first().click();

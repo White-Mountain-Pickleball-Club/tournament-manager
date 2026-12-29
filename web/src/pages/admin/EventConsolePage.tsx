@@ -114,6 +114,7 @@ import {
   headingFontStack,
   statusPanelStyle,
 } from "../../lib/publicTheme";
+import { useResults } from "../../hooks/useResults";
 import { useEventWaitlist, type EventWaitlistState } from "../../hooks/useEventWaitlist";
 import { LoadRetry } from "../../components/LoadRetry";
 import { partnerLine } from "../../lib/partnerLine";
@@ -247,6 +248,8 @@ export default function EventConsolePage() {
     }
     return "teams";
   })();
+  // What an offer did, when the organizer left the Teams tab before it answered.
+  const lateResults = useResults();
   const setActiveTab = (t: TabKey) => {
     const next = new URLSearchParams(searchParams);
     next.set("tab", t);
@@ -1033,6 +1036,8 @@ export default function EventConsolePage() {
         <TabStrip active={activeTab} onChange={setActiveTab} />
       </div>
 
+      {lateResults.notices}
+
       {activeTab === "settings" && (
         <EventSettingsForm mode="edit" variant="inline" onSaved={reload} />
       )}
@@ -1046,6 +1051,7 @@ export default function EventConsolePage() {
           tournamentName={tournament.name}
           orgId={org.id}
           onChange={reload}
+          sayLate={lateResults.say}
         />
       )}
 
@@ -1184,12 +1190,14 @@ export default function EventConsolePage() {
 // A team holding a spot offered from the waitlist and not paid for yet.
 type OfferedRow = {
   pill: ReactNode;
-  // Null until the waitlist has loaded.
+  // Null until the waitlist has loaded; the buttons wait for it.
   entry: WaitlistEntry | null;
   // Everyone on the team was offered; otherwise one of them already had a spot.
   whole: boolean;
   canTakeBack: boolean;
+  // This offer is being worked on; `blocked` while any is.
   busy: boolean;
+  blocked: boolean;
 };
 
 function TeamsSection({
@@ -2173,6 +2181,11 @@ function TeamsSection({
                           <TeamLinks team={team} />
                           {noPartner && <PartnerLine text={noPartner} />}
                           {offered && <div style={{ marginTop: 4 }}>{offered.pill}</div>}
+                          {offered && !offered.canTakeBack && (
+                            <div style={{ marginTop: 4, fontSize: 12, fontWeight: 400, color: inkSoft }}>
+                              To take the offer back, reset the games on the Games tab first.
+                            </div>
+                          )}
                         </td>
                         {showPoolColumn && (
                           <td style={{ ...tdStyle, ...teamCell }}>
@@ -2224,29 +2237,29 @@ function TeamsSection({
                               justifyContent: "flex-end",
                             }}
                           >
-                            {offered?.entry && (
+                            {offered && (
                               <button
                                 type="button"
                                 onClick={() => offered.entry && onResend?.(offered.entry)}
                                 onMouseDown={(e) => e.stopPropagation()}
-                                disabled={editingTeamId !== null || offered.busy}
+                                disabled={editingTeamId !== null || offered.blocked}
                                 style={{ ...tinySecondaryBtn, minHeight: 44 }}
                               >
                                 {offered.busy ? "Working…" : "Resend offer"}
                               </button>
                             )}
-                            {offered?.entry && offered.canTakeBack && (
+                            {offered?.canTakeBack && (
                               <button
                                 type="button"
                                 onClick={() => offered.entry && onTakeBack?.(offered.entry)}
                                 onMouseDown={(e) => e.stopPropagation()}
-                                disabled={editingTeamId !== null || offered.busy}
+                                disabled={editingTeamId !== null || offered.blocked}
                                 style={{ ...tinySecondaryBtn, minHeight: 44 }}
                               >
                                 Take back offer
                               </button>
                             )}
-                            {!(offered?.entry && offered.whole && offered.canTakeBack) && (
+                            {!(offered?.whole && offered.canTakeBack) && (
                               <>
                                 <button
                                   onClick={() => startEdit(team)}
@@ -2356,13 +2369,26 @@ function partnerLines(
   };
 }
 
-// Why the rows can't say who was invited: the invites, or the whole waitlist
-// they load with, failed. Null for singles, which have no partners.
-function InvitesFailed({ event, waitlist }: { event: Event; waitlist: EventWaitlistState }) {
+// Why the rows can't say who was invited, or act on an offer: the invites, or
+// the whole waitlist they load with, failed. Singles have no partners.
+function InvitesFailed({
+  event,
+  waitlist,
+  hasOffers = false,
+}: {
+  event: Event;
+  waitlist: EventWaitlistState;
+  hasOffers?: boolean;
+}) {
   const { data, error, retry, retrying } = waitlist;
-  const failed = !!error || data?.pendingInvites === null;
-  if (event.format !== "doubles" || !failed) return null;
-  return <LoadRetry text="Couldn't load partner invites." onRetry={retry} retrying={retrying} />;
+  const missing = [
+    event.format === "doubles" && (!!error || data?.pendingInvites === null) && "partner invites",
+    hasOffers && !!error && "waitlist offers",
+  ].filter(Boolean);
+  if (missing.length === 0) return null;
+  return (
+    <LoadRetry text={`Couldn't load ${missing.join(" or ")}.`} onRetry={retry} retrying={retrying} />
+  );
 }
 
 // The wizard's team step: the same list, without the waitlist below it.
@@ -2399,6 +2425,7 @@ function BracketTeamsTab({
   tournamentName,
   orgId,
   onChange,
+  sayLate,
 }: {
   event: Event;
   teams: Team[];
@@ -2407,13 +2434,23 @@ function BracketTeamsTab({
   tournamentName: string;
   orgId: string;
   onChange: () => Promise<void>;
+  // Says a result that arrives after this tab was left.
+  sayLate: ReturnType<typeof useResults>["say"];
 }) {
   // Refetched with the registrations, so the two lists change together.
   const waitlist = useEventWaitlist(event.id, regs);
   const { data, error, retry, retrying } = waitlist;
   const [notice, setNotice] = useState<{ at: ActionPlace; text: string } | null>(null);
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const onChanged = (text: string, at: ActionPlace = "queue") => {
-    setNotice({ at, text });
+    if (here.current) setNotice({ at, text });
+    else sayLate(text);
     void onChange();
   };
   const queue = useWaitlistQueue({
@@ -2421,6 +2458,9 @@ function BracketTeamsTab({
     regs: data?.regs ?? NO_REGS,
     onStart: () => setNotice(null),
     onChanged,
+    onFailed: (text) => {
+      if (!here.current) sayLate(text, undefined, true);
+    },
   });
   // One result at a time: a new one, or a change to the teams, retires the last.
   const replaceResult = (next: { at: ActionPlace; text: string } | null) => {
@@ -2435,9 +2475,17 @@ function BracketTeamsTab({
   const topFailed = queue.error?.at === "teams";
   const topText =
     topFailed && queue.error ? queue.error.text : notice?.at === "teams" ? notice.text : null;
+  // Once per result, and only after its dialog has closed: closing hands focus
+  // back to the button that opened it, which may be gone.
+  const topResult = topFailed ? queue.error : notice?.at === "teams" ? notice : null;
+  const dialogOpen = !!queue.takingBack || !!queue.overLimit;
+  const shown = useRef<object | null>(null);
   useEffect(() => {
-    if (topText) topRef.current?.focus();
-  }, [topText]);
+    if (dialogOpen || shown.current === topResult) return;
+    shown.current = topResult;
+    // A frame later, as the dialog's own hand-back is.
+    if (topResult) requestAnimationFrame(() => topRef.current?.focus());
+  }, [topResult, dialogOpen]);
   // Removing a team can open a spot; the answer arrives with the next fetch.
   const teamRemoved = useRef(false);
   useEffect(() => {
@@ -2464,6 +2512,7 @@ function BracketTeamsTab({
       // schedule keeps Remove, which deletes them.
       canTakeBack: !hasMatches,
       busy: !!entry && queue.busyKey === entry.key,
+      blocked: !entry || queue.busyKey !== null,
     };
   };
 
@@ -2505,7 +2554,11 @@ function BracketTeamsTab({
                 {topText}
               </div>
             )}
-            <InvitesFailed event={event} waitlist={waitlist} />
+            <InvitesFailed
+              event={event}
+              waitlist={waitlist}
+              hasOffers={regs.some((r) => r.status === "waitlisted_pending_payment")}
+            />
             {head && (
               <div style={{ marginBottom: 12 }}>
                 <OpenSpotCallout queue={queue} head={head} at="teams" />

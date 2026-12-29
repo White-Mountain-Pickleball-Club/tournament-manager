@@ -1,7 +1,9 @@
-import { Fragment, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { ArrowUpToLine, ChevronDown, ChevronUp } from "lucide-react";
 import { supabase } from "../../supabase";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { OffScreenNotice } from "../../components/OffScreenNotice";
 import { PartnerLine } from "../../components/PartnerLine";
 import { PlayerLink } from "../../components/PlayerLink";
 import {
@@ -36,6 +38,7 @@ import {
   ink,
   inkSoft,
   inkMuted,
+  courtBlue,
   cream,
   rule,
   ruleSoft,
@@ -69,7 +72,7 @@ export function EventQueue({
   onChanged,
   filter,
   ...props
-}: EventQueueProps & { filter: string; onChanged: (msg: string) => void }) {
+}: EventQueueProps & { filter: string; teamsHref: string; onChanged: (msg: string) => void }) {
   const queue = useWaitlistQueue({ event: props.event, regs: props.regs, onChanged });
   const onAdded = (msg: string) => {
     queue.clearError();
@@ -89,6 +92,7 @@ export function QueueView({
   filter = "",
   notice,
   variant = "page",
+  teamsHref,
   onAdded,
 }: EventQueueProps & {
   queue: WaitlistQueue;
@@ -98,6 +102,8 @@ export function QueueView({
   // "bracket": inside one event's own screen, which already names the event
   // and announces an open spot above its teams.
   variant?: "page" | "bracket";
+  // The event's Teams tab, where an offered spot goes.
+  teamsHref?: string;
   onAdded: (msg: string) => void;
 }) {
   const {
@@ -114,6 +120,11 @@ export function QueueView({
     takeBack,
     remove,
   } = queue;
+  // The pressed row can be far below these, or gone from the list.
+  const noticeRef = useRef<HTMLDivElement | null>(null);
+  const noticeEl = useCallback(() => noticeRef.current, []);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  const errorEl = useCallback(() => errorRef.current, []);
   const rowError = queue.error?.at === "queue" ? queue.error.text : null;
   const inBracket = variant === "bracket";
   const isDoubles = event.format === "doubles";
@@ -160,7 +171,8 @@ export function QueueView({
   const head = nextToOffer(event, full, line);
 
   const renderEntry = (e: WaitlistEntry, idx: number) => {
-    const busy = busyKey === e.key;
+    // One at a time, so every result is seen and nothing is sent twice.
+    const busy = busyKey !== null;
     const reorderable = !filter;
     const r = e.lead;
     return (
@@ -234,7 +246,7 @@ export function QueueView({
             }}
             onClick={() => offer(e)}
           >
-            {busy ? "Working…" : "Offer spot"}
+            {busyKey === e.key ? "Working…" : "Offer spot"}
           </button>
           {e.regs.map((x) => (
             <button
@@ -338,7 +350,18 @@ export function QueueView({
               Waitlist ({line.length})
             </h2>
           ) : (
-            <div style={{ fontWeight: 700, fontSize: 16 }}>{event.name}</div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>
+              {teamsHref ? (
+                <Link
+                  to={teamsHref}
+                  style={{ display: "inline-flex", alignItems: "center", minHeight: 44, color: courtBlue }}
+                >
+                  {event.name}
+                </Link>
+              ) : (
+                event.name
+              )}
+            </div>
           )}
           <div
             style={{ fontSize: 13, color: full && !inBracket ? warnFg : inkSoft, marginTop: 2 }}
@@ -365,8 +388,9 @@ export function QueueView({
       </header>
 
       {notice && (
-        <div style={{ ...statusPanelStyle("success"), margin: 12 }} role="status">
+        <div ref={noticeRef} style={{ ...statusPanelStyle("success"), margin: 12 }} role="status">
           {notice}
+          <OffScreenNotice key={notice} message={notice} element={noticeEl} />
         </div>
       )}
 
@@ -391,8 +415,9 @@ export function QueueView({
       )}
 
       {rowError && (
-        <div style={{ ...statusPanelStyle("danger"), margin: 12 }} role="alert">
+        <div ref={errorRef} style={{ ...statusPanelStyle("danger"), margin: 12 }} role="alert">
           {rowError}
+          <OffScreenNotice key={rowError} message={rowError} element={errorEl} failed />
         </div>
       )}
 
@@ -488,7 +513,7 @@ export function OpenSpotCallout({
   head: WaitlistEntry;
   at: ActionPlace;
 }) {
-  const busy = queue.busyKey === head.key;
+  const busy = queue.busyKey !== null;
   return (
     <div
       style={{
@@ -510,7 +535,7 @@ export function OpenSpotCallout({
         style={{ ...(busy ? ctaPrimaryDisabledStyle : ctaPrimaryStyle), minHeight: 44 }}
         onClick={() => queue.offer(head, at)}
       >
-        {busy ? "Working…" : "Offer spot"}
+        {queue.busyKey === head.key ? "Working…" : "Offer spot"}
       </button>
     </div>
   );

@@ -29,12 +29,15 @@ export function useWaitlistQueue({
   regs,
   onStart,
   onChanged,
+  onFailed,
 }: {
   event: WaitlistEvent;
   regs: WaitlistReg[];
   // An action began: the last one's result no longer applies.
   onStart?: () => void;
   onChanged: (msg: string, at: ActionPlace) => void;
+  // Also told of a failure, for a screen that can be left while one is running.
+  onFailed?: (msg: string) => void;
 }) {
   const { offered, line } = splitQueue(regs);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -55,7 +58,9 @@ export function useWaitlistQueue({
       const msg = await fn();
       if (msg) onChanged(msg, at);
     } catch (e) {
-      setError({ at, text: (e as { message?: string })?.message ?? "Something went wrong." });
+      const text = (e as { message?: string })?.message ?? "Something went wrong.";
+      setError({ at, text });
+      onFailed?.(text);
     } finally {
       setBusyKey(null);
     }
@@ -76,11 +81,17 @@ export function useWaitlistQueue({
       if (error) throw new Error(await readFnError(error));
       const d = data as { emailed?: boolean; email?: string; detail?: string };
       const name = entryName(e);
-      // A first offer takes them off the list being looked at: say where to.
-      const moved = e.lead.status === "waitlisted" ? ` Now with the ${event.name} teams.` : "";
+      const noEmail = `no email went out (${d?.detail ?? "unknown reason"}). Reach them another way.`;
+      if (e.lead.status !== "waitlisted") {
+        return d?.emailed
+          ? `Offer resent to ${name} — emailed ${d.email}.`
+          : `${name} still has the spot, but ${noEmail}`;
+      }
+      // The offer takes them off the list being looked at: say where to.
+      const moved = `Now with the ${event.name} teams.`;
       return d?.emailed
-        ? `Spot offered to ${name} — emailed ${d.email}.${moved}`
-        : `Spot reserved for ${name}, but no email went out (${d?.detail ?? "unknown reason"}). Reach them another way.${moved}`;
+        ? `Spot offered to ${name} — emailed ${d.email}. ${moved}`
+        : `Spot reserved for ${name}, but ${noEmail} ${moved}`;
     }).finally(() => {
       if (overLimit) setOverLimit(null);
     });

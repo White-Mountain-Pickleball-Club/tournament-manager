@@ -109,7 +109,18 @@ export async function alreadyInEvent(
 }
 
 // `sent` once any invite email went out; the rest are held until they pay.
-export type PendingInviteNames = Map<string, { name: string; sent: boolean }>;
+// `invites` lists each one separately so a row can resend either (id, who it
+// goes to, and the address, null when there is none).
+export type PendingInvite = {
+  id: string;
+  name: string;
+  email: string | null;
+  sent: boolean;
+};
+export type PendingInviteNames = Map<
+  string,
+  { name: string; sent: boolean; invites?: PendingInvite[] }
+>;
 
 export type WaitlistData = {
   regs: WaitlistReg[];
@@ -123,6 +134,7 @@ export type WaitlistData = {
 
 // last_sent_at is newer than the generated types; see lib/partnerInvites.
 type InviteNameRow = {
+  id: string;
   event_id: string;
   inviter_player_id: string;
   invitee_email: string | null;
@@ -143,6 +155,15 @@ function inviteNames(rows: InviteNameRow[]): PendingInviteNames {
     out.set(key, {
       name: had ? `${had.name} and ${name}` : name,
       sent: !!i.last_sent_at || !!had?.sent,
+      invites: [
+        ...(had?.invites ?? []),
+        {
+          id: i.id,
+          name,
+          email: i.invitee?.email || i.invitee_email || null,
+          sent: !!i.last_sent_at,
+        },
+      ],
     });
   }
   return out;
@@ -165,7 +186,7 @@ export async function loadWaitlists(eventIds: string[]): Promise<WaitlistData> {
     supabase
       .from("partner_invites")
       .select(
-        "event_id, inviter_player_id, invitee_email, last_sent_at, invitee:players!partner_invites_invitee_player_id_fkey(first_name, last_name, email)",
+        "id, event_id, inviter_player_id, invitee_email, last_sent_at, invitee:players!partner_invites_invitee_player_id_fkey(first_name, last_name, email)",
       )
       .eq("status", "pending")
       .in("event_id", eventIds),

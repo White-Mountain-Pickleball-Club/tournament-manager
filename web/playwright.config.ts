@@ -63,7 +63,14 @@ export default defineConfig({
     command: `npx vite --port ${LOCAL_PORT} --strictPort`,
     url: LOCAL_URL,
     reuseExistingServer: true,
-    env: { VITE_SUPABASE_URL: "http://127.0.0.1:54321", VITE_SUPABASE_ANON_KEY: "sb_publishable_mock" },
+    // The mock specs derive the session's localStorage key from E2E_SUPABASE_URL
+    // (when set), so the app must be built against that same host or it never finds
+    // the mocked session and sits on the login/loading screen. Every REST/auth call
+    // is stubbed, so nothing reaches the real project.
+    env: {
+      VITE_SUPABASE_URL: process.env.E2E_SUPABASE_URL || "http://127.0.0.1:54321",
+      VITE_SUPABASE_ANON_KEY: "sb_publishable_mock",
+    },
   },
   projects: [
     // Desktop journey suite — excludes the mobile/ specs, and offline/ (those

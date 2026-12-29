@@ -58,10 +58,6 @@ jobs:
       - run: npx playwright install --with-deps chromium webkit
         if: steps.cfg.outputs.ready == 'true'
 
-      # mock-*/public-* specs stub the network and run against a Vite server started
-      # from THIS checkout (playwright.config.ts webServer, projects "pixel-local"),
-      # so the nightly tests the commit it checked out rather than a deployed site
-      # that can lag main (issue #1487). Everything else still uses E2E_BASE_URL.
       - name: Seed deterministic test data
         if: steps.cfg.outputs.ready == 'true'
         env:
@@ -70,6 +66,10 @@ jobs:
           E2E_TEST_PASSWORD: ${{ secrets.E2E_TEST_PASSWORD }}
         run: npx tsx e2e/seed.ts
 
+      # mock-*/public-* specs stub the network and run against a Vite server started
+      # from THIS checkout (playwright.config.ts webServer, projects "pixel-local"),
+      # so the nightly tests the commit it checked out rather than a deployed site
+      # that can lag main (issue #1487). Everything else still uses E2E_BASE_URL.
       - name: Run regression suite
         id: tests
         if: steps.cfg.outputs.ready == 'true'

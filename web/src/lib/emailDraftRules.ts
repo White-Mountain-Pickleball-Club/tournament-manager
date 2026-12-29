@@ -145,6 +145,38 @@ const SEND_ERRORS: Record<string, string> = {
   too_many_attachments: "There are too many PDFs. Remove one and try again.",
 };
 
+const TEST_ERRORS: Record<string, string> = {
+  // The function on the server is older than this page.
+  consent_required: "Test emails aren't available here yet. Try again in a few minutes.",
+  invalid_test: "The other email address isn't valid.",
+  no_test_recipients: "No email address was found for the people you chose.",
+  unauthorized: "You've been signed out. Sign in again to send a test.",
+};
+/** Why a test didn't go, in plain words. A test never reaches the contacts. */
+export const testErrorText = (reason: string): string =>
+  `${TEST_ERRORS[reason.trim()] ?? sendErrorText(reason)} Nothing went to your contacts.`;
+
+export type TestReply = { sent: number; failed: ("me" | "email" | "admin")[]; uncertain?: boolean };
+
+/** How a test went. `typed` is the address that was typed in, if any. */
+export function testResultText(r: TestReply, typed: string): { ok: boolean; text: string } {
+  const total = r.sent + r.failed.length;
+  if (r.failed.length === 0) {
+    return { ok: true, text: `Test sent to ${total} ${total === 1 ? "address" : "addresses"}. Check the inbox, and spam if it isn't there.` };
+  }
+  const admins = r.failed.filter((w) => w === "admin").length;
+  const missed = listNames([
+    ...(r.failed.includes("me") ? ["you"] : []),
+    ...(r.failed.includes("email") ? [typed] : []),
+    ...(admins > 0 ? [`${admins} club admin${admins === 1 ? "" : "s"}`] : []),
+  ]);
+  const how = r.uncertain ? "couldn't be confirmed" : "failed";
+  return {
+    ok: false,
+    text: `${r.sent > 0 ? `Test sent to ${r.sent} of ${total} addresses. It` : "The test"} ${how} for ${missed}. Nothing went to your contacts.`,
+  };
+}
+
 // The mail service answered and said no. A dropped connection isn't an answer:
 // it may have taken the emails first.
 const refused = (reason: string) => /no emails went out/i.test(reason) && /→ 4(?!08)\d\d/.test(reason);

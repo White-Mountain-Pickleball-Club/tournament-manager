@@ -28,8 +28,15 @@
 //
 // ORG-STAFF only. Requires an explicit consent flag.
 //
+// TEST (`test` present): the same email, subject prefixed "[TEST]", to the
+// caller, the org's owners and admins, and/or one typed address. Contacts are
+// never read, nothing is logged to History, and the unsubscribe wording carries
+// no link. `consent` isn't needed; callers must leave it out, so that a version
+// of this function without test sends refuses instead of emailing the club.
+//
 // Body: {
 //   organizationId, subject, body, consent: true,
+//   test?: { me?: boolean, admins?: boolean, email?: string },
 //   playerIds?: string[],             restrict to this subset; empty = no_recipients
 //   bodyIsHtml?: boolean, replyTo?: string,
 //   attachments?: { filename, contentBase64 }[],
@@ -42,9 +49,11 @@
 //                           — the whole list in one call; cursor/limit/broadcastId ignored.
 // Returns (attachments):    { broadcastId, recipientCount, sent, failed, nextCursor, detail? }
 //                           — sent/failed are for THIS window; nextCursor null on the last.
-// Both add uncertain: true when some of the failed ones may have gone out.
+// Returns (test):           { test: true, sent, failed: ("me"|"email"|"admin")[], uncertain? }
+// The first two add uncertain: true when some of the failed ones may have gone out.
 // Errors: { error: code, detail? } — 400 attachment_invalid / attachment_too_large /
-//         too_many_attachments / broadcast_id_required, 404 broadcast_not_found,
+//         too_many_attachments / broadcast_id_required / invalid_test /
+//         no_test_recipients, 404 broadcast_not_found,
 //         502 "… no emails went out …" when Resend refused every email (the broadcast
 //         row is removed); 502 UNCERTAIN_SEND when none is known to have gone out
 //         but some may have (the row stays, and so must the caller's warning).
@@ -58,8 +67,8 @@ import { renderEmailHtml, escapeHtml } from "../_shared/email-layout.ts";
 import { makeUnsubToken, unsubscribeUrl } from "../_shared/unsubscribe.ts";
 import { parseAttachments, sendOneEmail, sleep, clampInt, SEND_SPACING_MS } from "../_shared/attachments.ts";
 import type { Attachment } from "../_shared/attachments.ts";
-import { chooseRecipients, sendBatch, UNCERTAIN_SEND } from "../_shared/broadcastDelivery.ts";
-import type { Recipient } from "../_shared/broadcastDelivery.ts";
+import { chooseRecipients, parseTestTo, sendBatch, testRecipients, UNCERTAIN_SEND } from "../_shared/broadcastDelivery.ts";
+import type { Recipient, TestWho } from "../_shared/broadcastDelivery.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -86,6 +95,8 @@ type Body = {
   subject?: string;
   body?: string;
   consent?: boolean;
+  // Present → a test send (see header), never a send to contacts.
+  test?: unknown;
   playerIds?: string[];
   // When true, `body` is raw HTML authored by the org admin — sent as-is inside
   // the branded layout. When false/omitted, `body` is plain text (escaped, blank
@@ -151,7 +162,10 @@ Deno.serve(async (req: Request) => {
     if (!organizationId) return json({ error: "organizationId is required" }, 400);
     if (!subject || !subject.trim()) return json({ error: "subject is required" }, 400);
     if (!body || !body.trim()) return json({ error: "body is required" }, 400);
-    if (consent !== true) return json({ error: "consent_required" }, 400);
+    const isTest = input.test !== undefined;
+    const testTo = isTest ? parseTestTo(input.test) : null;
+    if (isTest && !testTo) return json({ error: "invalid_test" }, 400);
+    if (!isTest && consent !== true) return json({ error: "consent_required" }, 400);
     // Only a missing playerIds means everyone. An empty or unreadable one is a
     // selection that went wrong, and must never reach the whole club.
     if (playerIds != null && (!Array.isArray(playerIds) || playerIds.length === 0)) {
@@ -205,6 +219,41 @@ Deno.serve(async (req: Request) => {
     const effectiveReplyTo: string | null =
       replyToOverride || org.contact_email || senderEmail;
 
+    const buildHtml = (unsubscribe: string) =>
+      renderEmailHtml({
+        // No org-name eyebrow or subject heading in the body — the subject
+        // already rides in the email's Subject line; the body starts with
+        // the sender's own content under the branded logo band.
+        bodyHtml: bodyIsHtml ? body : textToHtml(body),
+        footer: `${escapeHtml(org.name ?? "This club")} via bert &amp; erne &mdash; pickleball tournaments<br />${unsubscribe}`,
+      });
+
+    // ── 3b. Test → send it and stop. Nothing below runs. ─────────────
+    if (testTo) {
+      const adminEmails = testTo.admins ? await orgAdminEmails(admin, organizationId) : [];
+      const to = testRecipients(testTo, senderEmail, adminEmails);
+      if (to.length === 0) return json({ error: "no_test_recipients" }, 400);
+      const html = buildHtml("Unsubscribe (a working link in the real email)");
+      const failed: TestWho[] = [];
+      let uncertain = false;
+      for (let i = 0; i < to.length; i++) {
+        if (i > 0) await sleep(SEND_SPACING_MS);
+        const result = await sendOneEmail(resendApiKey, {
+          from: fromAddress,
+          to: [to[i].email],
+          subject: `[TEST] ${subject.trim()}`,
+          html,
+          ...(effectiveReplyTo ? { reply_to: effectiveReplyTo } : {}),
+          ...(attachments.length > 0 ? { attachments } : {}),
+        });
+        if (result.ok) continue;
+        failed.push(to[i].who);
+        if (result.uncertain) uncertain = true;
+        console.error(`test send failed (${to[i].who}): ${result.error}`);
+      }
+      return json({ test: true, sent: to.length - failed.length, failed, ...(uncertain ? { uncertain } : {}) });
+    }
+
     // A continuation window must append to a broadcast this org owns — never
     // to a row from another tenant. (Only reachable on the attachments path.)
     if (windowed && cursor > 0 && broadcastIdIn) {
@@ -234,13 +283,7 @@ Deno.serve(async (req: Request) => {
     const buildEmail = async (r: Recipient, broadcastId: string) => {
       const token = await makeUnsubToken(SERVICE_KEY, organizationId, r.playerId, broadcastId);
       const unsubUrl = unsubscribeUrl(SUPABASE_URL, token);
-      const html = renderEmailHtml({
-        // No org-name eyebrow or subject heading in the body — the subject
-        // already rides in the email's Subject line; the body starts with
-        // the sender's own content under the branded logo band.
-        bodyHtml: bodyIsHtml ? body : textToHtml(body),
-        footer: `${escapeHtml(org.name ?? "This club")} via bert &amp; erne &mdash; pickleball tournaments<br /><a href="${unsubUrl}" style="color:#6b7280;">Unsubscribe</a>`,
-      });
+      const html = buildHtml(`<a href="${unsubUrl}" style="color:#6b7280;">Unsubscribe</a>`);
       return {
         from: fromAddress,
         to: [r.email],
@@ -511,6 +554,25 @@ async function buildRecipients(admin: Db, organizationId: string): Promise<Recip
     });
   }
   return out;
+}
+
+// Sign-in addresses of the org's owners and admins. They live in auth.users, so
+// only the service role can read them; they are never returned to the caller.
+async function orgAdminEmails(admin: Db, organizationId: string): Promise<string[]> {
+  const { data: rows, error } = await admin
+    .from("organization_members")
+    .select("user_id")
+    .eq("organization_id", organizationId)
+    .in("role", ["owner", "admin"])
+    .order("user_id");
+  if (error) throw new Error(`admins: ${error.message}`);
+  const users = await Promise.all(
+    ((rows ?? []) as { user_id: string }[]).map((r) => admin.auth.admin.getUserById(r.user_id)),
+  );
+  return users.flatMap(({ data, error: userErr }) => {
+    if (userErr) throw new Error(`admin account: ${userErr.message}`);
+    return data?.user?.email ? [data.user.email as string] : [];
+  });
 }
 
 async function isOrgStaff(admin: Db, organizationId: string, authUserId: string): Promise<boolean> {

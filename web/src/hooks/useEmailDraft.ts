@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { flushSync } from "react-dom";
 import { supabase } from "../supabase";
 import { readFnError } from "../pages/admin/contactsUi";
-import { fileToBase64 } from "../lib/emailAttachments";
+import { filesToAttachments } from "../lib/emailAttachments";
 import { emptyContent, hasWords, nothingWasSent, sameContent, sendErrorText, type DraftContent } from "../lib/emailDraftRules";
 import {
   createDraft, deleteDraft, fetchDraft, noteSendEnded, sendingUntil, updateDraft, type EmailDraft, type Missed, type WriteResult,
@@ -351,9 +351,7 @@ export function useEmailDraft({
       // Read before the claim, so a file that can't be read isn't taken for a send.
       let encoded: { filename: string; contentBase64: string }[];
       try {
-        encoded = await Promise.all(
-          files.map(async (f) => ({ filename: f.name, contentBase64: await fileToBase64(f) })),
-        );
+        encoded = await filesToAttachments(files);
       } catch {
         setSendError(`${sendErrorText("attachment_invalid")} Nothing was sent.`);
         return false;

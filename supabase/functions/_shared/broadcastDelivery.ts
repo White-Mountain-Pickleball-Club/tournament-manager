@@ -54,3 +54,37 @@ export async function sendBatch(apiKey: string, emails: unknown[], post: typeof 
 /** Shown to staff when no email is known to have gone out, but some may have. */
 export const UNCERTAIN_SEND =
   "The email service didn't confirm this send. Some of these emails may have gone out, so check History before sending again.";
+
+// ── Test sends ──────────────────────────────────────────────────────
+
+export type TestTo = { me: boolean; admins: boolean; email: string | null };
+export type TestWho = "me" | "email" | "admin";
+
+/** Reads a request's `test`. Null when it isn't usable, which the caller must
+ *  refuse: a test that can't be read must never become a send to the club. */
+export function parseTestTo(raw: unknown): TestTo | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const { me, admins, email } = raw as Record<string, unknown>;
+  if (email != null && typeof email !== "string") return null;
+  const typed = (email ?? "").trim();
+  // No commas or brackets, so one address can't be read as several.
+  if (typed && !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(typed)) return null;
+  return { me: me === true, admins: admins === true, email: typed || null };
+}
+
+/** Who gets the test, one email per address: the sender, the typed address,
+ *  then the admins who are neither. */
+export function testRecipients(to: TestTo, senderEmail: string | null, adminEmails: string[]): { who: TestWho; email: string }[] {
+  const all: { who: TestWho; email: string }[] = [
+    ...(to.me && senderEmail ? [{ who: "me" as const, email: senderEmail }] : []),
+    ...(to.email ? [{ who: "email" as const, email: to.email }] : []),
+    ...(to.admins ? adminEmails.map((email) => ({ who: "admin" as const, email })) : []),
+  ];
+  const seen = new Set<string>();
+  return all.filter(({ email }) => {
+    const key = email.trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

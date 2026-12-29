@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { chooseRecipients, sendBatch, UNCERTAIN_SEND } from "../../../supabase/functions/_shared/broadcastDelivery";
+import { chooseRecipients, parseTestTo, sendBatch, testRecipients, UNCERTAIN_SEND } from "../../../supabase/functions/_shared/broadcastDelivery";
 import { sendOneEmail } from "../../../supabase/functions/_shared/attachments";
 
 const person = (playerId: string, email: string) => ({ playerId, email, first: "", last: "" });
@@ -21,6 +21,29 @@ describe("who a club email goes to", () => {
   });
   it("an empty pick is nobody, not everybody", () => {
     expect(chooseRecipients([parent, other], [])).toEqual([]);
+  });
+});
+
+describe("who a test email goes to", () => {
+  const all = { me: true, admins: true, email: "Typed@example.com" };
+  it("sender, typed address and admins, each address once", () => {
+    expect(testRecipients(all, "me@example.com", ["ME@example.com", "boss@example.com", "typed@example.com"])).toEqual([
+      { who: "me", email: "me@example.com" },
+      { who: "email", email: "Typed@example.com" },
+      { who: "admin", email: "boss@example.com" },
+    ]);
+  });
+  it("only who was asked for", () => {
+    const none = { me: false, admins: false, email: null };
+    expect(testRecipients(none, "me@example.com", ["boss@example.com"])).toEqual([]);
+    expect(testRecipients({ ...none, me: true }, null, [])).toEqual([]);
+    expect(testRecipients({ ...none, admins: true }, "me@example.com", ["me@example.com"])).toEqual([{ who: "admin", email: "me@example.com" }]);
+  });
+  it("refuses what it can't read", () => {
+    for (const bad of [null, true, "me", [], { email: 3 }, { email: "nope" }, { email: "a@example.com,b@example.com" }, { email: "A <a@example.com>" }]) {
+      expect(parseTestTo(bad)).toBeNull();
+    }
+    expect(parseTestTo({ me: "yes", email: " a@example.com " })).toEqual({ me: false, admins: false, email: "a@example.com" });
   });
 });
 

@@ -44,7 +44,7 @@ async function open(page: Page, drafts: Draft[] = [], query = "", people = PEOPL
     const body = route.request().postDataJSON();
     m.sends.push(body);
     await m.onSend?.();
-    const r = m.sendReply ?? { status: 200, body: { broadcastId: "b", recipientCount: body.playerIds.length, sent: body.playerIds.length } };
+    const r = m.sendReply ?? { status: 200, body: body.test ? { test: true, sent: 1, failed: [] } : { broadcastId: "b", recipientCount: body.playerIds.length, sent: body.playerIds.length } };
     return route.fulfill(json(r.body, r.status));
   });
   await page.route("**/rest/v1/**", async (route) => {
@@ -1022,4 +1022,65 @@ test("See History moves the keyboard to the page it opens", async ({ page }) => 
   await expect(page.locator("#email-panel-compose")).toBeHidden();
   await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe("DIV");
   expect(m.sends).toHaveLength(0);
+});
+
+for (const width of [320, 390, 1280]) {
+  test(`send a test to me, the admins and a typed address, ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const m = await open(page, [draft("d1")], "?draft=d1");
+    const box = page.getByRole("group", { name: "Send a test first" });
+    const other = box.getByLabel(/Another address/);
+    await expect(box.getByLabel(/^Me/)).toBeChecked();
+    await expect(box.getByLabel(/Club admins/)).not.toBeChecked();
+    await expect(box).toContainText("org@example.com");
+
+    await other.fill("nope");
+    await expect(box).toContainText("A test needs a valid other address.");
+    await btn(page, "Send test").click({ force: true });
+    await other.fill("");
+    await box.getByLabel(/^Me/).uncheck();
+    await expect(box).toContainText("A test needs someone to send to.");
+    await btn(page, "Send test").click({ force: true });
+    expect(m.sends).toHaveLength(0);
+
+    await box.getByLabel(/^Me/).check();
+    await box.getByLabel(/Club admins/).check();
+    await other.fill(" pat@example.com ");
+    await subject(page).fill("Edited, not saved");
+    m.sendReply = { status: 200, body: { test: true, sent: 3, failed: [] } };
+    // The permission box is not ticked: a test doesn't need it.
+    await btn(page, "Send test").click();
+    await expect(box.getByText(/Test sent to 3 addresses/)).toBeVisible();
+    expect(m.sends).toHaveLength(1);
+    expect(m.sends[0]).toMatchObject({ subject: "Edited, not saved", test: { me: true, admins: true, email: "pat@example.com" } });
+    // What keeps an older server from emailing the club.
+    expect(m.sends[0]).not.toHaveProperty("consent");
+    expect(m.sends[0]).not.toHaveProperty("playerIds");
+    // The draft is untouched and the email is still there to send.
+    expect(m.drafts[0]).toMatchObject({ subject: "Race team reminder", send_started_at: null });
+    await expect(subject(page)).toHaveValue("Edited, not saved");
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(over).toBeLessThanOrEqual(0);
+    await box.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `test-results/email-test-send-${width}.png`, fullPage: true });
+
+    m.sendReply = { status: 200, body: { test: true, sent: 2, failed: ["email"] } };
+    await btn(page, "Send test").click();
+    await expect(box.getByRole("alert")).toContainText("Test sent to 2 of 3 addresses. It failed for pat@example.com.");
+    m.sendReply = { status: 400, body: { error: "consent_required" } };
+    await btn(page, "Send test").click();
+    await expect(box.getByRole("alert")).toContainText("Test emails aren't available here yet.");
+    await expect(box.getByRole("alert")).toContainText("Nothing went to your contacts.");
+  });
+}
+
+test("a test carries the PDFs, and works with no contacts", async ({ page }) => {
+  const m = await open(page, [], "", []);
+  await expect(page.getByText(/No contacts with an email address yet/)).toBeVisible();
+  await subject(page).fill("Hi");
+  await message(page).fill("Words");
+  await page.locator("input[type=file]").setInputFiles({ name: "map.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") });
+  await btn(page, "Send test").click();
+  await expect(page.getByText(/Test sent to 1 address\./)).toBeVisible();
+  expect(m.sends[0]).toMatchObject({ test: { me: true, admins: false }, attachments: [{ filename: "map.pdf" }] });
 });

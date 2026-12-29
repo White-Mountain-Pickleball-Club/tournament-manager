@@ -157,6 +157,7 @@ which already exist.
 ```
 { organizationId, subject, body, consent: true,
   playerIds?: string[],                  // restrict to this subset; empty = no_recipients
+  test?: { me?, admins?, email? },       // a test send instead (below)
   bodyIsHtml?: boolean, replyTo?: string,
   attachments?: [{ filename, contentBase64 }],  // PDF only; ≤ 3 files, ≤ 5 MB total decoded
   cursor: 0, limit: 25,                  // attachments only; limit clamped 1..50
@@ -176,8 +177,18 @@ batch path's "nothing accepted" case.
 `broadcast_not_found` (a `broadcastId` from another org), 400
 `consent_required` / `invalid_reply_to` / `no_recipients` /
 `too_many_recipients` / `attachment_invalid` / `attachment_too_large` /
-`too_many_attachments` / `broadcast_id_required`, 500 `server_misconfigured`,
+`too_many_attachments` / `broadcast_id_required` / `invalid_test` /
+`no_test_recipients`, 500 `server_misconfigured`,
 502 when Resend accepted nothing.
+
+**Test send** (`test` present): the same email and PDFs, subject prefixed
+`[TEST]`, to the caller (`me`), the org's owners and admins (`admins`) and/or one
+typed address (`email`), once per address. Contacts are never read and nothing is
+logged to History. The footer says "Unsubscribe" without a link, so nobody is
+unsubscribed from a test. Response `{ test: true, sent, failed, uncertain? }`;
+`failed` lists who missed out as `me` / `email` / `admin`, never an admin's
+address. Callers must **not** send `consent` with it: a deployed version that
+predates `test` then answers `consent_required` instead of emailing the club.
 
 ## `offer-waitlist-spot` — club-computer caller (token) + audit
 

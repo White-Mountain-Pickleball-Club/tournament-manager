@@ -15,6 +15,7 @@ import {
   formatBytes,
   type AttachmentRejection,
 } from "../../lib/emailAttachments";
+import { EmailTestSend } from "./EmailTestSend";
 import { EMAIL_RE, fieldLabel, fieldStyle, modeBtnStyle } from "./contactsUi";
 import {
   ink,
@@ -613,6 +614,8 @@ function ComposeForm({
         {savedDefault && <span style={{ fontSize: 12, color: successFg, fontWeight: 600 }}>✓ Saved as club default</span>}
         {defaultFailed && <span role="alert" style={{ fontSize: 12, color: dangerFg }}>Couldn't save the club default. Try again.</span>}
       </div>
+
+      <EmailTestSend orgId={orgId} words={words} files={attachments} replyToValid={replyToValid} senderEmail={senderEmail} sending={sending} />
 
       <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 13, color: inkSoft, marginBottom: 14, cursor: "pointer" }}>
         <input type="checkbox" checked={consent} disabled={sending} onChange={(e) => setConsent(e.target.checked)} style={{ width: 16, height: 16, marginTop: 2, flexShrink: 0 }} />

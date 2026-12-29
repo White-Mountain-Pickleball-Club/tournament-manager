@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  NO_FILTERS, draftPreview, draftTime, emptyContent, firstNames, hasWords, joinedSince, listAtSave, listNames, nothingWasSent, parseFilters, sameContent, sendErrorText, withFilters,
+  NO_FILTERS, draftPreview, draftTime, emptyContent, firstNames, hasWords, joinedSince, listAtSave, listNames, nothingWasSent, parseFilters, sameContent, sendErrorText, testErrorText, testResultText, withFilters,
 } from "./emailDraftRules";
 
 describe("email draft rules", () => {
@@ -77,6 +77,16 @@ describe("email draft rules", () => {
     const refused = sendErrorText("Resend rejected the send — no emails went out. resend POST /emails/batch → 403: The example.com domain is not verified.");
     expect(refused).toMatch(/Try again/);
     expect(refused).not.toMatch(/Resend|domain|went out/);
+  });
+
+  it("says how a test went, and that contacts got nothing when it didn't", () => {
+    expect(testResultText({ sent: 1, failed: [] }, "").text).toMatch(/^Test sent to 1 address\./);
+    expect(testResultText({ sent: 1, failed: ["me", "email", "admin", "admin"] }, "a@example.com")).toEqual({
+      ok: false, text: "Test sent to 1 of 5 addresses. It failed for you, a@example.com and 2 club admins. Nothing went to your contacts.",
+    });
+    expect(testResultText({ sent: 0, failed: ["me"], uncertain: true }, "").text).toMatch(/^The test couldn't be confirmed for you\./);
+    expect(testErrorText("consent_required")).toMatch(/aren't available here yet.*Nothing went to your contacts\.$/);
+    expect(testErrorText("internal_error")).not.toContain("internal_error");
   });
 
   it("only a clean refusal counts as nothing sent", () => {

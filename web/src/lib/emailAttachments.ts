@@ -86,3 +86,7 @@ export async function fileToBase64(file: File): Promise<string> {
   const buf = await file.arrayBuffer();
   return bytesToBase64(new Uint8Array(buf));
 }
+
+/** Picked files as the edge function takes them. Throws if one can't be read. */
+export const filesToAttachments = (files: File[]): Promise<{ filename: string; contentBase64: string }[]> =>
+  Promise.all(files.map(async (f) => ({ filename: f.name, contentBase64: await fileToBase64(f) })));

@@ -5,6 +5,14 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-28 — Email > Compose: send a test to me, the club's admins and a typed address
+
+- New "Send a test first" box (`web/src/pages/admin/EmailTestSend.tsx`), using a new `test` mode on `send-contact-broadcast`. Same email and PDFs, subject marked [TEST], once per address. Contacts are never read and History isn't touched.
+- "Admins" means owners and admins, not staff. The page never sees their addresses.
+- The page never sends `consent` with a test, so a server without test mode refuses instead of emailing the club. PR previews call the TEST server, so tests are refused there until this is on `main`.
+- Checked: unit tests, the mocked Email page spec, and the function run locally with a fake database and mail service. No real email has been sent yet.
+- Next: merge, then send one real test from the TEST site.
+
 ## 2026-12-28 — Registration status sheet: phone numbers as given, contact details kept together (#1480)
 
 - Only a plain US or Canadian number is respelled. International numbers, extensions and free text show as typed. The link dials the extension too, and there is no link when the text isn't clearly one number.

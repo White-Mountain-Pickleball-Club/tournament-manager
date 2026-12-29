@@ -31,6 +31,7 @@ import {
   REPEATS,
   FOR_ORGANIZERS,
   NO_CONTACT,
+  BEFORE_AT,
   type EventLine,
   type Person,
   type StatusSheet,
@@ -79,31 +80,35 @@ export async function renderStatusPdf(header: ReportHeader, status: StatusSheet)
     }
   }
 
-  if (status.events.length > 0) {
-    sectionTitle(s, whosInTitle(status), 60);
+  // A section's heading always goes with the start of its first list.
+  const who = (need: number) => {
+    sectionTitle(s, whosInTitle(status), need + (status.overlap ? 16 : 0));
     if (status.overlap) s.flow([REPEATS], MARGIN, SMALL.size, 16, regular, s.c.inkSoft);
-  }
-  for (const e of status.events) {
+  };
+  for (const [i, e] of status.events.entries()) {
     drawRows(
       s,
       e.name,
       e.teams,
       "Nobody has signed up yet.",
       eventHeadline(e),
+      i === 0 ? who : undefined,
     );
   }
   const lines = status.events.filter((x) => x.line.length > 0);
-  if (lines.length > 0) {
-    sectionTitle(s, waitlistTitle(status), 60);
+  const queue = (need: number) => {
     // Nobody is offered anything once it is called off.
+    sectionTitle(s, waitlistTitle(status), need + (status.cancelled ? 0 : 16));
     if (!status.cancelled) s.flow([LINE_ORDER], MARGIN, SMALL.size, 16, regular, s.c.inkSoft);
-  }
-  for (const e of lines) {
+  };
+  for (const [i, e] of lines.entries()) {
     drawRows(
       s,
       waitlistName(e),
       e.line.map((people, i) => ({ people: numbered(people, i) })),
       "",
+      undefined,
+      i === 0 ? queue : undefined,
     );
   }
 
@@ -183,6 +188,8 @@ function drawRows(
   rows: { people: Person[] }[],
   empty: string,
   sub?: string,
+  /** Draws the section's heading, given the room the start of this list needs. */
+  heading?: (need: number) => void,
 ): void {
   const { regular, bold } = s.fonts;
   // One set of columns for every list, so they line up all the way down.
@@ -205,7 +212,9 @@ function drawRows(
 
   // Titles wrap here (event names can be long), unlike the kit's one-liner.
   const titleLines = wrap(title, bold, 12.5, CONTENT_W);
-  s.ensure(titleLines.length * 16 + (sub ? 13 : 0) + 6 + (laid[0]?.h ?? BODY.lh));
+  const need = titleLines.length * 16 + (sub ? 13 : 0) + 6 + (laid[0]?.h ?? BODY.lh) + (laid.length === 2 ? laid[1].h : 0);
+  heading?.(need);
+  s.ensure(need);
   s.flow(titleLines, MARGIN, 12.5, 16, bold, s.c.ink);
   if (sub) s.flow([sub], MARGIN, SMALL.size, 13, regular, s.c.inkSoft);
   s.space(3);
@@ -242,14 +251,13 @@ function drawRows(
 }
 
 // Phone and email side by side when they fit. An email that doesn't goes whole
-// to the next line, and is only broken (after the @ first) when it must be.
+// to the next line, and is only broken (before the @ first) when it must be.
 function contactLines(p: Person, font: PDFFont, width: number): string[] {
   const fits = (t: string) => font.widthOfTextAtSize(clean(t), SMALL.size) <= width;
   if (!p.phone && !p.email) return [NO_CONTACT];
   if (!p.email) return wrap(p.phone!, font, SMALL.size, width);
   const both = p.phone ? `${p.phone}    ${p.email}` : p.email;
   if (fits(both)) return [both];
-  const at = p.email.indexOf("@") + 1;
-  const email = fits(p.email) ? [p.email] : [p.email.slice(0, at), p.email.slice(at)].flatMap((x) => wrap(x, font, SMALL.size, width));
-  return p.phone ? [p.phone, ...email] : email;
+  const email = fits(p.email) ? [p.email] : p.email.split(BEFORE_AT).flatMap((x) => wrap(x, font, SMALL.size, width));
+  return p.phone ? [...wrap(p.phone, font, SMALL.size, width), ...email] : email;
 }

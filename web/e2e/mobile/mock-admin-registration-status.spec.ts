@@ -151,3 +151,45 @@ test("a list that runs over prints its title again", async ({ page, browserName 
   await expect(title).toHaveCSS("display", "table-header-group");
   await expect(page.locator("#status-waitlist li").nth(-2)).toHaveCSS("break-after", "avoid");
 });
+
+test("contact details stay together and inside their column", async ({ page }) => {
+  const who = (first: string, phone: string | null, email: string | null) => ({
+    status: "pending_payment", partner_status: "seeking",
+    players: { id: first, first_name: first, last_name: "Wolfeschlegelsteinhausenbergerdorff-Montgomery", phone, email },
+  });
+  const regs = [
+    // One person in three events: a tall note beside a short phone and email.
+    ...EVENTS.map((e, i) => reg(`e-${i + 1}`, 1, { ...who("Ann", "603-555-0100", "ann.adams.longer@example-company.com"), player_id: "ann" })),
+    reg("e-1", 2, who("Bo", "603-555-0100 or 603-555-0101, evenings only please", "bo@example.com")),
+    reg("e-1", 3, who("Cy", "+47 22 12 34 56", "christopher.wolfeschlegel@longcompanyname.example.com")),
+    reg("e-1", 4, who("Di", "603-555-0100 x12", null)),
+  ];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await open(page, { regs });
+  const sheet = page.locator("#status-unpaid");
+  await expect(sheet.getByRole("link", { name: "+47 22 12 34 56" })).toHaveAttribute("href", "tel:+4722123456");
+  await expect(sheet.getByRole("link", { name: "603-555-0100 x12" })).toHaveAttribute("href", "tel:6035550100;ext=12");
+  await expect(sheet.getByText("evenings only please")).not.toHaveAttribute("href");
+  const faults = () =>
+    page.locator(".status-contact").evaluateAll((boxes) =>
+      boxes.flatMap((box) => {
+        const edge = box.getBoundingClientRect();
+        // The words themselves: a stretched or shrunk box hides both faults.
+        const parts = [...box.children].map((c) => {
+          const words = document.createRange();
+          words.selectNodeContents(c);
+          return words.getBoundingClientRect();
+        });
+        const out = parts.filter((p) => p.right > edge.right + 1).map(() => `runs over: ${box.textContent}`);
+        if (parts[1] && parts[1].top - parts[0].bottom > 8) out.push(`drifts apart: ${box.textContent}`);
+        return out;
+      }),
+    );
+  for (const width of [320, 390, 600, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect.soft(await faults(), `at ${width}`).toEqual([]);
+  }
+  await page.emulateMedia({ media: "print" });
+  await page.setViewportSize({ width: 720, height: 960 });
+  expect.soft(await faults(), "on paper").toEqual([]);
+});

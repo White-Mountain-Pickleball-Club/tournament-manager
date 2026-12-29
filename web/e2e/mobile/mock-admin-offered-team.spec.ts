@@ -30,7 +30,7 @@ const MATCH = {
 
 type Call = { method: string; url: string; body: Record<string, unknown> };
 
-async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolean | (() => boolean); noEmail?: boolean; paidSince?: string[]; offerDelay?: number; waitlistDelay?: number; waitlistFails?: () => boolean; extraWaiting?: number; path?: string } = {}) {
+async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolean | (() => boolean); noEmail?: boolean; paidSince?: string[]; hasPayment?: boolean; pairWaiting?: boolean; offerDelay?: number; waitlistDelay?: number; waitlistFails?: () => boolean; extraWaiting?: number; path?: string } = {}) {
   const calls: Call[] = [];
   const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
   const user = { id: "u-1", aud: "authenticated", role: "authenticated", email: "org@example.com", app_metadata: {}, user_metadata: {}, created_at: T0 };
@@ -43,6 +43,10 @@ async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolea
     const u = decodeURIComponent(req.url());
     if (req.method() !== "GET" && req.method() !== "HEAD" && !u.includes("/rpc/")) {
       calls.push({ method: req.method(), url: u, body: req.postDataJSON() });
+      if (opts.hasPayment && req.method() === "DELETE" && u.includes("/event_registrations")) {
+        return route.fulfill(json({ code: "23503", message: "violates foreign key constraint" }, 409));
+      }
+      if (u.includes("/matches")) return route.fulfill(json([{ id: "m-1" }]));
       // An update answers with the rows it changed.
       const ids = (u.match(/r-\w+/g) ?? []).filter((id) => !opts.paidSince?.includes(id));
       return route.fulfill(json(ids.map((id) => ({ id }))));
@@ -55,6 +59,8 @@ async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolea
     if (u.includes("/organization_members")) return pick([{ role: "owner" }]);
     if (u.includes("/tournaments")) return pick([t]);
     if (u.includes("/event_registrations")) {
+      const byId = /[?&]id=in\.\(([^)]*)\)/.exec(u)?.[1].split(",");
+      if (byId) return pick(REGS.filter((r) => byId.includes(r.id)));
       // The teams query asks for spot holders only; the waitlist asks for all.
       const all = /status=in\.\([^)]*\bwaitlisted\b(?!_)/.test(u);
       if (all && opts.waitlistDelay) await new Promise((r) => setTimeout(r, opts.waitlistDelay));
@@ -63,6 +69,10 @@ async function open(page: Page, opts: { matches?: unknown[]; offerFails?: boolea
         ...reg("w", "waitlisted", null), id: `r-x${n}`, player_id: `x${n}`, waitlist_position: n + 2,
         players: { ...player("w"), id: `x${n}`, first_name: "Extra", last_name: `Person${n}` },
       }));
+      if (opts.pairWaiting) {
+        more.push({ ...reg("w", "waitlisted", "r-z2"), id: "r-z1", player_id: "z1", waitlist_position: 5, players: { ...player("w"), first_name: "Zed" } });
+        more.push({ ...reg("w", "waitlisted", "r-z1"), id: "r-z2", player_id: "z2", waitlist_position: 5, players: { ...player("w"), first_name: "Yan" } });
+      }
       return pick(all ? [...REGS, ...more] : REGS.filter((r) => r.status !== "waitlisted"));
     }
     if (u.includes("/matches")) return pick(opts.matches ?? []);
@@ -257,6 +267,36 @@ test("a removal the database skips is not called done", async ({ page }) => {
   await wes.getByRole("button", { name: "Remove" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
   await expect(page.getByRole("alert").first()).toContainText("Couldn't remove Wes Waiting from the Social Doubles waitlist. Nothing was changed.");
+});
+
+test("removing half a waiting pair says who is still there", async ({ page }) => {
+  await open(page, { pairWaiting: true, paidSince: ["r-z2"] });
+  await page.getByRole("listitem").filter({ hasText: "Zed Waiting" }).getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText(/^Zed Waiting removed from the Social Doubles waitlist, but Yan Waiting wasn't\./).first()).toBeVisible();
+});
+
+test("removing a team with a payment withdraws it, then deletes its games", async ({ page }) => {
+  const calls = await open(page, { matches: [MATCH], hasPayment: true });
+  await row(page, "Hal Half").getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove team" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const wrote = calls.map((c) => [c.method, c.url.split("/").pop()!.split("?")[0], c.body?.status]);
+  expect(wrote).toEqual([
+    ["DELETE", "event_registrations", undefined],
+    ["PATCH", "event_registrations", "withdrawn"],
+    ["PATCH", "event_registrations", "cancelled"],
+    ["DELETE", "matches", undefined],
+  ]);
+});
+
+test("a refused team removal leaves the games and says so on screen", async ({ page }) => {
+  const calls = await open(page, { matches: [MATCH], paidSince: ["r-h", "r-i"] });
+  await row(page, "Hal Half").getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove team" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByText(/Couldn't finish removing Hal Half.* Nothing was removed\./).last()).toBeInViewport();
+  expect(calls.some((c) => c.url.includes("/matches"))).toBe(false);
 });
 
 for (const path of ["waitlist", "events/e-1?tab=teams"]) {

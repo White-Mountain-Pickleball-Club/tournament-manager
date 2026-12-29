@@ -53,7 +53,8 @@ import {
 } from "../../lib/matchGeneration";
 import { buildDoubleElim, describeSource, type Slot } from "../../lib/doubleElim";
 import { resolveScoreRules, validateScore } from "../../lib/scoreValidation";
-import { nextWaitlistPosition, pairRegistrations } from "../../lib/registrations";
+import { ActionError } from "../../components/ActionError";
+import { nextWaitlistPosition, pairRegistrations, removeTeam } from "../../lib/registrations";
 import {
   seedTeams,
   divisionFromEvent,
@@ -1416,57 +1417,15 @@ function TeamsSection({
     setAddedToWaitlist(null);
     const ids = [pendingDelete.captainRegId];
     if (pendingDelete.partnerRegId) ids.push(pendingDelete.partnerRegId);
-
-    // Step 1: clear the self-FK on partner_registration_id so the
-    // delete doesn't trip on the constraint when both rows of a
-    // doubles team go in the same batch.
-    await supabase
-      .from("event_registrations")
-      .update({ partner_registration_id: null })
-      .in("id", ids);
-
-    // Step 2: delete every match this team was part of. Without this,
-    // the matches FK (`on delete set null`) would leave rows with null
-    // team slots — unplayable orphans that pollute standings and the
-    // court manager queue. The user explicitly opted in via the
-    // confirm modal, so a hard delete of those matches is correct.
-    if (hasMatches) {
-      const matchDeletes = await Promise.all([
-        supabase.from("matches").delete().in("team_a_reg_id", ids),
-        supabase.from("matches").delete().in("team_b_reg_id", ids),
-      ]);
-      const matchErr = matchDeletes.find((r) => r.error)?.error;
-      if (matchErr) {
-        setError(matchErr.message);
-        setDeleting(false);
-        return;
-      }
+    try {
+      await removeTeam(ids);
+      onRemoved?.();
+    } catch (e) {
+      setError(`Couldn't finish removing ${pendingDelete.label}. ${(e as Error).message}`);
     }
-
-    // Step 3: delete the registration rows. We chain `.select("id")`
-    // so we can compare the returned rowset to what we expected to
-    // delete — without it, RLS-filtered deletes return
-    // {error: null, data: []} and look like success. (Bit us once
-    // already with a missing DELETE policy; this is the seatbelt.)
-    const { data: deleted, error: delErr } = await supabase
-      .from("event_registrations")
-      .delete()
-      .in("id", ids)
-      .select("id");
-
     setDeleting(false);
-    if (delErr) {
-      setError(delErr.message);
-      return;
-    }
-    if (!deleted || deleted.length < ids.length) {
-      setError(
-        `Removed ${deleted?.length ?? 0} of ${ids.length} rows. The rest were blocked — usually a row-level-security policy or a foreign-key constraint. Pull the latest migrations and try again.`,
-      );
-      return;
-    }
     setPendingDelete(null);
-    onRemoved?.();
+    // After a failure too: some of it may have gone through.
     await onChange();
   };
 
@@ -1963,7 +1922,7 @@ function TeamsSection({
           {addedToWaitlist}
         </div>
       )}
-      {error && <ErrorBox message={error} />}
+      {error && <ActionError key={error} message={error} quiet />}
 
       {poolsLocked && showPoolColumn && (
         <div
@@ -2322,12 +2281,14 @@ function TeamsSection({
                 also <strong>delete every match they're part of</strong> —
                 pending and completed. Standings and the playoff bracket
                 may need to be regenerated. The player records themselves
-                stay; only this event's registration is removed.
+                stay; only this event's registration is removed. Nobody is
+                refunded.
               </div>
             ) : (
               <div>
                 Removes this team's registration from the event. Player
-                records stay — they can be re-added later.
+                records stay — they can be re-added later. Nobody is
+                refunded.
               </div>
             )
           }

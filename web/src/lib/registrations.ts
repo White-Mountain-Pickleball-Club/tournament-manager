@@ -1,5 +1,5 @@
 import { supabase } from "../supabase";
-import { refusal } from "./refused";
+import { plainReason, refusal } from "./refused";
 import { SPOT_HOLDING_STATUSES } from "./registrationStatus";
 import type { Database } from "../types/supabase";
 import { checkEligibility } from "./eligibility";
@@ -240,7 +240,13 @@ export async function withdrawRegistration(reg: {
       .eq("status", reg.status)
       .select("id"),
   );
-  if (self) throw new Error(self.message);
+  if (self) {
+    throw new Error(
+      self.unchanged
+        ? "Nothing was changed. Their registration has changed since this page loaded, or your role may not allow it."
+        : self.message,
+    );
+  }
 
   if (reg.partnerRegId) {
     const { error: partnerErr } = await supabase
@@ -248,6 +254,50 @@ export async function withdrawRegistration(reg: {
       .update({ partner_status: "seeking", partner_registration_id: null })
       .eq("id", reg.partnerRegId);
     if (partnerErr) throw new Error(partnerErr.message);
+  }
+}
+
+// Take a whole team out of its event, and every match it was in. The
+// registrations go first: if they can't, the matches are still there. Someone
+// with a payment on record can't be deleted (payment_line_items restricts it),
+// so that team is withdrawn instead. No refund either way.
+export async function removeTeam(regIds: string[]): Promise<void> {
+  // Read before the delete, which empties the team's slots in its matches.
+  const list = regIds.join(",");
+  const [found, playing] = await Promise.all([
+    supabase.from("event_registrations").select("id, status").in("id", regIds),
+    supabase.from("matches").select("id").or(`team_a_reg_id.in.(${list}),team_b_reg_id.in.(${list})`),
+  ]);
+  const unread = found.error ?? playing.error;
+  if (unread) throw new Error(`Nothing was removed. ${plainReason(unread.message)}`);
+
+  const { data, error } = await supabase
+    .from("event_registrations")
+    .delete()
+    .in("id", regIds)
+    .select("id");
+  if (error?.code === "23503") {
+    let out = 0;
+    for (const r of found.data ?? []) {
+      try {
+        await withdrawRegistration({ regId: r.id, status: r.status, partnerRegId: null });
+        out++;
+      } catch (e) {
+        if (out === 0) throw e;
+        throw new Error("Only one of the two players was taken out, and their games are still there. Use Remove again for the other.", { cause: e });
+      }
+    }
+  } else if (error) {
+    throw new Error(`Nothing was removed. ${plainReason(error.message)}`);
+  } else if (data.length === 0) {
+    throw new Error("Nothing was removed. They may already be gone, or your role may not allow it.");
+  }
+
+  const matchIds = (playing.data ?? []).map((m) => m.id);
+  if (matchIds.length === 0) return;
+  const gone = refusal(await supabase.from("matches").delete().in("id", matchIds).select("id"));
+  if (gone) {
+    throw new Error("The team is out, but its games couldn't be deleted. They're still on the Games tab.");
   }
 }
 

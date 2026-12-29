@@ -176,7 +176,7 @@ export function useWaitlistQueue({
           position: x.lead.waitlist_position,
         })),
       );
-      return `${entryName(e)} is now #${next.indexOf(e) + 1} on the ${event.name} waitlist.`;
+      return `${entryName(e)} ${e.regs.length > 1 ? "are" : "is"} now #${next.indexOf(e) + 1} on the ${event.name} waitlist.`;
     });
 
   const takeBack = (e: WaitlistEntry, at: ActionPlace) =>
@@ -185,7 +185,8 @@ export function useWaitlistQueue({
       const back = await takeBackWaitlistOffer(ids);
       const names = (regs: WaitlistReg[]) => regs.map(playerName).join(" & ");
       const kept = e.regs.filter((r) => !back.includes(r.id));
-      const text = `Offer taken back — ${names(e.regs.filter((r) => back.includes(r.id)))} is #1 on the ${event.name} waitlist again.`;
+      const stayed = kept.length > 0 ? ` ${names(kept)} kept the spot and may have just paid.` : "";
+      const text = `Offer taken back — ${names(e.regs.filter((r) => back.includes(r.id)))} ${back.length > 1 ? "are" : "is"} #1 on the ${event.name} waitlist again.${stayed}`;
       // Back at the front of the line, everyone else after them.
       try {
         await renumberWaitlist([
@@ -198,20 +199,28 @@ export function useWaitlistQueue({
       } catch {
         return { text: `${text} The numbers after that weren't all saved: check the order.`, warn: true };
       }
-      return kept.length > 0
-        ? { text: `${text} ${names(kept)} kept the spot and may have just paid.`, warn: true }
-        : text;
+      return { text, warn: kept.length > 0 };
     }).finally(() => setTakingBack(null));
 
   const remove = (e: WaitlistEntry) =>
     run(e.key, "queue", `remove ${entryName(e)} from the ${event.name} waitlist`, async () => {
+      const out: string[] = [];
       for (const r of e.regs) {
-        await withdrawRegistration({
-          regId: r.id,
-          status: r.status,
-          // A pair leaves together, so nobody is left 'seeking' behind.
-          partnerRegId: e.regs.length === 1 ? r.partner_registration_id : null,
-        });
+        try {
+          await withdrawRegistration({
+            regId: r.id,
+            status: r.status,
+            // A pair leaves together, so nobody is left 'seeking' behind.
+            partnerRegId: e.regs.length === 1 ? r.partner_registration_id : null,
+          });
+        } catch (err) {
+          if (out.length === 0) throw err;
+          return {
+            text: `${out.join(" & ")} removed from the ${event.name} waitlist, but ${playerName(r)} wasn't. Their place has changed since this page loaded, or your role may not allow it.`,
+            warn: true,
+          };
+        }
+        out.push(playerName(r));
       }
       return `${entryName(e)} removed from the ${event.name} waitlist.`;
     }).finally(() => setRemoving(null));

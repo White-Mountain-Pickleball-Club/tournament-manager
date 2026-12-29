@@ -2363,7 +2363,7 @@ function WizardTeamsStep({
 
 const WAITLIST_ID = "waitlist";
 const removeNote =
-  "Player records stay. Anyone with a payment on record is marked withdrawn and can't be added to this event again. Nobody is refunded.";
+  "Player records stay. If anyone on the team has a payment on record, the whole team is marked withdrawn, and none of them can be added to this event again. Nobody is refunded.";
 type Notice = { at: ActionPlace; text: string; warn?: boolean };
 const NO_REGS: WaitlistReg[] = [];
 

@@ -302,7 +302,7 @@ test("a refused team removal leaves the games and says so on screen", async ({ p
 test("when only one of a paid pair can be taken out, the games still go", async ({ page }) => {
   const calls = await open(page, { matches: [MATCH], hasPayment: true, paidSince: ["r-i"] });
   await row(page, "Hal Half").getByRole("button", { name: "Remove" }).click();
-  await expect(page.getByRole("dialog")).toContainText("Anyone with a payment on record is marked withdrawn and can't be added to this event again.");
+  await expect(page.getByRole("dialog")).toContainText("If anyone on the team has a payment on record, the whole team is marked withdrawn, and none of them can be added to this event again.");
   await page.getByRole("dialog").getByRole("button", { name: "Remove team" }).click();
   await expect(page.getByText(/One of the two players was taken out and the team's games were deleted, but the other is still here/).first()).toBeVisible();
   expect(calls.filter((c) => c.method === "DELETE" && c.url.includes("/matches"))).toHaveLength(1);

@@ -69,3 +69,22 @@ test("briefing: failed send is shown plainly and can be retried (phone)", async 
   await page.getByRole("button", { name: "Send now" }).click();
   await expect(page.getByRole("status").filter({ hasText: "on its way to 3 players" })).toBeVisible();
 });
+
+test("briefing: partial send failure un-ticks consent; Send explains why it is off (phone)", async ({ page }) => {
+  await setup(page, (mode) =>
+    mode === "preview" ? { status: 200, body: OK_PREVIEW }
+    : mode === "test" ? { status: 500, body: { error: "Test mail failed." } }
+    : { status: 200, body: { sent: 2, failed: 1, detail: "bounced" } });
+  await page.goto("/admin/demo/tournaments/winter-open/briefing");
+  await expect(page.locator('iframe[title="Email preview"]')).toBeVisible();
+  await expect(page.getByText("Tick the box above to send.")).toBeVisible();
+  await page.getByRole("button", { name: /Send me a test/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Test email failed" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send to 3 players" })).toBeDisabled();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Send to 3 players" }).click();
+  await page.getByRole("button", { name: "Send now" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "1 could not be reached" })).toBeVisible();
+  await expect(page.getByRole("checkbox")).not.toBeChecked();
+  await expect(page.getByRole("button", { name: /Send to 3 players/ })).toBeDisabled();
+});

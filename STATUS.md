@@ -4981,3 +4981,5 @@ Admin "Share shortcuts" page per tournament (Create / list / change destination 
 
 ## 2026-12-30 — share shortcuts rework (PR #1509)
 Reviewer found the edit button said "Save" but spec/PR said "Save destination"; renamed the button. Design verdict PASS committed. Next: reviewer re-review; run share-links e2e once preview has the table.
+## 2026-12-30 — Briefing page: preview-failure and send states (#1510)
+Preview failure now shows plain text + "Try again" (no blank pane; stale frame dimmed); real send shows in-progress, success, failure (partial failure no longer also claims success) and "Try sending again". Phone e2e added. Next: review.

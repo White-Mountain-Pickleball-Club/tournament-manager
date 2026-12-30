@@ -14,7 +14,6 @@ critic: fresh-context subagent (D-0065)
 (none)
 
 ## Owned elsewhere
-(none)
 
 ## Notes (non-blocking)
 - All six findings from c45cb866fff71c1a are fixed in the render: test failure shows its own "Test email failed" alert and leaves the Send label alone; with a stale preview Send is disabled and says why; a partial send un-ticks consent; the success banner is in the viewport beside Send at 390; a reason line sits under every disabled Send; Try again is replaced by "Fix the highlighted field above" when waiver or reply-to is invalid.

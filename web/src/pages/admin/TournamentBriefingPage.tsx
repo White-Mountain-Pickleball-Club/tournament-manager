@@ -73,7 +73,10 @@ export default function TournamentBriefingPage() {
   const [confirming, setConfirming] = useState(false);
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [testError, setTestError] = useState<string | null>(null);
   const [sentMsg, setSentMsg] = useState<string | null>(null);
+  // Bumped by "Try again" so a failed preview reloads immediately.
+  const [previewTry, setPreviewTry] = useState(0);
 
   // Start times are stored without a time zone; the email formats them in
   // this browser's zone and says so, so the organizer sends from where the
@@ -131,6 +134,7 @@ export default function TournamentBriefingPage() {
 
   // Live preview, debounced so typing notes doesn't hammer the function.
   const previewSeq = useRef(0);
+  const retryNow = useRef(false);
   useEffect(() => {
     if (!tournament || !waiverValid || !replyToValid) return;
     const seq = ++previewSeq.current;
@@ -147,25 +151,42 @@ export default function TournamentBriefingPage() {
         setPreview(data as Preview);
       }
       setPreviewLoading(false);
-    }, 500);
+    }, retryNow.current ? 0 : 500);
+    retryNow.current = false;
     return () => window.clearTimeout(handle);
-  }, [tournament, payload, waiverValid, replyToValid]);
+  }, [tournament, payload, waiverValid, replyToValid, previewTry]);
+
+  const retryPreview = () => {
+    setPreviewError(null);
+    retryNow.current = true;
+    setPreviewTry((n) => n + 1);
+  };
 
   const recipientCount = preview?.recipientCount ?? 0;
   const canSend =
     !!tournament && subject.trim().length > 0 && consent && recipientCount > 0 &&
-    replyToValid && waiverValid && !sending;
+    replyToValid && waiverValid && !sending && !previewError;
+  const fieldsValid = replyToValid && waiverValid;
+  // Why Send is greyed out, in plain words, shown beside the button.
+  const sendBlockedReason = sending || canSend ? null
+    : !preview ? (previewError ? "Send is unavailable until the preview loads." : "Send is unavailable until the preview has loaded.")
+    : previewError ? "Send is unavailable while the preview is out of date. Try again above."
+    : !fieldsValid ? "Fix the highlighted field above to send."
+    : subject.trim().length === 0 ? "Add a subject to send."
+    : recipientCount === 0 ? "No registered player has an email address to send to."
+    : !consent ? "Tick the box above to send."
+    : null;
 
   const sendTest = async () => {
     setTesting(true);
     setTestMsg(null);
-    setSendError(null);
+    setTestError(null);
     try {
       const { data, error } = await supabase.functions.invoke(FN, {
         body: { ...payload, mode: "test" },
       });
       if (error) {
-        setSendError(await readFnError(error));
+        setTestError(await readFnError(error));
         return;
       }
       setTestMsg(`Test sent to ${(data as { sentTo?: string })?.sentTo ?? "you"}. Check your inbox.`);
@@ -175,8 +196,12 @@ export default function TournamentBriefingPage() {
   };
 
   const send = async () => {
+    if (sending) return;
     setSending(true);
     setSendError(null);
+    setSentMsg(null);
+    setTestMsg(null);
+    setTestError(null);
     try {
       const { data, error } = await supabase.functions.invoke(FN, {
         body: { ...payload, mode: "send", consent: true },
@@ -188,7 +213,9 @@ export default function TournamentBriefingPage() {
       const d = data as { sent?: number; recipientCount?: number; failed?: number; detail?: string };
       const n = d?.sent ?? recipientCount;
       if (d?.failed) {
-        setSendError(`Sent to ${n} player${n === 1 ? "" : "s"}, but ${d.failed} failed: ${d.detail ?? "unknown error"}`);
+        setSendError(`Sent to ${n} player${n === 1 ? "" : "s"}, but ${d.failed} could not be reached (${d.detail ?? "unknown error"}). Check the Email → History tab before sending again.`);
+        setConsent(false);
+        return;
       }
       setSentMsg(`Your briefing is on its way to ${n} player${n === 1 ? "" : "s"}. Track delivery on the Email → History tab.`);
       setConsent(false);
@@ -220,13 +247,6 @@ export default function TournamentBriefingPage() {
         early, warm-up rules, what to bring, plus anything you add below.
       </p>
 
-      {sentMsg && (
-        <div style={{ ...statusPanelStyle("success"), marginBottom: 16 }} role="status">
-          {sentMsg}{" "}
-          <Link to={`/admin/${org.slug}/email?tab=history`} style={{ color: "inherit" }}>Open History</Link>
-        </div>
-      )}
-
       {/* Who gets it + readiness */}
       <div style={{ ...panelWrap, marginBottom: 16 }}>
         <div style={{ ...fieldLabel, marginBottom: 8 }}>Who gets it</div>
@@ -246,7 +266,7 @@ export default function TournamentBriefingPage() {
             </p>
           </>
         ) : (
-          <div style={{ fontSize: 14, color: inkMuted }}>{previewError ?? "Counting players…"}</div>
+          <div style={{ fontSize: 14, color: inkMuted }}>{previewError ? "Couldn't count players. See the preview section below to try again." : "Counting players…"}</div>
         )}
         {missingStart.length > 0 && (
           <div style={{ ...statusPanelStyle("warn"), marginTop: 12, fontSize: 13 }} role="status">
@@ -332,16 +352,34 @@ export default function TournamentBriefingPage() {
           <span style={{ fontSize: 12, color: inkMuted }}>{previewLoading ? "Updating…" : ""}</span>
         </div>
         {previewError && (
-          <div style={{ ...statusPanelStyle("danger"), marginBottom: 10 }} role="alert">{previewError}</div>
+          <div style={{ ...statusPanelStyle("danger"), marginBottom: 10 }} role="alert">
+            <div>
+              {preview
+                ? `Couldn't update the preview: ${previewError} The preview below is out of date.`
+                : `Couldn't build the preview: ${previewError}`}
+            </div>
+            {fieldsValid ? (
+              <button
+                type="button"
+                style={{ ...ctaSecondaryStyle, minHeight: 44, marginTop: 10 }}
+                disabled={previewLoading}
+                onClick={retryPreview}
+              >
+                {previewLoading ? "Trying…" : "Try again"}
+              </button>
+            ) : (
+              <div style={{ marginTop: 8, fontSize: 13 }}>Fix the highlighted field above, then the preview updates.</div>
+            )}
+          </div>
         )}
         {preview ? (
           <iframe
             title="Email preview"
             sandbox=""
             srcDoc={preview.html}
-            style={{ width: "100%", height: 720, border: `1px solid ${rule}`, borderRadius: 8, background: "#fff" }}
+            style={{ width: "100%", height: 720, border: `1px solid ${rule}`, borderRadius: 8, background: "#fff", opacity: previewError ? 0.5 : 1 }}
           />
-        ) : (
+        ) : previewError ? null : (
           <div style={{ padding: 28, textAlign: "center", color: inkMuted, background: cream, borderRadius: 8 }}>
             Building the preview…
           </div>
@@ -358,8 +396,22 @@ export default function TournamentBriefingPage() {
           <span>I've checked the preview and the start times are right. This goes to every registered player and can't be unsent.</span>
         </label>
 
+        {sentMsg && (
+          <div style={{ ...statusPanelStyle("success"), marginBottom: 12 }} role="status">
+            {sentMsg}{" "}
+            <Link to={`/admin/${org.slug}/email?tab=history`} style={{ color: "inherit" }}>Open History</Link>
+          </div>
+        )}
+        {sending && (
+          <div style={{ fontSize: 13, color: inkSoft, marginBottom: 12 }} role="status">
+            Sending to {recipientCount} player{recipientCount === 1 ? "" : "s"}… keep this page open.
+          </div>
+        )}
         {sendError && (
           <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">{sendError}</div>
+        )}
+        {testError && (
+          <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">Test email failed: {testError}</div>
         )}
         {testMsg && (
           <div style={{ fontSize: 13, color: courtGreen, fontWeight: 600, marginBottom: 12 }} role="status">✓ {testMsg}</div>
@@ -380,9 +432,12 @@ export default function TournamentBriefingPage() {
             disabled={!canSend}
             onClick={() => setConfirming(true)}
           >
-            {sending ? "Sending…" : `Send to ${recipientCount} player${recipientCount === 1 ? "" : "s"}`}
+            {sending ? "Sending…" : sendError && consent ? "Try sending again" : `Send to ${recipientCount} player${recipientCount === 1 ? "" : "s"}`}
           </button>
         </div>
+        {sendBlockedReason && (
+          <p style={{ fontSize: 13, color: inkSoft, margin: "10px 0 0", lineHeight: 1.5 }}>{sendBlockedReason}</p>
+        )}
       </div>
 
       {confirming && (

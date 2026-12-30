@@ -5006,3 +5006,5 @@ Reviewer found the edit button said "Save" but spec/PR said "Save destination"; 
 - Merged `origin/main` into the PR branch (clean). Design hash moved (App.tsx gained share-link routes); critic re-render FAILed at 390 (offer pill/"Has games" note squeezed by wrapped action buttons) — fixed with `minWidth: 160` on the team-name cell when offered; re-render PASS (`.design/verdicts/2118f22ebfaeb4d5.md`, FAIL `b314d0ddbd5bac65.md` kept). Fixed a strict-mode selector in `mock-admin-waitlist-manage.spec.ts`.
 - Verified: typecheck, build, 591 unit tests, 297 mock/phone specs pass.
 - Next: reviewer re-review. Open item for Ron/daemon: no PR-triggered phone check exists (D-0047).
+## 2026-12-30 — Briefing page: preview-failure and send states (#1510)
+Preview failure now shows plain text + "Try again" (no blank pane; stale frame dimmed); real send shows in-progress, success, failure (partial failure no longer also claims success) and "Try sending again". Phone e2e added. Next: review.

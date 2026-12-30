@@ -78,7 +78,7 @@ test("briefing: partial send failure un-ticks consent; Send explains why it is o
   await page.goto("/admin/demo/tournaments/winter-open/briefing");
   await expect(page.locator('iframe[title="Email preview"]')).toBeVisible();
   await expect(page.getByText("Tick the box above to send.")).toBeVisible();
-  await page.getByRole("button", { name: /Send me a test/ }).click();
+  await page.getByRole("button", { name: "Send test" }).click();
   await expect(page.getByRole("alert").filter({ hasText: "Test email failed" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send to 3 players" })).toBeDisabled();
   await page.getByRole("checkbox").check();

@@ -185,7 +185,7 @@ export default function ShareLinksPage() {
         {editing === "new" ? "New shortcut" : "Edit shortcut"}
       </h2>
       {formError && <ActionError message={formError} />}
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <fieldset disabled={busy} style={{ border: 0, margin: 0, padding: 0, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
         <label style={labelStyle}>
           Name (the web address)
           {editing === "new" ? (
@@ -234,7 +234,7 @@ export default function ShareLinksPage() {
             maxLength={120}
           />
         </label>
-      </div>
+      </fieldset>
       <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
         <button type="submit" disabled={busy} style={primaryBtn}>
           {busy ? "Saving…" : editing === "new" ? "Create shortcut" : "Save"}
@@ -253,7 +253,7 @@ export default function ShareLinksPage() {
       <p style={{ margin: "0 0 20px", fontSize: 13, color: "#6b7280" }}>
         {links.length === 0
           ? "Make a short link for this tournament. Once it's made you can copy it, share it on Facebook or by text, and change where it goes later."
-          : "Use Copy link, Share on Facebook or Share by text to post it. Use Change destination, Turn off or Delete to manage it. Posts already out follow the new destination."}
+          : "Use Copy link, Share on Facebook or Share by text to post it. Use Change destination, Turn off, Turn on or Delete to manage it. Posts already out follow the new destination."}
       </p>
 
       {editing === "new" && form}
@@ -277,7 +277,7 @@ export default function ShareLinksPage() {
                   <span style={l.active ? onBadge : offBadge}>{l.active ? "On" : "Off"}</span>
                 </div>
                 <div style={{ fontSize: 13, color: "#555", margin: "4px 0" }}>
-                  {l.active ? "Goes to" : "Turned off — opens the tournament page instead of"}: <strong>{destLabel}</strong>
+                  {l.active ? <>Goes to: <strong>{destLabel}</strong></> : <>Turned off. Opens the tournament page, not <strong>{destLabel}</strong>.</>}
                 </div>
                 <div style={{ fontSize: 12, color: "#6b7280" }}>
                   {l.click_count} {l.click_count === 1 ? "click" : "clicks"}

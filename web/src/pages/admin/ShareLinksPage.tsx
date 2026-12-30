@@ -255,7 +255,7 @@ export default function ShareLinksPage() {
       </fieldset>
       <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
         <button type="submit" disabled={busy} style={primaryBtn}>
-          {busy ? "Saving…" : editing === "new" ? "Create shortcut" : "Save"}
+          {busy ? "Saving…" : editing === "new" ? "Create shortcut" : "Save destination"}
         </button>
         <button type="button" onClick={closeForm} disabled={busy} style={secondaryBtn}>Cancel</button>
       </div>

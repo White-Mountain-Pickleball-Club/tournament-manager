@@ -6,6 +6,7 @@ import { useResults } from "../../hooks/useResults";
 import { loadReason, refusal } from "../../lib/refused";
 import { ActionError } from "../../components/ActionError";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { ActionMenu } from "../../components/ActionMenu";
 import {
   DESTINATIONS,
   cleanSlug,
@@ -108,7 +109,7 @@ export default function ShareLinksPage() {
   const closeForm = () => {
     const id = editing;
     setEditing(null);
-    if (id && id !== "new") window.setTimeout(() => document.getElementById(`share-edit-${id}`)?.focus(), 0);
+    if (id && id !== "new") window.setTimeout(() => document.querySelector<HTMLElement>(`.share-more-${id}`)?.focus(), 0);
   };
   const startNew = () => { setDraft(emptyDraft()); setFormError(null); setEditing("new"); };
   const startEdit = (l: ShareLink) => {
@@ -264,9 +265,14 @@ export default function ShareLinksPage() {
       <p style={{ margin: "0 0 20px", fontSize: 13, color: "#6b7280" }}>
         {links.length === 0
           ? "Make a short link for this tournament. Once it's made you can copy it, share it on Facebook or by text, and change where it goes later."
-          : "Use Copy link, Share on Facebook or Share by text to post it. Use Change destination, Turn off, Turn on or Delete to manage it. Posts already out follow the new destination."}
+          : "Use Copy link, Share on Facebook or Share by text to post it. Use Manage to change its destination, turn it off or on, or delete it. Posts already out follow the new destination."}
       </p>
 
+      {editing !== null && editing !== "new" && (
+        <p style={{ margin: "0 0 12px", fontSize: 13, color: "#6b7280" }}>
+          Finish or cancel this edit before changing another shortcut.
+        </p>
+      )}
       {editing === "new" && form}
 
       {links.length === 0 && editing === null ? (
@@ -301,11 +307,17 @@ export default function ShareLinksPage() {
                   </a>
                   <button onClick={() => copy(url)} style={secondaryBtn}>Copy link</button>
                   <a href={textShareUrl(url, message)} style={{ ...secondaryBtn, ...linkBtn }}>Share by text</a>
-                  <button id={`share-edit-${l.id}`} onClick={() => startEdit(l)} disabled={editing !== null || busyRows.length > 0} style={editing !== null || busyRows.length > 0 ? { ...rowActionBtn, ...dimmed } : rowActionBtn}>Change destination</button>
-                  <button onClick={() => setActive(l, !l.active)} disabled={busyRows.includes(l.id)} style={busyRows.includes(l.id) ? { ...rowActionBtn, ...dimmed } : rowActionBtn}>
-                    {busyRows.includes(l.id) ? "Saving…" : l.active ? "Turn off" : "Turn on"}
-                  </button>
-                  <button onClick={() => setPendingDelete(l)} disabled={busyRows.includes(l.id)} style={busyRows.includes(l.id) ? { ...rowDeleteBtn, ...dimmed } : rowDeleteBtn}>{busyRows.includes(l.id) ? "Working…" : "Delete"}</button>
+                  <ActionMenu
+                    label="Manage"
+                    triggerClassName={`share-more-${l.id}`}
+                    triggerStyle={rowActionBtn}
+                    items={[
+                      { kind: "action", label: "Change destination", onSelect: () => startEdit(l), disabled: editing !== null || busyRows.length > 0 },
+                      { kind: "action", label: busyRows.includes(l.id) ? "Saving…" : l.active ? "Turn off" : "Turn on", onSelect: () => void setActive(l, !l.active), disabled: busyRows.includes(l.id) },
+                      { kind: "separator" },
+                      { kind: "action", label: "Delete", danger: true, onSelect: () => setPendingDelete(l), disabled: busyRows.includes(l.id) },
+                    ]}
+                  />
                 </div>
               </div>
             );
@@ -313,9 +325,6 @@ export default function ShareLinksPage() {
         </div>
       )}
 
-      {editing !== null && links.length > 0 && editing !== "new" && (
-        <p style={{ fontSize: 12, color: "#6b7280" }}>Finish or cancel the open edit to change another shortcut.</p>
-      )}
       {notices}
       {pendingDelete && (
         <ConfirmModal
@@ -339,8 +348,6 @@ const btnBase: CSSProperties = { minHeight: 44, padding: "6px 16px", borderRadiu
 const primaryBtn: CSSProperties = { ...btnBase, background: "#2563eb", color: "#fff", border: "none", fontWeight: 500 };
 const secondaryBtn: CSSProperties = { ...btnBase, background: "#fff", color: "#555", border: "1px solid #8a8a8a" };
 const linkBtn: CSSProperties = { display: "inline-flex", alignItems: "center", textDecoration: "none" };
-const dimmed: CSSProperties = { opacity: 0.5, cursor: "not-allowed" };
 const rowActionBtn: CSSProperties = { ...btnBase, padding: "4px 12px", background: "#fff", color: "#2563eb", border: "1px solid #2563eb", fontSize: 12 };
-const rowDeleteBtn: CSSProperties = { ...btnBase, padding: "4px 12px", background: "#fff", color: "#dc2626", border: "1px solid #dc2626", fontSize: 12 };
 const onBadge: CSSProperties = { padding: "2px 6px", background: "#dcfce7", color: "#166534", borderRadius: 4, fontSize: 11, fontWeight: 500 };
 const offBadge: CSSProperties = { padding: "2px 6px", background: "#f3f4f6", color: "#4b5563", borderRadius: 4, fontSize: 11, fontWeight: 500 };

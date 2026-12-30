@@ -30,15 +30,17 @@ test("create → repoint → click lands on the new target; off → tournament p
 
   // Repoint to Results; the same short link now follows.
   await page.goto(`/admin/${SEED.orgSlug}/tournaments/${SEED.tournamentSlug}/share`);
-  await page.getByRole("button", { name: "Change destination" }).first().click();
+  await page.getByRole("button", { name: "Manage" }).first().click();
+  await page.getByRole("menuitem", { name: "Change destination" }).click();
   await page.getByLabel("Where it goes").selectOption({ label: "Brackets & results" });
-  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: "Save destination" }).click();
   await page.goto(`/s/${slug}`);
   await page.waitForURL(`**${base}/results`);
 
   // Turn off → tournament home, never an error.
   await page.goto(`/admin/${SEED.orgSlug}/tournaments/${SEED.tournamentSlug}/share`);
-  await page.getByRole("button", { name: "Turn off" }).first().click();
+  await page.getByRole("button", { name: "Manage" }).first().click();
+  await page.getByRole("menuitem", { name: "Turn off" }).click();
   await expect(page.getByText("Off", { exact: true })).toBeVisible();
   await page.goto(`/s/${slug}`);
   await page.waitForURL((u) => u.pathname === base);

@@ -4996,3 +4996,8 @@ Waitlist rows show "Resend invite to X" per emailed, unanswered invite (page onl
 
 ## 2026-12-29 — #1490 rebased onto main (Builder rework)
 Merged main into the #1489 branch; resolved EventQueue/TournamentWaitlistPage conflicts (kept both ResendInviteButtons and teamCountFor; merged the waitlist blurb). Typecheck+build green; fresh design verdict PASS (6339d92ae657ddb6). Next: reviewer re-review; phone-check-on-PR escalation still open for Ron/daemon.
+## 2026-12-30 — Share shortcuts with a changeable target (#1502, Builder)
+Admin "Share shortcuts" page per tournament (Create / list / change destination / turn off / delete, click counts, Facebook / copy / text buttons) and a public `/s/<name>` page that counts the click and follows the stored destination (turned-off → tournament page; unknown → site home). Two PRs: [DB] `share_links` table + `follow_share_link()` (destination is a CHECK-constrained in-app path, never a URL), then [UX]. Design critic passed on the 8th round. Limitation: the redirect runs in the browser, so crawlers that don't run JS (Facebook's link preview) see the site shell, not the tournament preview — a Worker-side redirect is the follow-up if that matters. Next: merge DB PR, apply, then validate UX on preview; phone check at 390 not run (needs the table live).
+
+## 2026-12-30 — share shortcuts rework (PR #1509)
+Reviewer found the edit button said "Save" but spec/PR said "Save destination"; renamed the button. Design verdict PASS committed. Next: reviewer re-review; run share-links e2e once preview has the table.

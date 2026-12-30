@@ -70,6 +70,8 @@ import TvStandingsPage from "./pages/public/TvStandingsPage";
 import { isTvPath } from "./lib/tvBoard";
 import TournamentRecapPage from "./pages/public/TournamentRecapPage";
 import CreditLandingPage from "./pages/public/CreditLandingPage";
+import ShareLinkRedirectPage from "./pages/public/ShareLinkRedirectPage";
+import ShareLinksPage from "./pages/admin/ShareLinksPage";
 import MyTournamentsPage from "./pages/public/MyTournamentsPage";
 import PartnerInvitesPage from "./pages/public/PartnerInvitesPage";
 import RegisterPage from "./pages/public/RegisterPage";
@@ -259,6 +261,7 @@ export default function App() {
       {/* $20-credit landing page the recap CTA points at (#1114). Org-scoped
           (not tournament-scoped) since the credit is good on any of the
           org's tournaments. */}
+      <Route path="/s/:slug" element={<ShareLinkRedirectPage />} />
       <Route path="/t/:orgSlug/credit" element={<CreditLandingPage />} />
       <Route
         path="/t/:orgSlug/:tournamentSlug/contact"
@@ -525,6 +528,10 @@ export default function App() {
           <Route
             path="coupons"
             element={<TournamentCouponsPage />}
+          />
+          <Route
+            path="share"
+            element={<ShareLinksPage />}
           />
           <Route
             path="donations"

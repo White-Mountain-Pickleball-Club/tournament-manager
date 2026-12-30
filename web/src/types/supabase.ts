@@ -2322,6 +2322,64 @@ export type Database = {
         }
         Relationships: []
       }
+      share_links: {
+        Row: {
+          active: boolean
+          click_count: number
+          created_at: string
+          created_by: string | null
+          id: string
+          label: string
+          organization_id: string
+          slug: string
+          target_path: string
+          tournament_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          click_count?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          label?: string
+          organization_id: string
+          slug: string
+          target_path: string
+          tournament_id: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          click_count?: number
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          label?: string
+          organization_id?: string
+          slug?: string
+          target_path?: string
+          tournament_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "share_links_organization_id_fkey"
+            columns: ["organization_id"]
+            isOneToOne: false
+            referencedRelation: "organizations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "share_links_tournament_id_fkey"
+            columns: ["tournament_id"]
+            isOneToOne: false
+            referencedRelation: "tournaments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tournament_change_requests: {
         Row: {
           created_at: string
@@ -2787,6 +2845,7 @@ export type Database = {
         Returns: boolean
       }
       find_user_by_email: { Args: { p_email: string }; Returns: string }
+      follow_share_link: { Args: { p_slug: string }; Returns: string }
       format_rating: { Args: { n: number }; Returns: string }
       get_invite_context: {
         Args: { p_token: string }

@@ -108,6 +108,7 @@ export type ToolContext = {
 };
 
 export type ToolId =
+  | "share-links"
   | "continue-setup"
   | "review-publish"
   | "publish"
@@ -182,6 +183,7 @@ export function allTools(c: ToolContext): Tool[] {
   add({ id: "change-requests", label: "Change requests", to: `${base}/change-requests`, group: "signups", count: c.changeRequests }, true);
   add({ id: "donations", label: "Donations", to: `${base}/donations`, group: "signups" }, c.acceptsDonations);
   add({ id: "public-page", label: "Public page", group: "signups" }, isPublicStatus);
+  add({ id: "share-links", label: "Share shortcuts", to: `${base}/share`, group: "signups" }, isPublicStatus);
   add({ id: "close-registration", label: "Close registration", action: "close", group: "signups" }, status === "published");
   add({ id: "schedule", label: "Schedule", to: `${base}/schedule`, group: "setup" });
   add({ id: "checkin", label: "Check-in", to: `${base}/checkin`, group: "setup" });

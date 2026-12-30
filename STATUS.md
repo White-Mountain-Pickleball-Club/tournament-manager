@@ -4983,3 +4983,6 @@ Admin "Share shortcuts" page per tournament (Create / list / change destination 
 Reviewer found the edit button said "Save" but spec/PR said "Save destination"; renamed the button. Design verdict PASS committed. Next: reviewer re-review; run share-links e2e once preview has the table.
 ## 2026-12-30 — Briefing page: preview-failure and send states (#1510)
 Preview failure now shows plain text + "Try again" (no blank pane; stale frame dimmed); real send shows in-progress, success, failure (partial failure no longer also claims success) and "Try sending again". Phone e2e added. Next: review.
+
+## 2026-12-30 — Briefing page: three-way Send test control (#1504)
+Test-send control on the Player briefing page now offers me / all admins / a typed address (server side already on main). Result sits inside the test box; real Send is held while a test runs. Phone e2e added. Next: review + merge.

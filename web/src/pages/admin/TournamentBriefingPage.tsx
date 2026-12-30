@@ -167,10 +167,11 @@ export default function TournamentBriefingPage() {
   const recipientCount = preview?.recipientCount ?? 0;
   const canSend =
     !!tournament && subject.trim().length > 0 && consent && recipientCount > 0 &&
-    replyToValid && waiverValid && !sending && !previewError;
+    replyToValid && waiverValid && !sending && !testing && !previewError;
   const fieldsValid = replyToValid && waiverValid;
   // Why Send is greyed out, in plain words, shown beside the button.
   const sendBlockedReason = sending || canSend ? null
+    : testing ? "Wait for the test to finish."
     : !preview ? (previewError ? "Send is unavailable until the preview loads." : "Send is unavailable until the preview has loaded.")
     : previewError ? "Send is unavailable while the preview is out of date. Try again above."
     : !fieldsValid ? "Fix the highlighted field above to send."
@@ -422,13 +423,6 @@ export default function TournamentBriefingPage() {
         {sendError && (
           <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">{sendError}</div>
         )}
-        {testError && (
-          <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">Test email failed: {testError}</div>
-        )}
-        {testMsg && (
-          <div style={{ fontSize: 13, color: courtGreen, fontWeight: 600, marginBottom: 12 }} role="status">✓ {testMsg}</div>
-        )}
-
         <fieldset style={{ border: `1px solid ${rule}`, borderRadius: 8, padding: "10px 14px", margin: "0 0 14px", minWidth: 0 }}>
           <legend style={{ ...fieldLabel, padding: "0 6px" }}>Send a test first (players are never emailed)</legend>
           {([
@@ -475,6 +469,12 @@ export default function TournamentBriefingPage() {
           >
             {testing ? "Sending test…" : "Send test"}
           </button>
+        {testError && (
+            <div style={{ ...statusPanelStyle("danger"), marginTop: 10, marginBottom: 0 }} role="alert">Test email failed: {testError}</div>
+          )}
+          {testMsg && (
+            <div style={{ fontSize: 13, color: courtGreen, fontWeight: 600, marginTop: 10, marginBottom: 0 }} role="status">✓ {testMsg}</div>
+          )}
         </fieldset>
 
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

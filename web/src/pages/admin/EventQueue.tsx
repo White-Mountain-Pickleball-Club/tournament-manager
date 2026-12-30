@@ -31,6 +31,7 @@ import {
   type WaitlistReg,
 } from "../../lib/waitlist";
 import { partnerLine } from "../../lib/partnerLine";
+import { ResendInviteButtons } from "./ResendInviteButtons";
 import { fieldLabel } from "./contactsUi";
 import {
   ink,
@@ -219,6 +220,11 @@ export function QueueView({
             </div>
             {isDoubles && e.regs.length === 1 && r.partner_status !== "confirmed" && (
               <PartnerLine text={partnerLine(r, r.players?.first_name, pendingInvites)} />
+            )}
+            {!inBracket && isDoubles && e.regs.length === 1 && r.partner_status !== "confirmed" && (
+              <ResendInviteButtons
+                invites={pendingInvites?.get(`${r.event_id}|${r.player_id}`)?.invites ?? []}
+              />
             )}
           </div>
         </div>

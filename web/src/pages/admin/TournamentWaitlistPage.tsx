@@ -158,8 +158,9 @@ export default function TournamentWaitlistPage() {
       >
         <strong>{totalWaiting}</strong> player{totalWaiting === 1 ? "" : "s"}{" "}
         waiting across {events.length} event{events.length === 1 ? "" : "s"}.
-        Offer a spot, edit, reorder or remove anyone in line, or take back an
-        offer that hasn't been paid. An offered player gets an email with a
+        Offer a spot, edit, reorder or remove anyone in line, take back an
+        offer that hasn't been paid, or resend a partner invite that hasn't
+        been answered. An offered player gets an email with a
         link to pay and claim the spot.
       </p>
 

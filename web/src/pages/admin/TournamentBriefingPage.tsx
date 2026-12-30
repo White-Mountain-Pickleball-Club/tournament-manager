@@ -74,6 +74,8 @@ export default function TournamentBriefingPage() {
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
   const [testError, setTestError] = useState<string | null>(null);
+  const [testTarget, setTestTarget] = useState<"me" | "admins" | "address">("me");
+  const [testEmail, setTestEmail] = useState("");
   const [sentMsg, setSentMsg] = useState<string | null>(null);
   // Bumped by "Try again" so a failed preview reloads immediately.
   const [previewTry, setPreviewTry] = useState(0);
@@ -165,10 +167,11 @@ export default function TournamentBriefingPage() {
   const recipientCount = preview?.recipientCount ?? 0;
   const canSend =
     !!tournament && subject.trim().length > 0 && consent && recipientCount > 0 &&
-    replyToValid && waiverValid && !sending && !previewError;
+    replyToValid && waiverValid && !sending && !testing && !previewError;
   const fieldsValid = replyToValid && waiverValid;
   // Why Send is greyed out, in plain words, shown beside the button.
   const sendBlockedReason = sending || canSend ? null
+    : testing ? "Wait for the test to finish."
     : !preview ? (previewError ? "Send is unavailable until the preview loads." : "Send is unavailable until the preview has loaded.")
     : previewError ? "Send is unavailable while the preview is out of date. Try again above."
     : !fieldsValid ? "Fix the highlighted field above to send."
@@ -177,19 +180,29 @@ export default function TournamentBriefingPage() {
     : !consent ? "Tick the box above to send."
     : null;
 
+  const testEmailTrimmed = testEmail.trim();
+  const testEmailOk = testTarget !== "address" || EMAIL_RE.test(testEmailTrimmed);
+
   const sendTest = async () => {
     setTesting(true);
     setTestMsg(null);
     setTestError(null);
     try {
       const { data, error } = await supabase.functions.invoke(FN, {
-        body: { ...payload, mode: "test" },
+        body: {
+          ...payload,
+          mode: "test",
+          testTarget,
+          ...(testTarget === "address" ? { testEmail: testEmailTrimmed } : {}),
+        },
       });
       if (error) {
-        setTestError(await readFnError(error));
+        setTestError(friendlyTestError(await readFnError(error)));
         return;
       }
-      setTestMsg(`Test sent to ${(data as { sentTo?: string })?.sentTo ?? "you"}. Check your inbox.`);
+      const d = data as { sentTo?: string; sentToAll?: string[] };
+      const list = d?.sentToAll?.length ? d.sentToAll.join(", ") : d?.sentTo ?? "you";
+      setTestMsg(`Test sent to ${list}. No players were emailed.`);
     } finally {
       setTesting(false);
     }
@@ -410,22 +423,61 @@ export default function TournamentBriefingPage() {
         {sendError && (
           <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">{sendError}</div>
         )}
-        {testError && (
-          <div style={{ ...statusPanelStyle("danger"), marginBottom: 12 }} role="alert">Test email failed: {testError}</div>
-        )}
-        {testMsg && (
-          <div style={{ fontSize: 13, color: courtGreen, fontWeight: 600, marginBottom: 12 }} role="status">✓ {testMsg}</div>
-        )}
-
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <fieldset style={{ border: `1px solid ${rule}`, borderRadius: 8, padding: "10px 14px", margin: "0 0 14px", minWidth: 0 }}>
+          <legend style={{ ...fieldLabel, padding: "0 6px" }}>Send a test first (players are never emailed)</legend>
+          {([
+            ["me", `Me (${user?.email ?? "signed-in admin"})`],
+            ["admins", "All admins (everyone on this club's team)"],
+            ["address", "Another email address"],
+          ] as const).map(([val, label]) => (
+            <label key={val} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, minHeight: 44, cursor: "pointer" }}>
+              <input
+                type="radio"
+                name="briefing-test-target"
+                disabled={testing}
+                style={{ flexShrink: 0 }}
+                checked={testTarget === val}
+                onChange={() => { setTestTarget(val); setTestMsg(null); setTestError(null); }}
+              />
+              <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{label}</span>
+            </label>
+          ))}
+          {testTarget === "address" && (
+            <>
+              <label style={fieldLabel} htmlFor="briefing-test-email">Test email address</label>
+              <input
+                id="briefing-test-email"
+                disabled={testing}
+                type="email"
+                value={testEmail}
+                onChange={(e) => { setTestEmail(e.target.value); setTestMsg(null); setTestError(null); }}
+                placeholder="name@example.com"
+                style={{ ...inputStyle, minHeight: 44, marginBottom: 6, ...(testEmailOk || !testEmailTrimmed ? null : { borderColor: "#c0392b" }) }}
+              />
+              {!testEmailTrimmed ? (
+                <p style={{ fontSize: 12, color: inkSoft, margin: "0 0 6px" }}>Type the address to turn on Send test.</p>
+              ) : !testEmailOk ? (
+                <p style={{ fontSize: 12, color: "#c0392b", margin: "0 0 6px" }} role="alert">Enter a valid email address.</p>
+              ) : null}
+            </>
+          )}
           <button
             type="button"
-            style={{ ...ctaSecondaryStyle, opacity: testing || !preview ? 0.6 : 1 }}
-            disabled={testing || !preview || !waiverValid || !replyToValid}
+            style={{ ...ctaSecondaryStyle, minHeight: 44, marginTop: 8, opacity: testing || !preview || !testEmailOk || (testTarget === "address" && !testEmailTrimmed) ? 0.6 : 1 }}
+            disabled={testing || sending || !preview || !waiverValid || !replyToValid || !testEmailOk || (testTarget === "address" && !testEmailTrimmed)}
             onClick={sendTest}
           >
-            {testing ? "Sending test…" : `Send me a test (${user?.email ?? "you"})`}
+            {testing ? "Sending test…" : "Send test"}
           </button>
+        {testError && (
+            <div style={{ ...statusPanelStyle("danger"), marginTop: 10, marginBottom: 0 }} role="alert">Test email failed: {testError}</div>
+          )}
+          {testMsg && (
+            <div style={{ fontSize: 13, color: courtGreen, fontWeight: 600, marginTop: 10, marginBottom: 0 }} role="status">✓ {testMsg}</div>
+          )}
+        </fieldset>
+
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
           <button
             type="button"
             style={canSend ? ctaPrimaryStyle : ctaPrimaryDisabledStyle}
@@ -463,6 +515,14 @@ export default function TournamentBriefingPage() {
       )}
     </div>
   );
+}
+
+// The function answers with machine codes; say what to do instead.
+function friendlyTestError(raw: string): string {
+  if (raw.includes("invalid_test_email")) return "That doesn't look like a valid email address. Check it and try again.";
+  if (raw.includes("no_admin_emails")) return "No admin has an email on file. Pick \u201cAnother email address\u201d instead.";
+  if (raw.includes("no_sender_email")) return "Your account has no email address. Pick \u201cAnother email address\u201d instead.";
+  return raw;
 }
 
 function MinutesField({

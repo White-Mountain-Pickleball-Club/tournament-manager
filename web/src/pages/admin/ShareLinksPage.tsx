@@ -40,6 +40,7 @@ export default function ShareLinksPage() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ShareLink | null>(null);
+  const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
@@ -128,7 +129,9 @@ export default function ShareLinksPage() {
 
   const setActive = async (l: ShareLink, active: boolean) => {
     setRowErrors((p) => ({ ...p, [l.id]: "" }));
+    setRowBusy(l.id);
     const reply = await supabase.from("share_links").update({ active }).eq("id", l.id).select("id");
+    setRowBusy(null);
     const refused = refusal(reply);
     if (refused) { setRowErrors((p) => ({ ...p, [l.id]: refused.message })); return; }
     say(active ? "Shortcut turned on." : "Shortcut turned off. It now opens the tournament page.");
@@ -139,7 +142,9 @@ export default function ShareLinksPage() {
     if (!pendingDelete) return;
     const target = pendingDelete;
     setPendingDelete(null);
+    setRowBusy(target.id);
     const reply = await supabase.from("share_links").delete().eq("id", target.id).select("id");
+    setRowBusy(null);
     const refused = refusal(reply);
     if (refused) { setRowErrors((p) => ({ ...p, [target.id]: refused.message })); return; }
     say("Shortcut deleted.");
@@ -227,13 +232,13 @@ export default function ShareLinksPage() {
         {editing === null && <button onClick={startNew} style={primaryBtn}>+ New shortcut</button>}
       </div>
       <p style={{ margin: "0 0 20px", fontSize: 13, color: "#6b7280" }}>
-        Share a short link for {tournament.name}. Change where it goes later and every post already out follows it.
+        Copy the link, share it on Facebook or by text, or change its destination later. Posts already out follow the new destination.
       </p>
 
       {editing === "new" && form}
 
       {links.length === 0 && editing === null ? (
-        <div style={{ padding: "24px 0", color: "#888", fontSize: 13 }}>
+        <div style={{ padding: "24px 0", color: "#6b7280", fontSize: 13 }}>
           No shortcuts yet. Make one, then share it on Facebook, by text, or anywhere.
         </div>
       ) : (
@@ -264,11 +269,11 @@ export default function ShareLinksPage() {
                   </a>
                   <button onClick={() => copy(url)} style={secondaryBtn}>Copy link</button>
                   <a href={textShareUrl(url, message)} style={{ ...secondaryBtn, ...linkBtn }}>Text</a>
-                  <button onClick={() => startEdit(l)} style={rowActionBtn}>Change destination</button>
-                  <button onClick={() => setActive(l, !l.active)} style={rowActionBtn}>
-                    {l.active ? "Turn off" : "Turn on"}
+                  <button onClick={() => startEdit(l)} disabled={editing !== null || rowBusy !== null} style={rowActionBtn}>Change destination</button>
+                  <button onClick={() => setActive(l, !l.active)} disabled={rowBusy === l.id} style={rowActionBtn}>
+                    {rowBusy === l.id ? "Saving…" : l.active ? "Turn off" : "Turn on"}
                   </button>
-                  <button onClick={() => setPendingDelete(l)} style={rowDeleteBtn}>Delete</button>
+                  <button onClick={() => setPendingDelete(l)} disabled={rowBusy === l.id} style={rowDeleteBtn}>{rowBusy === l.id ? "Working…" : "Delete"}</button>
                 </div>
               </div>
             );
@@ -294,12 +299,12 @@ const pageStyle: CSSProperties = { padding: "24px 16px", maxWidth: 720 };
 const cardStyle: CSSProperties = { background: "#fff", border: "1px solid #e2e8f0", borderRadius: 8, padding: 16, marginBottom: 8 };
 const labelStyle: CSSProperties = { display: "flex", flexDirection: "column", gap: 4, fontSize: 13, color: "#555", fontWeight: 500 };
 const hintStyle: CSSProperties = { fontSize: 12, color: "#6b7280", fontWeight: 400, overflowWrap: "anywhere" };
-const inputStyle: CSSProperties = { minHeight: 44, padding: "6px 10px", border: "1px solid #e2e2e2", borderRadius: 4, fontSize: 16, fontFamily: "inherit", width: "100%", boxSizing: "border-box" };
+const inputStyle: CSSProperties = { minHeight: 44, padding: "6px 10px", border: "1px solid #8a8a8a", borderRadius: 4, fontSize: 16, fontFamily: "inherit", width: "100%", boxSizing: "border-box" };
 const btnBase: CSSProperties = { minHeight: 44, padding: "6px 16px", borderRadius: 6, fontSize: 13, cursor: "pointer", fontFamily: "inherit" };
 const primaryBtn: CSSProperties = { ...btnBase, background: "#2563eb", color: "#fff", border: "none", fontWeight: 500 };
-const secondaryBtn: CSSProperties = { ...btnBase, background: "#fff", color: "#555", border: "1px solid #e2e2e2" };
+const secondaryBtn: CSSProperties = { ...btnBase, background: "#fff", color: "#555", border: "1px solid #8a8a8a" };
 const linkBtn: CSSProperties = { display: "inline-flex", alignItems: "center", textDecoration: "none" };
 const rowActionBtn: CSSProperties = { ...btnBase, padding: "4px 12px", background: "#fff", color: "#2563eb", border: "1px solid #2563eb", fontSize: 12 };
 const rowDeleteBtn: CSSProperties = { ...btnBase, padding: "4px 12px", background: "#fff", color: "#dc2626", border: "1px solid #fecaca", fontSize: 12 };
-const onBadge: CSSProperties = { padding: "2px 6px", background: "#dcfce7", color: "#16a34a", borderRadius: 4, fontSize: 11, fontWeight: 500 };
-const offBadge: CSSProperties = { padding: "2px 6px", background: "#f3f4f6", color: "#6b7280", borderRadius: 4, fontSize: 11, fontWeight: 500 };
+const onBadge: CSSProperties = { padding: "2px 6px", background: "#dcfce7", color: "#166534", borderRadius: 4, fontSize: 11, fontWeight: 500 };
+const offBadge: CSSProperties = { padding: "2px 6px", background: "#f3f4f6", color: "#4b5563", borderRadius: 4, fontSize: 11, fontWeight: 500 };

@@ -2130,7 +2130,15 @@ function TeamsSection({
                           </td>
                         )}
                         <td style={{ ...tdStyle, ...teamCell, color: inkMuted }}>{i + 1}</td>
-                        <td style={{ ...tdStyle, ...teamCell, fontWeight: 500 }}>
+                        <td
+                          style={{
+                            ...tdStyle, ...teamCell,
+                            fontWeight: 500,
+                            // Keep the offer pill + note readable on a phone: the
+                            // action buttons wrap instead of squeezing this cell.
+                            minWidth: offered ? 160 : undefined,
+                          }}
+                        >
                           <TeamLinks team={team} />
                           {noPartner && <PartnerLine text={noPartner} />}
                           {offered && <div style={{ marginTop: 4 }}>{offered.pill}</div>}

@@ -5001,3 +5001,8 @@ Admin "Share shortcuts" page per tournament (Create / list / change destination 
 
 ## 2026-12-30 — share shortcuts rework (PR #1509)
 Reviewer found the edit button said "Save" but spec/PR said "Save destination"; renamed the button. Design verdict PASS committed. Next: reviewer re-review; run share-links e2e once preview has the table.
+
+## 2026-12-30 — Builder rework on PR #1490 (issue #1489): rebase onto main
+- Merged `origin/main` into the PR branch (clean). Design hash moved (App.tsx gained share-link routes); critic re-render FAILed at 390 (offer pill/"Has games" note squeezed by wrapped action buttons) — fixed with `minWidth: 160` on the team-name cell when offered; re-render PASS (`.design/verdicts/2118f22ebfaeb4d5.md`, FAIL `b314d0ddbd5bac65.md` kept). Fixed a strict-mode selector in `mock-admin-waitlist-manage.spec.ts`.
+- Verified: typecheck, build, 591 unit tests, 297 mock/phone specs pass.
+- Next: reviewer re-review. Open item for Ron/daemon: no PR-triggered phone check exists (D-0047).

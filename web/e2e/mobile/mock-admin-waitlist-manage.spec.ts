@@ -81,7 +81,7 @@ test("pair is one row, reorder renumbers the line, no overflow at 390px", async 
 
   // Move the last player to the top: Dee → 1, Ada → 2, the pair → 3 (both rows).
   await page.getByRole("button", { name: "Move Dee Last to the top" }).click();
-  await expect(page.getByText(/Dee Last is now #1/)).toBeVisible();
+  await expect(page.getByText(/Dee Last is now #1/).first()).toBeVisible();
   const patches = writes.filter((w) => w.method === "PATCH");
   const byPos = (n: number) => patches.filter((w) => (w.body as { waitlist_position?: number }).waitlist_position === n);
   expect(byPos(1).some((w) => w.url.includes("r-4"))).toBe(true);

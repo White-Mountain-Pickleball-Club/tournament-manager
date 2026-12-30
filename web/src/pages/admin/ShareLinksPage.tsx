@@ -104,11 +104,18 @@ export default function ShareLinksPage() {
   const pathFor = (d: Draft) =>
     d.keepPath ?? targetPathFor(org.slug, tournament.slug, d.destination);
 
+  // Hand focus back to the row's own button once its form closes.
+  const closeForm = () => {
+    const id = editing;
+    setEditing(null);
+    if (id && id !== "new") window.setTimeout(() => document.getElementById(`share-edit-${id}`)?.focus(), 0);
+  };
   const startNew = () => { setDraft(emptyDraft()); setFormError(null); setEditing("new"); };
   const startEdit = (l: ShareLink) => {
     const dest = destinationOf(org.slug, tournament.slug, l.target_path);
     setDraft({ slug: l.slug, label: l.label, destination: dest ?? "home", keepPath: dest ? null : l.target_path });
     setFormError(null);
+    setRowErrors((p) => ({ ...p, [l.id]: "" }));
     setEditing(l.id);
   };
 
@@ -141,8 +148,10 @@ export default function ShareLinksPage() {
     const duplicate = reply.error?.code === "23505";
     const refused = duplicate ? { message: "That name is taken. Pick another." } : refusal(reply);
     if (refused) { setFormError(refused.message); return; }
-    say(editing === "new" ? "Shortcut created." : "Destination changed. Posts already out follow it now.");
-    setEditing(null);
+    const moved = editing !== "new" && links.find((x) => x.id === editing)?.target_path !== pathFor(draft);
+    if (editing !== "new") setRowErrors((p) => ({ ...p, [editing as string]: "" }));
+    say(editing === "new" ? "Shortcut created." : moved ? "Destination changed. Posts already out follow it now." : "Saved.");
+    closeForm();
     void load();
   };
 
@@ -161,6 +170,7 @@ export default function ShareLinksPage() {
     if (!pendingDelete) return;
     const target = pendingDelete;
     setPendingDelete(null);
+    setRowErrors((p) => ({ ...p, [target.id]: "" }));
     setBusyRow(target.id, true);
     const reply = await supabase.from("share_links").delete().eq("id", target.id).select("id");
     setBusyRow(target.id, false);
@@ -200,7 +210,7 @@ export default function ShareLinksPage() {
               autoFocus
             />
           ) : (
-            <input style={{ ...inputStyle, background: "#f3f4f6" }} value={draft.slug} readOnly />
+            <input style={{ ...inputStyle, background: "#f3f4f6" }} value={draft.slug} readOnly tabIndex={-1} />
           )}
           <span style={hintStyle}>
             {shortUrl(origin, editing === "new" ? cleanSlug(draft.slug) || "your-name" : draft.slug)}
@@ -211,6 +221,7 @@ export default function ShareLinksPage() {
           Where it goes
           <select
             style={inputStyle}
+            autoFocus={editing !== "new"}
             value={draft.keepPath ? "keep" : draft.destination}
             onChange={(e) =>
               e.target.value === "keep"
@@ -239,7 +250,7 @@ export default function ShareLinksPage() {
         <button type="submit" disabled={busy} style={primaryBtn}>
           {busy ? "Saving…" : editing === "new" ? "Create shortcut" : "Save"}
         </button>
-        <button type="button" onClick={() => setEditing(null)} disabled={busy} style={secondaryBtn}>Cancel</button>
+        <button type="button" onClick={closeForm} disabled={busy} style={secondaryBtn}>Cancel</button>
       </div>
     </form>
   );
@@ -290,11 +301,11 @@ export default function ShareLinksPage() {
                   </a>
                   <button onClick={() => copy(url)} style={secondaryBtn}>Copy link</button>
                   <a href={textShareUrl(url, message)} style={{ ...secondaryBtn, ...linkBtn }}>Share by text</a>
-                  <button onClick={() => startEdit(l)} disabled={editing !== null || busyRows.length > 0} style={rowActionBtn}>Change destination</button>
-                  <button onClick={() => setActive(l, !l.active)} disabled={busyRows.includes(l.id)} style={rowActionBtn}>
+                  <button id={`share-edit-${l.id}`} onClick={() => startEdit(l)} disabled={editing !== null || busyRows.length > 0} style={editing !== null || busyRows.length > 0 ? { ...rowActionBtn, ...dimmed } : rowActionBtn}>Change destination</button>
+                  <button onClick={() => setActive(l, !l.active)} disabled={busyRows.includes(l.id)} style={busyRows.includes(l.id) ? { ...rowActionBtn, ...dimmed } : rowActionBtn}>
                     {busyRows.includes(l.id) ? "Saving…" : l.active ? "Turn off" : "Turn on"}
                   </button>
-                  <button onClick={() => setPendingDelete(l)} disabled={busyRows.includes(l.id)} style={rowDeleteBtn}>{busyRows.includes(l.id) ? "Working…" : "Delete"}</button>
+                  <button onClick={() => setPendingDelete(l)} disabled={busyRows.includes(l.id)} style={busyRows.includes(l.id) ? { ...rowDeleteBtn, ...dimmed } : rowDeleteBtn}>{busyRows.includes(l.id) ? "Working…" : "Delete"}</button>
                 </div>
               </div>
             );
@@ -302,6 +313,9 @@ export default function ShareLinksPage() {
         </div>
       )}
 
+      {editing !== null && links.length > 0 && editing !== "new" && (
+        <p style={{ fontSize: 12, color: "#6b7280" }}>Finish or cancel the open edit to change another shortcut.</p>
+      )}
       {notices}
       {pendingDelete && (
         <ConfirmModal
@@ -325,6 +339,7 @@ const btnBase: CSSProperties = { minHeight: 44, padding: "6px 16px", borderRadiu
 const primaryBtn: CSSProperties = { ...btnBase, background: "#2563eb", color: "#fff", border: "none", fontWeight: 500 };
 const secondaryBtn: CSSProperties = { ...btnBase, background: "#fff", color: "#555", border: "1px solid #8a8a8a" };
 const linkBtn: CSSProperties = { display: "inline-flex", alignItems: "center", textDecoration: "none" };
+const dimmed: CSSProperties = { opacity: 0.5, cursor: "not-allowed" };
 const rowActionBtn: CSSProperties = { ...btnBase, padding: "4px 12px", background: "#fff", color: "#2563eb", border: "1px solid #2563eb", fontSize: 12 };
 const rowDeleteBtn: CSSProperties = { ...btnBase, padding: "4px 12px", background: "#fff", color: "#dc2626", border: "1px solid #dc2626", fontSize: 12 };
 const onBadge: CSSProperties = { padding: "2px 6px", background: "#dcfce7", color: "#166534", borderRadius: 4, fontSize: 11, fontWeight: 500 };

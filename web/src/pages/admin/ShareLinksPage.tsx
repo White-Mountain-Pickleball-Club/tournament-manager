@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { useCurrentOrg } from "../../hooks/useCurrentOrg";
@@ -34,6 +34,7 @@ export default function ShareLinksPage() {
   const [tournament, setTournament] = useState<Tournament | null>(null);
   const [links, setLinks] = useState<ShareLink[]>([]);
   const [loading, setLoading] = useState(true);
+  const loadedOnce = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | "new" | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft());
@@ -55,6 +56,10 @@ export default function ShareLinksPage() {
       .eq("slug", tournamentSlug)
       .is("deleted_at", null)
       .maybeSingle();
+    if ((t.error || !t.data) && loadedOnce.current) {
+      say("The list couldn't refresh. Check your connection.", undefined, true);
+      return;
+    }
     if (t.error || !t.data) {
       if (t.error) console.warn(t.error.message);
       setError(t.error ? loadReason(t.error.message) : "Tournament not found.");
@@ -69,8 +74,11 @@ export default function ShareLinksPage() {
       .order("created_at", { ascending: false });
     if (l.error) {
       console.warn(l.error.message);
-      setError(loadReason(l.error.message));
+      // After the first load, keep the list on screen and say the refresh failed.
+      if (loadedOnce.current) say(`The list couldn't refresh. ${loadReason(l.error.message)}`, undefined, true);
+      else setError(loadReason(l.error.message));
     } else {
+      loadedOnce.current = true;
       const rows = l.data ?? [];
       setLinks(rows);
       // The row being edited was deleted by someone else: close the form and say so.
@@ -172,7 +180,7 @@ export default function ShareLinksPage() {
   };
 
   const form = (
-    <div style={cardStyle}>
+    <form style={cardStyle} onSubmit={(e) => { e.preventDefault(); if (!busy) void save(); }}>
       <h2 style={{ margin: "0 0 12px", fontSize: 15, fontWeight: 600 }}>
         {editing === "new" ? "New shortcut" : "Edit shortcut"}
       </h2>
@@ -228,12 +236,12 @@ export default function ShareLinksPage() {
         </label>
       </div>
       <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
-        <button onClick={save} disabled={busy} style={primaryBtn}>
+        <button type="submit" disabled={busy} style={primaryBtn}>
           {busy ? "Saving…" : editing === "new" ? "Create shortcut" : "Save"}
         </button>
-        <button onClick={() => setEditing(null)} disabled={busy} style={secondaryBtn}>Cancel</button>
+        <button type="button" onClick={() => setEditing(null)} disabled={busy} style={secondaryBtn}>Cancel</button>
       </div>
-    </div>
+    </form>
   );
 
   return (
@@ -245,7 +253,7 @@ export default function ShareLinksPage() {
       <p style={{ margin: "0 0 20px", fontSize: 13, color: "#6b7280" }}>
         {links.length === 0
           ? "Make a short link for this tournament. Once it's made you can copy it, share it on Facebook or by text, and change where it goes later."
-          : "Copy link, share on Facebook or by text, or Change destination later. Posts already out follow the new destination."}
+          : "Use Copy link, Share on Facebook or Share by text to post it. Use Change destination, Turn off or Delete to manage it. Posts already out follow the new destination."}
       </p>
 
       {editing === "new" && form}
@@ -278,10 +286,10 @@ export default function ShareLinksPage() {
                 {rowErrors[l.id] && <ActionError message={rowErrors[l.id]} />}
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
                   <a href={facebookShareUrl(url)} target="_blank" rel="noopener noreferrer" style={{ ...secondaryBtn, ...linkBtn }}>
-                    Facebook
+                    Share on Facebook
                   </a>
                   <button onClick={() => copy(url)} style={secondaryBtn}>Copy link</button>
-                  <a href={textShareUrl(url, message)} style={{ ...secondaryBtn, ...linkBtn }}>Text</a>
+                  <a href={textShareUrl(url, message)} style={{ ...secondaryBtn, ...linkBtn }}>Share by text</a>
                   <button onClick={() => startEdit(l)} disabled={editing !== null || busyRows.length > 0} style={rowActionBtn}>Change destination</button>
                   <button onClick={() => setActive(l, !l.active)} disabled={busyRows.includes(l.id)} style={rowActionBtn}>
                     {busyRows.includes(l.id) ? "Saving…" : l.active ? "Turn off" : "Turn on"}

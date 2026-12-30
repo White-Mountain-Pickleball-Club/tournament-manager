@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { supabase } from "../../supabase";
 import { bodyFontStack } from "../../lib/publicTheme";
+import { LoadRetry } from "../../components/LoadRetry";
 
 // /s/:slug — counts the click and sends the visitor to wherever the shortcut
 // points now. A turned-off shortcut lands on its tournament page (decided in
@@ -12,6 +13,7 @@ export default function ShareLinkRedirectPage() {
   const [slow, setSlow] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [retrying, setRetrying] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -21,6 +23,7 @@ export default function ShareLinkRedirectPage() {
       if (error) {
         console.warn("follow_share_link failed", error.message);
         setFailed(true);
+        setRetrying(false);
         return;
       }
       setTarget(data && data.startsWith("/t/") ? data : "/");
@@ -35,19 +38,15 @@ export default function ShareLinkRedirectPage() {
   if (target) return <Navigate to={target} replace />;
   if (failed) {
     return (
-      <div role="alert" style={{ padding: 32, textAlign: "center", fontFamily: bodyFontStack, color: "#555" }}>
-        <p>We couldn't open that link. Check your connection and try again.</p>
-        <button
-          onClick={() => { setFailed(false); setSlow(false); setAttempt((n) => n + 1); }}
-          style={{ minHeight: 44, padding: "6px 16px", border: "1px solid #8a8a8a", borderRadius: 6, background: "#fff", fontSize: 14, cursor: "pointer" }}
-        >
-          Try again
-        </button>
-        <p>
-          <a href="/" style={{ color: "#1d4ed8", display: "inline-block", minHeight: 44, lineHeight: "44px" }}>
-            Continue to the site
-          </a>
-        </p>
+      <div style={{ padding: 32, maxWidth: 480, margin: "0 auto", fontFamily: bodyFontStack }}>
+        <LoadRetry
+          text="We couldn't open that link. Check your connection and try again."
+          retrying={retrying}
+          onRetry={() => { setRetrying(true); setAttempt((n) => n + 1); }}
+        />
+        <a href="/" style={{ color: "#1d4ed8", display: "inline-block", minHeight: 44, lineHeight: "44px" }}>
+          Continue to the site
+        </a>
       </div>
     );
   }

@@ -42,9 +42,15 @@ export default function ShareLinksPage() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ShareLink | null>(null);
-  const [busyRows, setBusyRows] = useState<string[]>([]);
-  const setBusyRow = (id: string, on: boolean) =>
-    setBusyRows((p) => (on ? [...p, id] : p.filter((x) => x !== id)));
+  const [busy_, setBusy_] = useState<Record<string, string>>({});
+  const busyRows = Object.keys(busy_);
+  const setBusyRow = (id: string, what: string | null) =>
+    setBusy_((p) => {
+      const n = { ...p };
+      if (what) n[id] = what;
+      else delete n[id];
+      return n;
+    });
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
@@ -158,9 +164,9 @@ export default function ShareLinksPage() {
 
   const setActive = async (l: ShareLink, active: boolean) => {
     setRowErrors((p) => ({ ...p, [l.id]: "" }));
-    setBusyRow(l.id, true);
+    setBusyRow(l.id, active ? "Turning on…" : "Turning off…");
     const reply = await supabase.from("share_links").update({ active }).eq("id", l.id).select("id");
-    setBusyRow(l.id, false);
+    setBusyRow(l.id, null);
     const refused = refusal(reply);
     if (refused) { setRowErrors((p) => ({ ...p, [l.id]: refused.message })); return; }
     say(active ? "Shortcut turned on." : "Shortcut turned off. It now opens the tournament page.");
@@ -172,9 +178,9 @@ export default function ShareLinksPage() {
     const target = pendingDelete;
     setPendingDelete(null);
     setRowErrors((p) => ({ ...p, [target.id]: "" }));
-    setBusyRow(target.id, true);
+    setBusyRow(target.id, "Deleting…");
     const reply = await supabase.from("share_links").delete().eq("id", target.id).select("id");
-    setBusyRow(target.id, false);
+    setBusyRow(target.id, null);
     const refused = refusal(reply);
     if (refused) { setRowErrors((p) => ({ ...p, [target.id]: refused.message })); return; }
     say("Shortcut deleted.");
@@ -268,9 +274,11 @@ export default function ShareLinksPage() {
           : "Use Copy link, Share on Facebook or Share by text to post it. Use Manage to change its destination, turn it off or on, or delete it. Posts already out follow the new destination."}
       </p>
 
-      {editing !== null && editing !== "new" && (
+      {(editing !== null || busyRows.length > 0) && links.length > 0 && (
         <p style={{ margin: "0 0 12px", fontSize: 13, color: "#6b7280" }}>
-          Finish or cancel this edit before changing another shortcut.
+          {editing !== null
+            ? "Finish or cancel the open form before changing another shortcut."
+            : "Change destination is available again once the current change finishes."}
         </p>
       )}
       {editing === "new" && form}
@@ -300,6 +308,7 @@ export default function ShareLinksPage() {
                   {l.click_count} {l.click_count === 1 ? "click" : "clicks"}
                   {l.label ? ` · ${l.label}` : ""}
                 </div>
+                {busy_[l.id] && <div role="status" style={{ fontSize: 13, color: "#555", marginTop: 6 }}>{busy_[l.id]}</div>}
                 {rowErrors[l.id] && <ActionError message={rowErrors[l.id]} />}
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
                   <a href={facebookShareUrl(url)} target="_blank" rel="noopener noreferrer" style={{ ...secondaryBtn, ...linkBtn }}>
@@ -313,7 +322,7 @@ export default function ShareLinksPage() {
                     triggerStyle={rowActionBtn}
                     items={[
                       { kind: "action", label: "Change destination", onSelect: () => startEdit(l), disabled: editing !== null || busyRows.length > 0 },
-                      { kind: "action", label: busyRows.includes(l.id) ? "Saving…" : l.active ? "Turn off" : "Turn on", onSelect: () => void setActive(l, !l.active), disabled: busyRows.includes(l.id) },
+                      { kind: "action", label: l.active ? "Turn off" : "Turn on", onSelect: () => void setActive(l, !l.active), disabled: busyRows.includes(l.id) },
                       { kind: "separator" },
                       { kind: "action", label: "Delete", danger: true, onSelect: () => setPendingDelete(l), disabled: busyRows.includes(l.id) },
                     ]}

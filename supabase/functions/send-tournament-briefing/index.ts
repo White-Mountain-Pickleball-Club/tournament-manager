@@ -22,7 +22,7 @@
 // Body: {
 //   tournamentId: string,
 //   mode: "preview" | "test" | "send",   preview → render one player's email,
-//                                        test → send that render to the caller,
+//                                        test → send that render ONLY to testTarget,
 //                                        send → email everyone (consent: true)
 //   timeZone: string,                    IANA zone, e.g. "America/New_York"
 //   subject?: string,
@@ -33,9 +33,11 @@
 //   notes?: string,                      organizer's extra notes (plain text)
 //   replyTo?: string,
 //   consent?: boolean,                   required for mode "send"
+//   testTarget?: "me" | "admins" | "address",  mode "test" only; default "me"
+//   testEmail?: string,                  required when testTarget is "address"
 // }
 // Returns (preview): { recipientCount, missingEmail, eventsMissingStart, html, sampleFor }
-// Returns (test):    { sentTo }
+// Returns (test):    { sentTo, sentToAll }   (sentTo = first address; sentToAll = every address)
 // Returns (send):    { broadcastId, recipientCount, sent, failed?, detail? }
 //
 // Required secrets (auto-injected): SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
@@ -74,6 +76,8 @@ type Body = {
   notes?: string;
   replyTo?: string;
   consent?: boolean;
+  testTarget?: "me" | "admins" | "address";
+  testEmail?: string;
 };
 
 type EventRow = {
@@ -336,24 +340,54 @@ Deno.serve(async (req: Request) => {
 
     const fromAddress = normalizeFrom(rawFrom as string);
 
-    // ── 5b. Test: the sample email to the signed-in organizer ────────
+    // ── 5b. Test: the sample email to chosen staff/address only ──────
+    // Never to players: the recipient list is built from the caller, the
+    // org's staff, or one typed address, and nothing else.
     if (mode === "test") {
-      if (!senderEmail) return json({ error: "no_sender_email" }, 400);
+      const target = body.testTarget === "admins" || body.testTarget === "address" ? body.testTarget : "me";
+      let to: string[] = [];
+      if (target === "me") {
+        if (!senderEmail) return json({ error: "no_sender_email" }, 400);
+        to = [senderEmail];
+      } else if (target === "address") {
+        const typed = typeof body.testEmail === "string" ? body.testEmail.trim() : "";
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed)) return json({ error: "invalid_test_email" }, 400);
+        to = [typed];
+      } else {
+        const { data: members, error: mErr } = await admin
+          .from("organization_members")
+          .select("user_id")
+          .eq("organization_id", t.organization_id);
+        if (mErr) throw new Error(`members: ${mErr.message}`);
+        const found = new Set<string>();
+        for (const m of members ?? []) {
+          const { data: au } = await admin.auth.admin.getUserById(m.user_id as string);
+          const e = au?.user?.email?.trim().toLowerCase();
+          if (e) found.add(e);
+        }
+        if (senderEmail) found.add(senderEmail.toLowerCase());
+        to = [...found];
+        if (to.length === 0) return json({ error: "no_admin_emails" }, 400);
+      }
       const sample = recipients[0] ?? {
         playerId: "",
-        email: senderEmail,
+        email: to[0],
         first: "Sample",
         last: "Player",
         events: events.slice(0, 2).map((event) => ({ event, status: "paid", partnerName: null, waitlistPosition: null })),
       };
-      await resend(resendApiKey as string, "POST", "/emails", {
-        from: fromAddress,
-        to: [senderEmail],
-        subject: `[TEST] ${subject}`,
-        html: render(sample),
-        ...(effectiveReplyTo ? { reply_to: effectiveReplyTo } : {}),
-      });
-      return json({ sentTo: senderEmail });
+      const html = render(sample);
+      // One message per address so test recipients don't see each other.
+      for (const addr of to) {
+        await resend(resendApiKey as string, "POST", "/emails", {
+          from: fromAddress,
+          to: [addr],
+          subject: `[TEST] ${subject}`,
+          html,
+          ...(effectiveReplyTo ? { reply_to: effectiveReplyTo } : {}),
+        });
+      }
+      return json({ sentTo: to[0], sentToAll: to });
     }
 
     // ── 5c. Send to everyone ─────────────────────────────────────────

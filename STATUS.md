@@ -4975,3 +4975,11 @@ The mock-*/public-* phone specs now run on a local Vite server from the checked-
 
 ## 2026-12-29 — Resend partner invite from the Waitlist page (#1479)
 Waitlist rows show "Resend invite to X" per emailed, unanswered invite (page only, not the bracket Teams tab); held invites get none; no-email invites say so. Reuses resendPartnerInvite + EventQueue. Phone spec: e2e/mobile/mock-admin-waitlist-resend.spec.ts. Next: review/merge.
+
+## 2026-12-30 — Share shortcuts with a changeable target (#1502, Builder)
+Admin "Share shortcuts" page per tournament (Create / list / change destination / turn off / delete, click counts, Facebook / copy / text buttons) and a public `/s/<name>` page that counts the click and follows the stored destination (turned-off → tournament page; unknown → site home). Two PRs: [DB] `share_links` table + `follow_share_link()` (destination is a CHECK-constrained in-app path, never a URL), then [UX]. Design critic passed on the 8th round. Limitation: the redirect runs in the browser, so crawlers that don't run JS (Facebook's link preview) see the site shell, not the tournament preview — a Worker-side redirect is the follow-up if that matters. Next: merge DB PR, apply, then validate UX on preview; phone check at 390 not run (needs the table live).
+
+## 2026-12-30 — share shortcuts rework (PR #1509)
+Reviewer found the edit button said "Save" but spec/PR said "Save destination"; renamed the button. Design verdict PASS committed. Next: reviewer re-review; run share-links e2e once preview has the table.
+## 2026-12-30 — Briefing page: preview-failure and send states (#1510)
+Preview failure now shows plain text + "Try again" (no blank pane; stale frame dimmed); real send shows in-progress, success, failure (partial failure no longer also claims success) and "Try sending again". Phone e2e added. Next: review.

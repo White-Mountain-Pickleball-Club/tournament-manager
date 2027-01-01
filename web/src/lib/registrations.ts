@@ -1,4 +1,5 @@
 import { supabase } from "../supabase";
+import { plainReason, refusal } from "./refused";
 import { SPOT_HOLDING_STATUSES } from "./registrationStatus";
 import type { Database } from "../types/supabase";
 import { checkEligibility } from "./eligibility";
@@ -224,16 +225,28 @@ export async function withdrawRegistration(reg: {
   const newStatus: RegistrationStatus =
     reg.status === "paid" ? "withdrawn" : "cancelled";
 
-  const { error: selfErr } = await supabase
-    .from("event_registrations")
-    .update({
-      status: newStatus,
-      partner_status: "solo",
-      partner_registration_id: null,
-      waitlist_position: null,
-    })
-    .eq("id", reg.regId);
-  if (selfErr) throw new Error(selfErr.message);
+  // Only as it was when the organizer looked: someone who has paid since must
+  // not be cancelled as if they hadn't.
+  const self = refusal(
+    await supabase
+      .from("event_registrations")
+      .update({
+        status: newStatus,
+        partner_status: "solo",
+        partner_registration_id: null,
+        waitlist_position: null,
+      })
+      .eq("id", reg.regId)
+      .eq("status", reg.status)
+      .select("id"),
+  );
+  if (self) {
+    throw new Error(
+      self.unchanged
+        ? "Nothing was changed. Their registration has changed since this page loaded, or your role may not allow it."
+        : self.message,
+    );
+  }
 
   if (reg.partnerRegId) {
     const { error: partnerErr } = await supabase
@@ -241,6 +254,59 @@ export async function withdrawRegistration(reg: {
       .update({ partner_status: "seeking", partner_registration_id: null })
       .eq("id", reg.partnerRegId);
     if (partnerErr) throw new Error(partnerErr.message);
+  }
+}
+
+// Take a whole team out of its event, and every match it was in. The
+// registrations go first: if they can't, the matches are still there. Someone
+// with a payment on record can't be deleted (payment_line_items restricts it),
+// so that team is withdrawn instead. No refund either way.
+export async function removeTeam(regIds: string[]): Promise<void> {
+  // Read before the delete, which empties the team's slots in its matches.
+  const list = regIds.join(",");
+  const [found, playing] = await Promise.all([
+    supabase.from("event_registrations").select("id, status").in("id", regIds),
+    supabase.from("matches").select("id").or(`team_a_reg_id.in.(${list}),team_b_reg_id.in.(${list})`),
+  ]);
+  const unread = found.error ?? playing.error;
+  if (unread) throw new Error(`Nothing was removed. ${plainReason(unread.message)}`);
+
+  const { data, error } = await supabase
+    .from("event_registrations")
+    .delete()
+    .in("id", regIds)
+    .select("id");
+  let left = regIds.length - (data?.length ?? 0);
+  if (error?.code === "23503") {
+    let why = "They may already be gone.";
+    for (const r of found.data ?? []) {
+      try {
+        await withdrawRegistration({ regId: r.id, status: r.status, partnerRegId: null });
+        left--;
+      } catch (e) {
+        why = plainReason((e as Error).message);
+      }
+    }
+    if (left === regIds.length) throw new Error(why);
+  } else if (error) {
+    throw new Error(`Nothing was removed. ${plainReason(error.message)}`);
+  } else if (left === regIds.length) {
+    throw new Error("Nothing was removed. They may already be gone, or your role may not allow it.");
+  }
+
+  // Even when only one of a pair could be taken out: the team is broken up, and
+  // its matches can't be found from the other one afterwards.
+  const matchIds = (playing.data ?? []).map((m) => m.id);
+  if (matchIds.length > 0) {
+    const gone = refusal(await supabase.from("matches").delete().in("id", matchIds).select("id"));
+    if (gone) {
+      throw new Error("The team is out, but its games couldn't be deleted. They're still on the Games tab.");
+    }
+  }
+  if (left > 0) {
+    throw new Error(
+      `One of the two players was taken out${matchIds.length > 0 ? " and the team's games were deleted" : ""}, but the other is still here. Their registration may have changed since this page loaded.`,
+    );
   }
 }
 
@@ -574,7 +640,7 @@ export async function moveRegistrationToEvent(args: {
 }): Promise<void> {
   if (args.status === "waitlisted_pending_payment") {
     throw new Error(
-      "This player has an open offer for their current event. Take the offer back on the Waitlist page before moving them.",
+      "This player has an open offer for their current event. Take the offer back on that event's Teams tab first. If that event already has games, use Remove there instead: it takes out the whole team and its games, and each player can then be added to the other event.",
     );
   }
   const waiting = args.status === "waitlisted";
@@ -671,21 +737,29 @@ export async function nextWaitlistPosition(eventId: string): Promise<number> {
 export async function renumberWaitlist(
   entries: { regIds: string[]; position: number | null }[],
 ): Promise<void> {
-  const writes: PromiseLike<{ error: { message: string } | null }>[] = [];
+  const writes: PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>[] = [];
+  let expected = 0;
   entries.forEach((entry, i) => {
     const want = i + 1;
     if (entry.position === want) return;
+    expected += entry.regIds.length;
     writes.push(
       supabase
         .from("event_registrations")
         .update({ waitlist_position: want })
         .in("id", entry.regIds)
-        .eq("status", "waitlisted"),
+        .eq("status", "waitlisted")
+        .select("id"),
     );
   });
   const results = await Promise.all(writes);
   const err = results.find((r) => r.error)?.error;
   if (err) throw new Error(err.message);
+  // The database skips a row that has left the line, or that this role may not
+  // change, without an error.
+  if (results.reduce((n, r) => n + (r.data?.length ?? 0), 0) < expected) {
+    throw new Error("The line has changed since it was loaded, or your role may not allow it. Check the order.");
+  }
 }
 
 // True while this registration has a checkout started but not finished. A
@@ -705,18 +779,24 @@ export async function hasPaymentInFlight(regIds: string[]): Promise<boolean> {
 
 // Undo an offer: the player (and a partner offered with them) goes back to
 // waiting at the FRONT of the line. Refused while a payment is in flight.
+// Returns who went back: someone who has paid since keeps their spot.
 export async function takeBackWaitlistOffer(
   regIds: string[],
-): Promise<void> {
+): Promise<string[]> {
   if (await hasPaymentInFlight(regIds)) {
     throw new Error(
       "This player has started paying for the spot. Wait a few minutes and refresh; if the payment finishes they're in.",
     );
   }
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("event_registrations")
     .update({ status: "waitlisted", waitlist_position: 0 })
     .in("id", regIds)
-    .eq("status", "waitlisted_pending_payment");
+    .eq("status", "waitlisted_pending_payment")
+    .select("id");
   if (error) throw new Error(error.message);
+  if (data.length === 0) {
+    throw new Error("Nothing was changed. They may have just paid, or your role may not allow it.");
+  }
+  return data.map((r) => r.id);
 }

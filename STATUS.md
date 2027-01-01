@@ -5,6 +5,24 @@ before you wrap.** Newest on top; new entries supersede old — don't rewrite.
 Entries before 2026-08-15 were moved to [`STATUS-ARCHIVE.md`](./STATUS-ARCHIVE.md)
 on 2026-08-27 to keep this lean; nothing was lost.
 
+## 2026-12-29 — A team offered a waitlist spot shows once, in the bracket
+
+- Ron: a team moved from the waitlist into the bracket should not still be on the waitlist. `waitlisted_pending_payment` no longer lists on the Waitlist page or under a bracket's teams, and the waiting counts (page, header, Needs you) leave it out. Every tournament; no data or schema change.
+- "Resend offer" is now on the team's row in the Teams tab, beside "Take back offer". It stays once games exist; take back does not (Remove does that job, as before). When only one of a pair was offered, the row has the offer's buttons and Edit/Remove.
+- The Waitlist page's team count now includes offered spots (`teamCountFor`), matching "full", and an unpaid offer no longer hides the "A spot is open" prompt for another open spot.
+- Design check round 1 failed with seven findings, all fixed: an offer's result follows you when the row was far down the page or the tab was left (`OffScreenNotice`, `useResults`), one offer runs at a time, offered rows keep their buttons while the waitlist loads, the row says why an offer can't be taken back once games exist, and the "move to another event" refusal points at the Teams tab. Event names on the Waitlist page link to that event's teams.
+- Round 2 failed with five, all fixed: what is running and any answer that arrives after its screen closed now live outside the screens (`lib/offerActivity.ts`, `LateResults` in `App.tsx`), so coming back can't send twice and no result is lost; failures say whose offer and why in plain words; the games line no longer sends anyone to a reset button.
+- Round 3 failed with three, all fixed: take back, remove and reorder ask the database which rows changed and never claim more; "no email went out" is a warning, not a success; the move refusal points at Remove. `withdrawRegistration` now changes a row only if its status is still what the organizer saw, so someone who has just paid is not cancelled as unpaid (also used by the Manage window).
+- Round 4 failed with three, all fixed. The big one was there before: "Remove team" deleted the team's games first, then the database refused to delete anyone with a payment, so the games were lost and the team stayed. `removeTeam` (`lib/registrations.ts`) now takes the registrations out first, withdraws them when there is a payment on record (no refund), and only then deletes the games. The delete rules were checked on a scratch Postgres 16 with the same foreign keys, not on the real schema.
+- Round 5 failed with two, both fixed: when only one of a paid pair can be taken out, the team's games go in the same run; and the Remove dialog and the "add" forms now say that someone withdrawn can't be added to the same event again.
+- Round 6 failed with one, fixed: the Remove dialog now says a payment by either player gets both of them withdrawn, not only the one who paid. Round 7 passed.
+- After the merge with #1479, an offered player is no longer on the Waitlist page, so an unanswered partner invite of theirs is resent from Attendees. Worth its own card: a resend on the Teams row. The rendered design check of the merge passed and replaces the code-only one for the same hash.
+- 🔜 Worth its own card: `event_registrations_event_player_uniq` (20260928130000) blocks anyone withdrawn or cancelled from registering for that event again, undoing what 20260622010000 allowed on purpose. Needs a migration, so not here; drop the check in `alreadyInEvent` when it is fixed.
+- Known, not changed: withdrawing or removing an offered player while their card payment is still going through doesn't stop that payment (the Manage window's Withdraw has always worked this way).
+- Found, not changed: "Reset all matches", "Reset playoff" and "Reset bracket" on the Games tab delete with no confirmation.
+- Tests: `waitlist.test.ts`, `mock-admin-offered-team.spec.ts` (320/390/1280).
+- 🔜 Overlaps the paused "Waitlist page resend invite" work: that session should merge this first, since resend no longer lives in `EventQueue.tsx`. Attendees and the roster export still label these people "Waitlist — unpaid" / "Waitlist — not paid".
+
 ## 2026-12-28 — Registration status sheet: phone numbers as given, contact details kept together (#1480)
 
 - Only a plain US or Canadian number is respelled. International numbers, extensions and free text show as typed. The link dials the extension too, and there is no link when the text isn't clearly one number.
@@ -4976,11 +4994,18 @@ The mock-*/public-* phone specs now run on a local Vite server from the checked-
 ## 2026-12-29 — Resend partner invite from the Waitlist page (#1479)
 Waitlist rows show "Resend invite to X" per emailed, unanswered invite (page only, not the bracket Teams tab); held invites get none; no-email invites say so. Reuses resendPartnerInvite + EventQueue. Phone spec: e2e/mobile/mock-admin-waitlist-resend.spec.ts. Next: review/merge.
 
+## 2026-12-29 — #1490 rebased onto main (Builder rework)
+Merged main into the #1489 branch; resolved EventQueue/TournamentWaitlistPage conflicts (kept both ResendInviteButtons and teamCountFor; merged the waitlist blurb). Typecheck+build green; fresh design verdict PASS (6339d92ae657ddb6). Next: reviewer re-review; phone-check-on-PR escalation still open for Ron/daemon.
 ## 2026-12-30 — Share shortcuts with a changeable target (#1502, Builder)
 Admin "Share shortcuts" page per tournament (Create / list / change destination / turn off / delete, click counts, Facebook / copy / text buttons) and a public `/s/<name>` page that counts the click and follows the stored destination (turned-off → tournament page; unknown → site home). Two PRs: [DB] `share_links` table + `follow_share_link()` (destination is a CHECK-constrained in-app path, never a URL), then [UX]. Design critic passed on the 8th round. Limitation: the redirect runs in the browser, so crawlers that don't run JS (Facebook's link preview) see the site shell, not the tournament preview — a Worker-side redirect is the follow-up if that matters. Next: merge DB PR, apply, then validate UX on preview; phone check at 390 not run (needs the table live).
 
 ## 2026-12-30 — share shortcuts rework (PR #1509)
 Reviewer found the edit button said "Save" but spec/PR said "Save destination"; renamed the button. Design verdict PASS committed. Next: reviewer re-review; run share-links e2e once preview has the table.
+
+## 2026-12-30 — Builder rework on PR #1490 (issue #1489): rebase onto main
+- Merged `origin/main` into the PR branch (clean). Design hash moved (App.tsx gained share-link routes); critic re-render FAILed at 390 (offer pill/"Has games" note squeezed by wrapped action buttons) — fixed with `minWidth: 160` on the team-name cell when offered; re-render PASS (`.design/verdicts/2118f22ebfaeb4d5.md`, FAIL `b314d0ddbd5bac65.md` kept). Fixed a strict-mode selector in `mock-admin-waitlist-manage.spec.ts`.
+- Verified: typecheck, build, 591 unit tests, 297 mock/phone specs pass.
+- Next: reviewer re-review. Open item for Ron/daemon: no PR-triggered phone check exists (D-0047).
 ## 2026-12-30 — Briefing page: preview-failure and send states (#1510)
 Preview failure now shows plain text + "Try again" (no blank pane; stale frame dimmed); real send shows in-progress, success, failure (partial failure no longer also claims success) and "Try sending again". Phone e2e added. Next: review.
 

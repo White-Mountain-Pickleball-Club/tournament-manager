@@ -38,8 +38,8 @@ export const WAITING: RegStatus[] = ["waitlisted", "waitlisted_pending_payment"]
 export const REG_COLUMNS =
   "id, event_id, player_id, status, partner_status, partner_registration_id, event_fee_cents, waitlist_position, registered_at, players!event_registrations_player_id_fkey(id, first_name, last_name, email, phone)";
 
-// The two halves of the queue, each in the order people are taken from it.
-// Offered spots sit above the line (they're out of it until paid or taken back).
+// `line` is the waitlist, in the order people are taken from it. `offered` holds
+// spots in the bracket, so it shows with the teams there and never in the line.
 export function splitQueue(regs: WaitlistReg[]): {
   offered: WaitlistEntry[];
   line: WaitlistEntry[];
@@ -58,16 +58,13 @@ export function splitQueue(regs: WaitlistReg[]): {
 }
 
 // Who to offer an open spot to: there is one, and someone is waiting. Unpaid
-// offers already count toward full; `besideOffers` still suggests the next
-// person while one is out.
+// offers already count toward full.
 export function nextToOffer(
   event: WaitlistEvent,
   full: boolean | null,
-  { offered, line }: { offered: WaitlistEntry[]; line: WaitlistEntry[] },
-  besideOffers = false,
+  line: WaitlistEntry[],
 ): WaitlistEntry | null {
   if (full !== false || event.max_teams == null) return null;
-  if (offered.length > 0 && !besideOffers) return null;
   return line[0] ?? null;
 }
 
@@ -93,12 +90,17 @@ export async function alreadyInEvent(
     .select(REG_COLUMNS)
     .eq("event_id", eventId)
     .in("player_id", playerIds)
-    .is("deleted_at", null)
-    .in("status", [...ACTIVE, ...WAITING]);
+    .is("deleted_at", null);
   if (error) return `Couldn't check who is already in this bracket: ${error.message}`;
-  const found = (data as unknown as WaitlistReg[])[0];
+  const rows = data as unknown as WaitlistReg[];
+  const found = rows.find((r) => [...ACTIVE, ...WAITING].includes(r.status)) ?? rows[0];
   if (!found) return null;
   const name = playerName(found);
+  // The database keeps one registration per player and event, and theirs stays
+  // after they leave (event_registrations_event_player_uniq).
+  if (![...ACTIVE, ...WAITING].includes(found.status)) {
+    return `${name} was in this bracket before and was withdrawn, so they can't be added to it again.`;
+  }
   if (found.status === "waitlisted") {
     return `${name} is already on this bracket's waitlist. Offer them a spot from the waitlist instead.`;
   }

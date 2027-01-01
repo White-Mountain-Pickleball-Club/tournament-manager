@@ -1,7 +1,9 @@
-import { Fragment, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { ArrowUpToLine, ChevronDown, ChevronUp } from "lucide-react";
 import { supabase } from "../../supabase";
 import { ConfirmModal } from "../../components/ConfirmModal";
+import { OffScreenNotice } from "../../components/OffScreenNotice";
 import { PartnerLine } from "../../components/PartnerLine";
 import { PlayerLink } from "../../components/PlayerLink";
 import {
@@ -21,7 +23,7 @@ import {
   type WaitlistQueue,
 } from "../../hooks/useWaitlistQueue";
 import {
-  ACTIVE,
+  alreadyInEvent,
   entryName,
   nextToOffer,
   playerName,
@@ -31,12 +33,14 @@ import {
   type WaitlistReg,
 } from "../../lib/waitlist";
 import { partnerLine } from "../../lib/partnerLine";
+import { teamCountFor } from "../../lib/registrationStatus";
 import { ResendInviteButtons } from "./ResendInviteButtons";
 import { fieldLabel } from "./contactsUi";
 import {
   ink,
   inkSoft,
   inkMuted,
+  courtBlue,
   cream,
   rule,
   ruleSoft,
@@ -52,8 +56,9 @@ import {
 } from "../../lib/publicTheme";
 
 // One event's waitlist, with everything an organizer does to it: add someone,
-// offer an open spot, take an unpaid offer back, reorder, edit, remove. Shown
-// per event on the Waitlist page and under the teams on a bracket's Teams tab.
+// offer an open spot, reorder, edit, remove. Shown per event on the Waitlist page
+// and under the teams on a bracket's Teams tab. Someone offered a spot is one of
+// the teams, not in here; the Teams tab resends or takes back the offer.
 
 type EventQueueProps = {
   event: WaitlistEvent;
@@ -67,13 +72,14 @@ type EventQueueProps = {
 // The queue as a card of its own, for a page that lists several events.
 export function EventQueue({
   onChanged,
+  onStale,
   filter,
   ...props
-}: EventQueueProps & { filter: string; onChanged: (msg: string) => void }) {
-  const queue = useWaitlistQueue({ event: props.event, regs: props.regs, onChanged });
+}: EventQueueProps & { filter: string; teamsHref: string; onChanged: (msg: string, warn: boolean) => void; onStale: () => void }) {
+  const queue = useWaitlistQueue({ event: props.event, regs: props.regs, onChanged: (msg, _at, warn) => onChanged(msg, warn), onStale });
   const onAdded = (msg: string) => {
     queue.clearError();
-    onChanged(msg);
+    onChanged(msg, false);
   };
   return <QueueView {...props} queue={queue} filter={filter} onAdded={onAdded} />;
 }
@@ -89,19 +95,21 @@ export function QueueView({
   filter = "",
   notice,
   variant = "page",
+  teamsHref,
   onAdded,
 }: EventQueueProps & {
   queue: WaitlistQueue;
   filter?: string;
   // What the last action here did, on a screen with no other place to say it.
-  notice?: string | null;
+  notice?: { text: string; warn?: boolean } | null;
   // "bracket": inside one event's own screen, which already names the event
   // and announces an open spot above its teams.
   variant?: "page" | "bracket";
+  // The event's Teams tab, where an offered spot goes.
+  teamsHref?: string;
   onAdded: (msg: string) => void;
 }) {
   const {
-    offered,
     line,
     busyKey,
     removing,
@@ -115,17 +123,20 @@ export function QueueView({
     takeBack,
     remove,
   } = queue;
+  // The pressed row can be far below these, or gone from the list.
+  const noticeRef = useRef<HTMLDivElement | null>(null);
+  const noticeEl = useCallback(() => noticeRef.current, []);
+  const errorRef = useRef<HTMLDivElement | null>(null);
+  const errorEl = useCallback(() => errorRef.current, []);
   const rowError = queue.error?.at === "queue" ? queue.error.text : null;
   const inBracket = variant === "bracket";
   const isDoubles = event.format === "doubles";
-  const active = regs.filter((r) => ACTIVE.includes(r.status));
-  const activeTeams = isDoubles ? Math.ceil(active.length / 2) : active.length;
+  // Offered spots included, as "full" counts them.
+  const activeTeams = teamCountFor(event.format, regs);
   const capLabel =
     event.max_teams != null
       ? `${activeTeams} of ${event.max_teams} ${isDoubles ? "teams" : "players"}`
       : `${activeTeams} ${isDoubles ? "teams" : "players"} · no cap`;
-
-  const waitingCount = offered.length + line.length;
 
   const matches = (e: WaitlistEntry) =>
     !filter ||
@@ -160,12 +171,12 @@ export function QueueView({
     };
   };
 
-  const head = nextToOffer(event, full, { offered, line }, inBracket);
+  const head = nextToOffer(event, full, line);
 
-  const renderEntry = (e: WaitlistEntry, idx: number | null) => {
-    const isOffered = idx === null;
-    const busy = busyKey === e.key;
-    const reorderable = !isOffered && !filter;
+  const renderEntry = (e: WaitlistEntry, idx: number) => {
+    // One at a time, so every result is seen and nothing is sent twice.
+    const busy = busyKey !== null;
+    const reorderable = !filter;
     const r = e.lead;
     return (
       <li
@@ -183,11 +194,7 @@ export function QueueView({
               paddingTop: 2,
             }}
           >
-            {isOffered ? (
-              <span aria-label="Spot offered">★</span>
-            ) : (
-              `#${idx + 1}`
-            )}
+            #{idx + 1}
           </div>
           <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{ fontWeight: 600, fontSize: 15 }}>
@@ -210,11 +217,6 @@ export function QueueView({
                 )
                 .join(" / ")}
             </div>
-            {isOffered && inBracket && (
-              <div style={{ fontSize: 13, color: inkSoft, marginTop: 2 }}>
-                Holding a spot, counted in the teams above.
-              </div>
-            )}
             <div style={{ fontSize: 12, color: inkMuted, marginTop: 2 }}>
               Joined {fmtDate(r.registered_at)}
             </div>
@@ -237,9 +239,7 @@ export function QueueView({
             marginTop: 10,
           }}
         >
-          {isOffered ? <OfferedPill /> : (
-            <span style={{ ...pill, background: cream, color: inkSoft }}>Waiting</span>
-          )}
+          <span style={{ ...pill, background: cream, color: inkSoft }}>Waiting</span>
           <button
             type="button"
             disabled={busy}
@@ -254,7 +254,7 @@ export function QueueView({
             }}
             onClick={() => offer(e)}
           >
-            {busy ? "Working…" : isOffered ? "Resend offer" : "Offer spot"}
+            {busyKey === e.key ? "Working…" : "Offer spot"}
           </button>
           {e.regs.map((x) => (
             <button
@@ -267,25 +267,14 @@ export function QueueView({
               {e.regs.length > 1 ? `Edit ${x.players?.first_name ?? "player"}` : "Edit"}
             </button>
           ))}
-          {isOffered ? (
-            <button
-              type="button"
-              disabled={busy}
-              style={{ ...ghostButtonStyle, minHeight: 44 }}
-              onClick={() => setTakingBack({ entry: e, at: "queue" })}
-            >
-              Take back offer
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={busy}
-              style={{ ...ghostButtonStyle, minHeight: 44 }}
-              onClick={() => setRemoving(e)}
-            >
-              Remove
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={busy}
+            style={{ ...ghostButtonStyle, minHeight: 44 }}
+            onClick={() => setRemoving(e)}
+          >
+            Remove
+          </button>
           {reorderable && (
             <div style={{ display: "flex", gap: 6, marginLeft: "auto" }}>
               {[
@@ -333,19 +322,10 @@ export function QueueView({
   };
 
   // The screen's heading already gives the team count, offered teams included.
-  const bracketSummary =
-    [
-      head ? "A spot is open" : null,
-      offered.length > 0
-        ? `${offered.length} spot${offered.length === 1 ? "" : "s"} offered, unpaid`
-        : null,
-    ]
-      .filter(Boolean)
-      .join(" · ") || (waitingCount === 0 ? "No one waiting." : null);
+  const bracketSummary = head ? "A spot is open" : line.length === 0 ? "No one waiting." : null;
   // Nobody waiting on a bracket is one quiet row, not an empty panel.
-  const bare = inBracket && waitingCount === 0;
+  const bare = inBracket && line.length === 0;
 
-  const visibleOffered = offered.filter(matches);
   const visibleLine = line
     .map((e, i) => [e, i] as const)
     .filter(([e]) => matches(e));
@@ -378,14 +358,25 @@ export function QueueView({
               Waitlist ({line.length})
             </h2>
           ) : (
-            <div style={{ fontWeight: 700, fontSize: 16 }}>{event.name}</div>
+            <div style={{ fontWeight: 700, fontSize: 16 }}>
+              {teamsHref ? (
+                <Link
+                  to={teamsHref}
+                  style={{ display: "inline-flex", alignItems: "center", minHeight: 44, color: courtBlue }}
+                >
+                  {event.name}
+                </Link>
+              ) : (
+                event.name
+              )}
+            </div>
           )}
           <div
             style={{ fontSize: 13, color: full && !inBracket ? warnFg : inkSoft, marginTop: 2 }}
           >
             {inBracket
               ? bracketSummary
-              : `${capLabel}${full ? " · full" : ""} · ${waitingCount} waiting`}
+              : `${capLabel}${full ? " · full" : ""} · ${line.length} waiting`}
           </div>
         </div>
         <button
@@ -405,8 +396,9 @@ export function QueueView({
       </header>
 
       {notice && (
-        <div style={{ ...statusPanelStyle("success"), margin: 12 }} role="status">
-          {notice}
+        <div ref={noticeRef} style={{ ...statusPanelStyle(notice.warn ? "warn" : "success"), margin: 12 }} role="status">
+          {notice.text}
+          <OffScreenNotice key={notice.text} message={notice.text} element={noticeEl} failed={notice.warn} />
         </div>
       )}
 
@@ -431,20 +423,20 @@ export function QueueView({
       )}
 
       {rowError && (
-        <div style={{ ...statusPanelStyle("danger"), margin: 12 }} role="alert">
+        <div ref={errorRef} style={{ ...statusPanelStyle("danger"), margin: 12 }} role="alert">
           {rowError}
+          <OffScreenNotice key={rowError} message={rowError} element={errorEl} failed />
         </div>
       )}
 
-      {bare ? null : visibleOffered.length + visibleLine.length === 0 ? (
+      {bare ? null : visibleLine.length === 0 ? (
         <div style={{ padding: "16px", fontSize: 13, color: inkMuted }}>
-          {waitingCount === 0
+          {line.length === 0
             ? "No one waiting."
             : "No one on this waitlist matches your search."}
         </div>
       ) : (
         <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-          {visibleOffered.map((e) => renderEntry(e, null))}
           {visibleLine.map(([e, i]) => renderEntry(e, i))}
         </ul>
       )}
@@ -529,7 +521,7 @@ export function OpenSpotCallout({
   head: WaitlistEntry;
   at: ActionPlace;
 }) {
-  const busy = queue.busyKey === head.key;
+  const busy = queue.busyKey !== null;
   return (
     <div
       style={{
@@ -551,7 +543,7 @@ export function OpenSpotCallout({
         style={{ ...(busy ? ctaPrimaryDisabledStyle : ctaPrimaryStyle), minHeight: 44 }}
         onClick={() => queue.offer(head, at)}
       >
-        {busy ? "Working…" : "Offer spot"}
+        {queue.busyKey === head.key ? "Working…" : "Offer spot"}
       </button>
     </div>
   );
@@ -614,6 +606,11 @@ function AddToWaitlist({
         setErr(
           `${label} is already registered or waitlisted for ${event.name}.`,
         );
+        return;
+      }
+      const taken = await alreadyInEvent(event.id, [playerId]);
+      if (taken) {
+        setErr(taken);
         return;
       }
       const position = await nextWaitlistPosition(event.id);

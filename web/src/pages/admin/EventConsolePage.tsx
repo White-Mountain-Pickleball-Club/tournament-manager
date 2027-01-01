@@ -53,7 +53,8 @@ import {
 } from "../../lib/matchGeneration";
 import { buildDoubleElim, describeSource, type Slot } from "../../lib/doubleElim";
 import { resolveScoreRules, validateScore } from "../../lib/scoreValidation";
-import { nextWaitlistPosition, pairRegistrations } from "../../lib/registrations";
+import { ActionError } from "../../components/ActionError";
+import { nextWaitlistPosition, pairRegistrations, removeTeam } from "../../lib/registrations";
 import {
   seedTeams,
   divisionFromEvent,
@@ -1181,6 +1182,19 @@ export default function EventConsolePage() {
 // Teams
 // ─────────────────────────────────────────────────────────────────────
 
+// A team holding a spot offered from the waitlist and not paid for yet.
+type OfferedRow = {
+  pill: ReactNode;
+  // Null until the waitlist has loaded; the buttons wait for it.
+  entry: WaitlistEntry | null;
+  // Everyone on the team was offered; otherwise one of them already had a spot.
+  whole: boolean;
+  canTakeBack: boolean;
+  // This offer is being worked on; `blocked` while any is.
+  busy: boolean;
+  blocked: boolean;
+};
+
 function TeamsSection({
   event,
   teams: serverTeams,
@@ -1190,6 +1204,7 @@ function TeamsSection({
   offerShowing = false,
   partnerLineFor,
   offeredRow,
+  onResend,
   onTakeBack,
   onRemoved,
   onWaitlisted,
@@ -1204,7 +1219,8 @@ function TeamsSection({
   // The rest is given on the Teams tab, which has the event's waitlist below.
   // An open-spot offer is on screen and is the one filled button.
   offerShowing?: boolean;
-  offeredRow?: (team: Team) => { pill: ReactNode; entry: WaitlistEntry | null } | null;
+  offeredRow?: (team: Team) => OfferedRow | null;
+  onResend?: (entry: WaitlistEntry) => void;
   onTakeBack?: (entry: WaitlistEntry) => void;
   onRemoved?: () => void;
   // Says a team went to the waitlist, in the tab's own place for results, where
@@ -1401,57 +1417,15 @@ function TeamsSection({
     setAddedToWaitlist(null);
     const ids = [pendingDelete.captainRegId];
     if (pendingDelete.partnerRegId) ids.push(pendingDelete.partnerRegId);
-
-    // Step 1: clear the self-FK on partner_registration_id so the
-    // delete doesn't trip on the constraint when both rows of a
-    // doubles team go in the same batch.
-    await supabase
-      .from("event_registrations")
-      .update({ partner_registration_id: null })
-      .in("id", ids);
-
-    // Step 2: delete every match this team was part of. Without this,
-    // the matches FK (`on delete set null`) would leave rows with null
-    // team slots — unplayable orphans that pollute standings and the
-    // court manager queue. The user explicitly opted in via the
-    // confirm modal, so a hard delete of those matches is correct.
-    if (hasMatches) {
-      const matchDeletes = await Promise.all([
-        supabase.from("matches").delete().in("team_a_reg_id", ids),
-        supabase.from("matches").delete().in("team_b_reg_id", ids),
-      ]);
-      const matchErr = matchDeletes.find((r) => r.error)?.error;
-      if (matchErr) {
-        setError(matchErr.message);
-        setDeleting(false);
-        return;
-      }
+    try {
+      await removeTeam(ids);
+      onRemoved?.();
+    } catch (e) {
+      setError(`Couldn't finish removing ${pendingDelete.label}. ${(e as Error).message}`);
     }
-
-    // Step 3: delete the registration rows. We chain `.select("id")`
-    // so we can compare the returned rowset to what we expected to
-    // delete — without it, RLS-filtered deletes return
-    // {error: null, data: []} and look like success. (Bit us once
-    // already with a missing DELETE policy; this is the seatbelt.)
-    const { data: deleted, error: delErr } = await supabase
-      .from("event_registrations")
-      .delete()
-      .in("id", ids)
-      .select("id");
-
     setDeleting(false);
-    if (delErr) {
-      setError(delErr.message);
-      return;
-    }
-    if (!deleted || deleted.length < ids.length) {
-      setError(
-        `Removed ${deleted?.length ?? 0} of ${ids.length} rows. The rest were blocked — usually a row-level-security policy or a foreign-key constraint. Pull the latest migrations and try again.`,
-      );
-      return;
-    }
     setPendingDelete(null);
-    onRemoved?.();
+    // After a failure too: some of it may have gone through.
     await onChange();
   };
 
@@ -1948,7 +1922,7 @@ function TeamsSection({
           {addedToWaitlist}
         </div>
       )}
-      {error && <ErrorBox message={error} />}
+      {error && <ActionError key={error} message={error} quiet />}
 
       {poolsLocked && showPoolColumn && (
         <div
@@ -2156,10 +2130,23 @@ function TeamsSection({
                           </td>
                         )}
                         <td style={{ ...tdStyle, ...teamCell, color: inkMuted }}>{i + 1}</td>
-                        <td style={{ ...tdStyle, ...teamCell, fontWeight: 500 }}>
+                        <td
+                          style={{
+                            ...tdStyle, ...teamCell,
+                            fontWeight: 500,
+                            // Keep the offer pill + note readable on a phone: the
+                            // action buttons wrap instead of squeezing this cell.
+                            minWidth: offered ? 160 : undefined,
+                          }}
+                        >
                           <TeamLinks team={team} />
                           {noPartner && <PartnerLine text={noPartner} />}
                           {offered && <div style={{ marginTop: 4 }}>{offered.pill}</div>}
+                          {offered && !offered.canTakeBack && (
+                            <div style={{ marginTop: 4, fontSize: 12, fontWeight: 400, color: inkSoft }}>
+                              Has games, so the offer can't be taken back. Remove deletes the team and its games.
+                            </div>
+                          )}
                         </td>
                         {showPoolColumn && (
                           <td style={{ ...tdStyle, ...teamCell }}>
@@ -2211,17 +2198,29 @@ function TeamsSection({
                               justifyContent: "flex-end",
                             }}
                           >
-                            {offered?.entry ? (
+                            {offered && (
+                              <button
+                                type="button"
+                                onClick={() => offered.entry && onResend?.(offered.entry)}
+                                onMouseDown={(e) => e.stopPropagation()}
+                                disabled={editingTeamId !== null || offered.blocked}
+                                style={{ ...tinySecondaryBtn, minHeight: 44 }}
+                              >
+                                {offered.busy ? "Working…" : "Resend offer"}
+                              </button>
+                            )}
+                            {offered?.canTakeBack && (
                               <button
                                 type="button"
                                 onClick={() => offered.entry && onTakeBack?.(offered.entry)}
                                 onMouseDown={(e) => e.stopPropagation()}
-                                disabled={editingTeamId !== null}
+                                disabled={editingTeamId !== null || offered.blocked}
                                 style={{ ...tinySecondaryBtn, minHeight: 44 }}
                               >
                                 Take back offer
                               </button>
-                            ) : (
+                            )}
+                            {!(offered?.whole && offered.canTakeBack) && (
                               <>
                                 <button
                                   onClick={() => startEdit(team)}
@@ -2289,14 +2288,10 @@ function TeamsSection({
                 This team has matches in the schedule. Removing them will
                 also <strong>delete every match they're part of</strong> —
                 pending and completed. Standings and the playoff bracket
-                may need to be regenerated. The player records themselves
-                stay; only this event's registration is removed.
+                may need to be regenerated. {removeNote}
               </div>
             ) : (
-              <div>
-                Removes this team's registration from the event. Player
-                records stay — they can be re-added later.
-              </div>
+              <div>Removes this team from the event. {removeNote}</div>
             )
           }
           confirmLabel={deleting ? "Removing…" : "Remove team"}
@@ -2331,13 +2326,26 @@ function partnerLines(
   };
 }
 
-// Why the rows can't say who was invited: the invites, or the whole waitlist
-// they load with, failed. Null for singles, which have no partners.
-function InvitesFailed({ event, waitlist }: { event: Event; waitlist: EventWaitlistState }) {
+// Why the rows can't say who was invited, or act on an offer: the invites, or
+// the whole waitlist they load with, failed. Singles have no partners.
+function InvitesFailed({
+  event,
+  waitlist,
+  hasOffers = false,
+}: {
+  event: Event;
+  waitlist: EventWaitlistState;
+  hasOffers?: boolean;
+}) {
   const { data, error, retry, retrying } = waitlist;
-  const failed = !!error || data?.pendingInvites === null;
-  if (event.format !== "doubles" || !failed) return null;
-  return <LoadRetry text="Couldn't load partner invites." onRetry={retry} retrying={retrying} />;
+  const missing = [
+    event.format === "doubles" && (!!error || data?.pendingInvites === null) && "partner invites",
+    hasOffers && !!error && "waitlist offers",
+  ].filter(Boolean);
+  if (missing.length === 0) return null;
+  return (
+    <LoadRetry text={`Couldn't load ${missing.join(" or ")}.`} onRetry={retry} retrying={retrying} />
+  );
 }
 
 // The wizard's team step: the same list, without the waitlist below it.
@@ -2362,6 +2370,9 @@ function WizardTeamsStep({
 }
 
 const WAITLIST_ID = "waitlist";
+const removeNote =
+  "Player records stay. If anyone on the team has a payment on record, the whole team is marked withdrawn, and none of them can be added to this event again. Nobody is refunded.";
+type Notice = { at: ActionPlace; text: string; warn?: boolean };
 const NO_REGS: WaitlistReg[] = [];
 
 // The Teams tab: the teams, and below them this event's waitlist. The offer for
@@ -2386,9 +2397,9 @@ function BracketTeamsTab({
   // Refetched with the registrations, so the two lists change together.
   const waitlist = useEventWaitlist(event.id, regs);
   const { data, error, retry, retrying } = waitlist;
-  const [notice, setNotice] = useState<{ at: ActionPlace; text: string } | null>(null);
-  const onChanged = (text: string, at: ActionPlace = "queue") => {
-    setNotice({ at, text });
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const onChanged = (text: string, at: ActionPlace = "queue", warn = false) => {
+    setNotice({ at, text, warn });
     void onChange();
   };
   const queue = useWaitlistQueue({
@@ -2396,23 +2407,32 @@ function BracketTeamsTab({
     regs: data?.regs ?? NO_REGS,
     onStart: () => setNotice(null),
     onChanged,
+    onStale: () => void onChange(),
   });
   // One result at a time: a new one, or a change to the teams, retires the last.
-  const replaceResult = (next: { at: ActionPlace; text: string } | null) => {
+  const replaceResult = (next: Notice | null) => {
     queue.clearError();
     setNotice(next);
   };
   const full = data?.full.get(event.id) ?? null;
-  const head = nextToOffer(event, full, queue, true);
+  const head = nextToOffer(event, full, queue.line);
 
   // A result shown up here can be a long way from the row that was pressed.
   const topRef = useRef<HTMLDivElement | null>(null);
   const topFailed = queue.error?.at === "teams";
   const topText =
     topFailed && queue.error ? queue.error.text : notice?.at === "teams" ? notice.text : null;
+  // Once per result, and only after its dialog has closed: closing hands focus
+  // back to the button that opened it, which may be gone.
+  const topResult = topFailed ? queue.error : notice?.at === "teams" ? notice : null;
+  const dialogOpen = !!queue.takingBack || !!queue.overLimit;
+  const shown = useRef<object | null>(null);
   useEffect(() => {
-    if (topText) topRef.current?.focus();
-  }, [topText]);
+    if (dialogOpen || shown.current === topResult) return;
+    shown.current = topResult;
+    // A frame later, as the dialog's own hand-back is.
+    if (topResult) requestAnimationFrame(() => topRef.current?.focus());
+  }, [topResult, dialogOpen]);
   // Removing a team can open a spot; the answer arrives with the next fetch.
   const teamRemoved = useRef(false);
   useEffect(() => {
@@ -2421,22 +2441,25 @@ function BracketTeamsTab({
     if (head) topRef.current?.focus();
   }, [data, head]);
 
-  const offeredRow = (team: Team) => {
+  const offeredRow = (team: Team): OfferedRow | null => {
     const ids = [team.captainRegId, team.partnerRegId].filter(Boolean);
     const unpaid = regs.filter(
       (r) => ids.includes(r.id) && r.status === "waitlisted_pending_payment",
     );
     if (unpaid.length === 0) return null;
     const whole = unpaid.length === ids.length;
+    const entry =
+      queue.offered.find((e) => e.regs.some((r) => ids.includes(r.id))) ?? null;
     const one = unpaid[0].player_id === team.captain.id ? team.captain : team.partner;
     return {
       pill: <OfferedPill name={whole ? undefined : (one?.first_name ?? undefined)} />,
+      entry,
+      whole,
       // Taking a spot back leaves matches alone, so a team already in the
       // schedule keeps Remove, which deletes them.
-      entry:
-        whole && !hasMatches
-          ? (queue.offered.find((e) => e.regs.some((r) => ids.includes(r.id))) ?? null)
-          : null,
+      canTakeBack: !hasMatches,
+      busy: !!entry && queue.busyKey === entry.key,
+      blocked: !entry || queue.busyKey !== null,
     };
   };
 
@@ -2473,12 +2496,16 @@ function BracketTeamsTab({
             {topText && (
               <div
                 role={topFailed ? "alert" : "status"}
-                style={{ ...statusPanelStyle(topFailed ? "danger" : "success"), marginBottom: 12 }}
+                style={{ ...statusPanelStyle(topFailed ? "danger" : notice?.warn ? "warn" : "success"), marginBottom: 12 }}
               >
                 {topText}
               </div>
             )}
-            <InvitesFailed event={event} waitlist={waitlist} />
+            <InvitesFailed
+              event={event}
+              waitlist={waitlist}
+              hasOffers={regs.some((r) => r.status === "waitlisted_pending_payment")}
+            />
             {head && (
               <div style={{ marginBottom: 12 }}>
                 <OpenSpotCallout queue={queue} head={head} at="teams" />
@@ -2487,6 +2514,7 @@ function BracketTeamsTab({
           </div>
         }
         offeredRow={offeredRow}
+        onResend={(entry) => void queue.offer(entry, "teams")}
         onTakeBack={(entry) => queue.setTakingBack({ entry, at: "teams" })}
       />
       <div id={WAITLIST_ID} tabIndex={-1} style={{ marginTop: 28, outline: "none", scrollMarginTop: 16 }}>
@@ -2509,7 +2537,7 @@ function BracketTeamsTab({
             full={full}
             tournamentName={tournamentName}
             orgId={orgId}
-            notice={notice?.at === "queue" ? notice.text : null}
+            notice={notice?.at === "queue" ? notice : null}
             onAdded={(msg) => {
               queue.clearError();
               onChanged(msg);

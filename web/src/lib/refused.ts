@@ -18,10 +18,10 @@ export function loadReason(message: string): string {
 // nothing, and reports no error. Ask every save for the rows it changed
 // (`.select("id")`) and read it through here, so the page never claims a
 // change that didn't happen.
-export function refusal(reply: { data: unknown[] | null; error: { message: string } | null }): { message: string } | null {
+export function refusal(reply: { data: unknown[] | null; error: { message: string } | null }): { message: string; unchanged?: true } | null {
   if (reply.error) return { message: plainReason(reply.error.message) };
   if (reply.data?.length === 0) {
-    return { message: "Nothing was changed. It may already be gone, or your role may not allow it." };
+    return { message: "Nothing was changed. It may already be gone, or your role may not allow it.", unchanged: true };
   }
   return null;
 }

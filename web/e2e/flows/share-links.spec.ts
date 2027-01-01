@@ -34,6 +34,8 @@ test("create → repoint → click lands on the new target; off → tournament p
   await page.getByRole("menuitem", { name: "Change destination" }).click();
   await page.getByLabel("Where it goes").selectOption({ label: "Brackets & results" });
   await page.getByRole("button", { name: "Save destination" }).click();
+  // Wait for the save to land; navigating away first cancels the in-flight update.
+  await expect(page.getByText(/Destination changed/)).toBeVisible();
   await page.goto(`/s/${slug}`);
   await page.waitForURL(`**${base}/results`);
 
